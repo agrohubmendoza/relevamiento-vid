@@ -1,0 +1,893 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#5b2a3c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>Relevamiento Viñedo</title>
+<style>
+:root{--v:#5b2a3c;--v2:#efe6ea;--ok:#2e7d32;--warn:#e69500;--bad:#c62828;--tx:#1d1d1f;--mut:#666}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.35 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--tx);background:#fafafa}
+header{position:sticky;top:0;z-index:5;background:var(--v);color:#fff;padding:8px 12px}
+header h1{font-size:16px;margin:0 0 4px;display:flex;justify-content:space-between;gap:8px}
+header h1 small{color:#f3dce6;font-weight:400;font-size:12px}
+.bar{display:flex;gap:6px;flex-wrap:wrap;font-size:12px}
+.pill{padding:2px 8px;border-radius:10px;background:rgba(255,255,255,.18)}
+.pill.ok{background:var(--ok)}.pill.warn{background:var(--warn)}.pill.bad{background:var(--bad)}
+nav{display:flex;overflow-x:auto;background:#fff;border-bottom:1px solid #ddd;position:sticky;top:56px;z-index:4}
+nav button{flex:1 0 auto;padding:11px 10px;border:0;background:none;font-size:14px;color:var(--mut);border-bottom:3px solid transparent}
+nav button.on{color:var(--v);border-color:var(--v);font-weight:600}
+.tab{display:none;padding:12px;max-width:760px;margin:auto}.tab.on{display:block}
+fieldset{border:1px solid #ddd;border-radius:10px;padding:10px;margin:0 0 12px;background:#fff}
+legend{font-weight:600;color:var(--v);padding:0 4px}
+label{display:block;font-size:13px;color:var(--mut);margin:8px 0 3px}
+label.req::after{content:" *";color:var(--bad)}
+input,select,textarea{width:100%;padding:10px;font-size:16px;border:1px solid #ccc;border-radius:8px;background:#fff}
+input[type=checkbox]{width:auto}
+textarea{min-height:60px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.seg{display:flex;gap:6px}.seg label{flex:1;margin:0}
+.seg input{display:none}.seg span{display:block;text-align:center;padding:10px 4px;border:1px solid #ccc;border-radius:8px;color:var(--tx);font-size:14px}
+.seg input:checked+span{background:var(--v);color:#fff;border-color:var(--v)}
+.btn{width:100%;padding:13px;font-size:16px;font-weight:600;border:0;border-radius:10px;background:var(--v);color:#fff;margin-top:6px;cursor:pointer}
+.btn.sec{background:#fff;color:var(--v);border:1px solid var(--v)}
+.btn.sm{width:auto;padding:7px 11px;font-size:13px;margin:0}
+.btn.red{background:var(--bad)}
+.btn:disabled{opacity:.5}
+.hide{display:none!important}
+.card{background:#fff;border:1px solid #ddd;border-radius:10px;padding:8px 10px;margin-bottom:8px;font-size:14px}
+.card b{color:var(--v)}
+.st{font-size:11px;padding:1px 6px;border-radius:8px;color:#fff;background:var(--warn)}.st.ok{background:var(--ok)}.st.bad{background:var(--bad)}.st.gray{background:#888}
+.row{display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap}
+.row input,.row select{flex:1;padding:7px;min-width:120px}
+.row label{display:flex;gap:6px;align-items:center;color:var(--tx);font-size:14px;margin:0 12px 0 0}
+.row label input{flex:0 0 auto;min-width:0}
+#tAud td:last-child{max-width:260px;word-break:break-word;font-size:12px}
+.edit{background:#fff4d6;border:1px solid var(--warn);border-radius:10px;padding:8px 10px;margin-bottom:10px;font-size:14px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;transition:.3s;pointer-events:none;max-width:92%;z-index:20}
+#toast.on{opacity:.95}
+small{color:var(--mut)}
+table{border-collapse:collapse;width:100%;font-size:13px;background:#fff}
+td,th{border-bottom:1px solid #eee;padding:5px 6px;text-align:left;vertical-align:top}
+th{background:var(--v2);position:sticky;top:0}
+.scroll{max-height:360px;overflow:auto;border:1px solid #ddd;border-radius:8px}
+tr.click{cursor:pointer}tr.click:hover{background:#faf3f6}
+details{background:#fff;border:1px solid #ddd;border-radius:10px;margin-bottom:10px}
+details>summary{padding:12px;font-weight:600;color:var(--v);cursor:pointer}
+details>div{padding:0 10px 10px}
+#login{position:fixed;inset:0;background:var(--v);z-index:30;display:flex;align-items:center;justify-content:center;padding:20px}
+#login .box{background:#fff;border-radius:14px;padding:18px;width:100%;max-width:360px}
+#login h2{margin:0 0 4px;color:var(--v)}
+.kpi{display:grid;grid-template-columns:repeat(auto-fill,minmax(105px,1fr));gap:6px;margin:8px 0}
+.kpi div{background:#fff;border:1px solid #ddd;border-radius:8px;padding:6px;font-size:12px;color:var(--mut)}
+.kpi b{display:block;font-size:16px;color:var(--tx)}
+</style>
+</head>
+<body>
+
+<!-- ================= LOGIN ================= -->
+<div id="login" class="hide">
+  <form class="box" id="fLogin" autocomplete="off">
+    <h2>Relevamiento Viñedo</h2>
+    <small id="loginMsg">Ingresá con tu usuario y PIN (requiere conexión la primera vez).</small>
+    <label class="req">Usuario</label><input name="usuario" autocapitalize="none" required>
+    <label class="req">PIN</label><input name="pin" type="password" inputmode="numeric" required>
+    <details style="margin-top:10px;border:0"><summary style="padding:4px 0;font-size:13px">Avanzado</summary>
+      <label>URL del servidor (/exec)</label><input name="url" type="url">
+    </details>
+    <button class="btn" type="submit">Ingresar</button>
+  </form>
+</div>
+
+<header>
+  <h1><span>Relevamiento Viñedo</span><small id="who"></small></h1>
+  <div class="bar">
+    <span id="gps" class="pill bad">GPS: buscando…</span>
+    <span id="net" class="pill">—</span>
+    <span id="pend" class="pill">0 pendientes</span>
+  </div>
+</header>
+<nav>
+  <button data-tab="fen" class="on">Fenología</button>
+  <button data-tab="equ">Equilibrio</button>
+  <button data-tab="con">Consulta</button>
+  <button data-tab="cola">Cola</button>
+  <button data-tab="adm" class="hide" id="navAdm">Admin</button>
+  <button data-tab="cta">Cuenta</button>
+</nav>
+
+<!-- ================= FENOLOGÍA ================= -->
+<section id="fen" class="tab on">
+<form id="fFen" autocomplete="off" data-tabla="Fenologia">
+  <div class="edit hide"><span></span><button type="button" class="btn sm sec cancelEdit">Cancelar</button></div>
+  <fieldset><legend>Ubicación</legend>
+    <div class="g2">
+      <div><label class="req">Finca</label><select name="finca" required></select></div>
+      <div><label class="req">Lote</label><select name="lote" required></select></div>
+      <div><label>Hilera</label><input name="hilera" inputmode="numeric"></div>
+      <div><label>Planta</label><input name="planta" inputmode="numeric"></div>
+    </div>
+  </fieldset>
+  <fieldset><legend>Estado fenológico</legend>
+    <label class="req">Fase</label>
+    <select name="fase" required>
+      <option value="">—</option>
+      <option>Brotación</option><option>Floración</option><option>Cuaje</option>
+      <option>Envero</option><option>Cosecha</option><option>Caída de hojas</option>
+    </select>
+    <div class="g2">
+      <div><label class="req">Fecha inicio</label><input type="date" name="fecha_inicio" required></div>
+      <div><label>Fecha fin</label><input type="date" name="fecha_fin"></div>
+    </div>
+    <small>Fase en curso: dejá “fin” vacío y cerrala luego desde Consulta.</small>
+  </fieldset>
+  <fieldset><legend>Observaciones</legend><textarea name="observaciones"></textarea></fieldset>
+  <button class="btn" type="submit">Guardar registro</button>
+</form>
+</section>
+
+<!-- ================= EQUILIBRIO ================= -->
+<section id="equ" class="tab">
+<form id="fEqu" autocomplete="off" data-tabla="Equilibrio">
+  <div class="edit hide"><span></span><button type="button" class="btn sm sec cancelEdit">Cancelar</button></div>
+  <fieldset><legend>Ubicación</legend>
+    <div class="g2">
+      <div><label class="req">Finca</label><select name="finca" required></select></div>
+      <div><label class="req">Lote</label><select name="lote" required></select></div>
+      <div><label>Hilera</label><input name="hilera" inputmode="numeric"></div>
+      <div><label>Planta</label><input name="planta" inputmode="numeric"></div>
+    </div>
+  </fieldset>
+  <fieldset><legend>Medición</legend>
+    <label class="req">Momento</label>
+    <div class="seg">
+      <label><input type="radio" name="momento" value="Invierno" required><span>Invierno</span></label>
+      <label><input type="radio" name="momento" value="Prefloración"><span>Prefloración</span></label>
+      <label><input type="radio" name="momento" value="Cosecha"><span>Cosecha</span></label>
+    </div>
+    <label class="req">Unidad medida</label>
+    <div class="seg">
+      <label><input type="radio" name="unidad" value="Claro" required><span>Claro</span></label>
+      <label><input type="radio" name="unidad" value="Planta"><span>Planta</span></label>
+    </div>
+    <label class="req">Fecha medición</label><input type="date" name="fecha_medicion" required>
+  </fieldset>
+  <fieldset id="vars" class="hide"><legend>Variables</legend>
+    <div class="g2">
+      <div data-m="Invierno Prefloración Cosecha"><label id="lblMts">Mts totales</label><input name="mts_totales" type="number" step="0.01" min="0" inputmode="decimal"></div>
+      <div data-m="Invierno"><label>Mts totales cubiertos</label><input name="mts_cubiertos" type="number" step="0.01" min="0" inputmode="decimal"></div>
+      <div data-m="Invierno"><label>Cantidad de pitones</label><input name="pitones" type="number" min="0" inputmode="numeric"></div>
+      <div data-m="Invierno"><label>Cantidad de yemas</label><input name="yemas" type="number" min="0" inputmode="numeric"></div>
+      <div data-m="Prefloración"><label>Brotes totales</label><input name="brotes_totales" type="number" min="0" inputmode="numeric"></div>
+      <div data-m="Prefloración"><label>Chupones</label><input name="chupones" type="number" min="0" inputmode="numeric"></div>
+      <div data-m="Prefloración"><label>Brotes en pitones</label><input name="brotes_pitones" type="number" min="0" inputmode="numeric"></div>
+      <div data-m="Prefloración"><label>Brotes con racimos</label><input name="brotes_racimos" type="number" min="0" inputmode="numeric"></div>
+      <div data-m="Prefloración Cosecha"><label>Racimos totales</label><input name="racimos_totales" type="number" min="0" inputmode="numeric"></div>
+      <div data-m="Cosecha" data-opt="1"><label>Racimos cosechados</label><input name="racimos_cosechados" type="number" min="0" inputmode="numeric"></div>
+      <div data-m="Cosecha"><label>Peso cosecha (kg)</label><input name="peso_cosecha_kg" type="number" step="0.001" min="0" inputmode="decimal"></div>
+    </div>
+  </fieldset>
+  <fieldset><legend>Observaciones</legend><textarea name="observaciones"></textarea></fieldset>
+  <button class="btn" type="submit">Guardar registro</button>
+</form>
+</section>
+
+<!-- ================= CONSULTA ================= -->
+<section id="con" class="tab">
+  <details><summary>Descargar datos del servidor</summary><div>
+    <div class="g2">
+      <div><label>Desde (fecha de evento)</label><input type="date" id="dDesde"></div>
+      <div><label>Finca (vacío = todas)</label><input id="dFinca"></div>
+    </div>
+    <button class="btn" id="bDescargar">Descargar</button>
+    <small id="espejoInfo"></small>
+  </div></details>
+  <fieldset><legend>Filtros</legend>
+    <div class="g2">
+      <div><label>Tabla</label><select id="cTabla"><option value="Fenologia">Fenología</option><option value="Equilibrio">Equilibrio</option></select></div>
+      <div><label>Finca</label><select id="cFinca"></select></div>
+      <div><label>Lote</label><select id="cLote"></select></div>
+      <div><label id="lblCSub">Fase</label><select id="cSub"></select></div>
+    </div>
+    <div class="row">
+      <label style="margin:0"><input type="checkbox" id="cAbiertas"> Solo fases abiertas</label>
+      <label style="margin:0"><input type="checkbox" id="cBajas"> Incluir bajas</label>
+    </div>
+  </fieldset>
+  <div id="cResumen"></div>
+  <div id="cLista"></div>
+</section>
+
+<!-- ================= COLA ================= -->
+<section id="cola" class="tab">
+  <button class="btn" id="bSync">Sincronizar ahora</button>
+  <button class="btn sec" id="bCsv">Exportar cola a CSV (respaldo)</button>
+  <h3 style="font-size:15px;margin:14px 0 6px">Operaciones en el equipo</h3>
+  <div id="colaLista"></div>
+</section>
+
+<!-- ================= ADMIN ================= -->
+<section id="adm" class="tab">
+  <small>Las funciones de administración requieren conexión.</small>
+
+  <details id="dLotes"><summary>Lotes</summary><div>
+    <button class="btn sec sm" id="bLotes">Actualizar listado</button>
+    <div class="scroll" style="margin-top:8px"><table id="tLotes"></table></div>
+    <form id="fLote" autocomplete="off">
+      <h4 style="margin:12px 0 0">Alta / modificación</h4>
+      <div class="g2">
+        <div><label class="req">Finca</label><input name="finca" required></div>
+        <div><label class="req">Lote</label><input name="lote" required></div>
+        <div><label>Variedad</label><input name="variedad"></div>
+        <div><label>Portainjerto</label><input name="portainjerto"></div>
+        <div><label>Superficie (ha)</label><input name="superficie_ha" inputmode="decimal"></div>
+        <div><label>Dist. hileras (m)</label><input name="dist_hileras_m" inputmode="decimal"></div>
+        <div><label>Dist. plantas (m)</label><input name="dist_plantas_m" inputmode="decimal"></div>
+        <div><label>Activo</label><select name="activo"><option>SI</option><option>NO</option></select></div>
+      </div>
+      <small>Finca + lote es la clave: no se puede renombrar (evita registros huérfanos). Para retirar un lote: Activo = NO.</small>
+      <button class="btn" type="submit">Guardar lote</button>
+    </form>
+  </div></details>
+
+  <details id="dUsr"><summary>Usuarios</summary><div>
+    <button class="btn sec sm" id="bUsr">Actualizar listado</button>
+    <div class="scroll" style="margin-top:8px"><table id="tUsr"></table></div>
+    <form id="fUsr" autocomplete="off">
+      <h4 style="margin:12px 0 0">Alta / modificación</h4>
+      <div class="g2">
+        <div><label class="req">Usuario</label><input name="usuario" autocapitalize="none" required></div>
+        <div><label class="req">Nombre</label><input name="nombre" required></div>
+        <div><label>Rol</label><select name="rol"><option>USUARIO</option><option>ADMIN</option></select></div>
+        <div><label>Activo</label><select name="activo"><option>SI</option><option>NO</option></select></div>
+      </div>
+      <label>Fincas (separadas por coma; * = todas)</label><input name="fincas" placeholder="Santa Ana, Chaguaya">
+      <div class="g2">
+        <div><label>PIN nuevo (4-8 dígitos)</label><input name="pin" inputmode="numeric" placeholder="vacío = sin cambio"></div>
+        <div><label>&nbsp;</label><label style="margin:8px 0"><input type="checkbox" name="desbloquear"> Desbloquear</label></div>
+      </div>
+      <button class="btn" type="submit">Guardar usuario</button>
+    </form>
+  </div></details>
+
+  <details id="dImp"><summary>Importar tablas existentes</summary><div>
+    <label>Tabla destino</label>
+    <select id="iTabla"><option value="Lotes">Lotes</option><option value="Fenologia">Fenología</option><option value="Equilibrio">Equilibrio</option></select>
+    <button class="btn sec sm" id="bPlantilla" style="margin-top:8px">Descargar plantilla CSV</button>
+    <label>Archivo CSV (Excel: Guardar como › CSV UTF-8)</label><input type="file" id="iFile" accept=".csv,text/csv,.txt">
+    <div id="iPrev"></div>
+    <button class="btn" id="bImportar" disabled>Importar</button>
+    <div id="iRes"></div>
+    <small>Orden sugerido: 1) Lotes 2) Fenología / Equilibrio. Con columna <b>id</b>, las filas existentes se actualizan (sin duplicar). Fechas: aaaa-mm-dd o dd/mm/aaaa.</small>
+  </div></details>
+
+  <details id="dAud"><summary>Auditoría</summary><div>
+    <div class="g2">
+      <div><label>Usuario</label><input id="aUsr" autocapitalize="none"></div>
+      <div><label>Acción contiene</label><input id="aAcc" placeholder="BAJA, LOGIN, IMPORT…"></div>
+    </div>
+    <button class="btn sec sm" id="bAud" style="margin-top:8px">Consultar (últimos 300)</button>
+    <div class="scroll" style="margin-top:8px;max-height:480px"><table id="tAud"></table></div>
+  </div></details>
+</section>
+
+<!-- ================= CUENTA ================= -->
+<section id="cta" class="tab">
+  <fieldset><legend>Sesión</legend><div id="ctaInfo"></div></fieldset>
+  <form id="fPin" autocomplete="off"><fieldset><legend>Cambiar PIN</legend>
+    <div class="g2">
+      <div><label>PIN actual</label><input name="pin_actual" type="password" inputmode="numeric" required></div>
+      <div><label>PIN nuevo</label><input name="pin_nuevo" type="password" inputmode="numeric" required></div>
+    </div>
+    <button class="btn sec" type="submit">Cambiar PIN</button>
+  </fieldset></form>
+  <fieldset><legend>GPS</legend>
+    <label>Error horizontal máximo aceptable (m)</label><input id="accMax" type="number" min="1">
+    <small>Si el error supera el umbral, la app pide confirmación al guardar.</small>
+  </fieldset>
+  <button class="btn sec" id="bCat">Actualizar fincas / lotes</button>
+  <button class="btn red" id="bLogout">Cerrar sesión</button>
+  <p><small>Versión 2.0</small></p>
+</section>
+
+<div id="toast"></div>
+
+<script>
+'use strict';
+/* =============================== CONFIGURACIÓN ===============================
+   Pegar aquí la URL /exec de la implementación de Apps Script antes de publicar. */
+const API_URL = 'PEGAR_AQUI_URL_EXEC';
+const VERSION = '2.0';
+
+/* =============================== UTILIDADES =============================== */
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uuid = () => (crypto.randomUUID ? crypto.randomUUID() :
+  'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
+const hoy = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+const UP = s => String(s ?? '').trim().toUpperCase();
+const n_ = v => (v === '' || v == null || isNaN(Number(v))) ? '' : Number(v);
+function toast(m, ms = 2600) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), ms); }
+const LS = {
+  get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } },
+  set(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
+};
+const idb = {
+  db: null,
+  open() { return new Promise((res, rej) => { const r = indexedDB.open('relevVid', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => { this.db = r.result; res(); }; r.onerror = () => rej(r.error); }); },
+  get(k) { return new Promise((res, rej) => { const q = this.db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); },
+  set(k, v) { return new Promise((res, rej) => { const tx = this.db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
+};
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+
+/* =============================== ESTADO =============================== */
+let ses = LS.get('ses', null);           // {token, perfil, expira, url}
+let cat = LS.get('cat', []);             // lotes permitidos [{finca,lote,variedad}]
+let cola = LS.get('cola', []);           // [{qid, op, tabla, id, data, ts, usuario, estado, error}]
+let pref = LS.get('pref', { accMax: 15 });
+let espejo = { Fenologia: [], Equilibrio: [], fecha: null };   // copia local de la base (IndexedDB)
+const saveCola = () => { LS.set('cola', cola); renderStatus(); };
+const esAdmin = () => ses && ses.perfil.rol === 'ADMIN';
+const apiUrl = () => (ses && ses.url) || LS.get('url', '') || API_URL;
+const puede = finca => ses && (esAdmin() || ses.perfil.fincas.includes('*') || ses.perfil.fincas.includes(UP(finca)));
+
+/* =============================== API =============================== */
+async function api(action, payload = {}, conToken = true) {
+  const url = payload.__url || apiUrl();
+  if (!url || url.startsWith('PEGAR')) throw new Error('Falta configurar la URL del servidor');
+  if (!navigator.onLine) throw new Error('Sin conexión');
+  const body = Object.assign({ action, dispositivo: `v${VERSION} ` + navigator.userAgent.slice(0, 100) }, payload);
+  delete body.__url;
+  if (conToken) body.token = ses && ses.token;
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
+  const j = await r.json();
+  if (j.relogin) { mostrarLogin('Sesión vencida: volvé a ingresar.'); throw new Error(j.error); }
+  if (!j.ok) throw new Error(j.error || 'Error de servidor');
+  return j;
+}
+
+/* =============================== LOGIN =============================== */
+function mostrarLogin(msg) {
+  $('#login').classList.remove('hide');
+  if (msg) $('#loginMsg').textContent = msg;
+  const f = $('#fLogin');
+  if (ses && ses.perfil) f.usuario.value = ses.perfil.usuario;
+  f.url.value = apiUrl().startsWith('PEGAR') ? '' : apiUrl();
+}
+$('#fLogin').onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target, usuario = f.usuario.value.trim().toLowerCase();
+  const url = f.url.value.trim() || API_URL;
+  const pendOtro = cola.filter(o => o.usuario !== usuario && o.estado !== 'rechazado').length;
+  if (pendOtro && !confirm(`Hay ${pendOtro} operaciones pendientes de otro usuario en este equipo. No se enviarán con tu sesión. ¿Continuar?`)) return;
+  try {
+    const j = await api('login', { usuario, pin: f.pin.value, __url: url }, false);
+    ses = { token: j.token, perfil: j.perfil, expira: j.expira, url };
+    LS.set('ses', ses); LS.set('url', url);
+    cat = j.catalogo; LS.set('cat', cat);
+    f.pin.value = '';
+    $('#login').classList.add('hide');
+    iniciarSesion();
+    toast('Bienvenido/a ' + j.perfil.nombre);
+    sync(true);
+  } catch (err) { $('#loginMsg').textContent = err.message; }
+};
+
+function iniciarSesion() {
+  const p = ses.perfil;
+  $('#who').textContent = `${p.nombre} · ${p.rol === 'ADMIN' ? 'Admin' : 'Usuario'}`;
+  $('#navAdm').classList.toggle('hide', !esAdmin());
+  $('#ctaInfo').innerHTML = `<b>${esc(p.nombre)}</b> (${esc(p.usuario)})<br>Rol: ${esc(p.rol)}<br>
+    Fincas con edición: ${esc(p.fincas.includes('*') || esAdmin() ? 'todas' : p.fincas.join(', '))}<br>
+    <small>Sesión válida hasta ${new Date(ses.expira).toLocaleDateString()}</small>`;
+  llenarFincas(); renderStatus(); renderConsulta();
+}
+
+/* =============================== TABS =============================== */
+$$('nav button').forEach(b => b.onclick = () => irTab(b.dataset.tab));
+function irTab(t) {
+  $$('nav button').forEach(x => x.classList.toggle('on', x.dataset.tab === t));
+  $$('.tab').forEach(x => x.classList.toggle('on', x.id === t));
+  if (t === 'con') renderConsulta();
+  if (t === 'cola') renderCola();
+}
+
+/* =============================== GPS =============================== */
+let fix = null, best = null;
+function onPos(p) {
+  const c = p.coords;
+  fix = { lat: c.latitude, lon: c.longitude, acc: Math.round(c.accuracy * 10) / 10,
+    alt: c.altitude != null ? Math.round(c.altitude * 10) / 10 : '', ts: p.timestamp };
+  if (!best || fix.acc <= best.acc || (fix.ts - best.ts) > 30000) best = fix;
+  const max = Number(pref.accMax) || 15;
+  $('#gps').textContent = `GPS ±${fix.acc} m`;
+  $('#gps').className = 'pill ' + (fix.acc <= max ? 'ok' : fix.acc <= max * 3 ? 'warn' : 'bad');
+}
+function onPosErr(e) { $('#gps').textContent = 'GPS: ' + (e.code === 1 ? 'sin permiso' : 'sin señal'); $('#gps').className = 'pill bad'; }
+if ('geolocation' in navigator) navigator.geolocation.watchPosition(onPos, onPosErr, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
+else onPosErr({ code: 2 });
+function getFix() {
+  const now = Date.now();
+  const c = [best, fix].filter(f => f && now - f.ts < 60000).sort((a, b) => a.acc - b.acc)[0];
+  if (c) return Promise.resolve(c);
+  return new Promise(res => navigator.geolocation.getCurrentPosition(p => { onPos(p); res(fix); }, () => res(null),
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }));
+}
+
+/* =============================== ESTADO RED =============================== */
+function renderStatus() {
+  const n = cola.filter(o => o.estado === 'pendiente').length, r = cola.filter(o => o.estado === 'rechazado').length;
+  $('#pend').textContent = `${n} pendiente${n === 1 ? '' : 's'}${r ? ' · ' + r + ' rechazada' + (r === 1 ? '' : 's') : ''}`;
+  $('#pend').className = 'pill ' + (r ? 'bad' : n ? 'warn' : 'ok');
+  $('#net').textContent = navigator.onLine ? 'online' : 'offline';
+  $('#net').className = 'pill ' + (navigator.onLine ? 'ok' : 'bad');
+}
+addEventListener('online', () => { renderStatus(); sync(true); });
+addEventListener('offline', renderStatus);
+
+/* =============================== CATÁLOGO =============================== */
+function llenarFincas() {
+  const fincas = [...new Set(cat.map(c => c.finca))].sort();
+  $$('#fFen, #fEqu').forEach(f => {
+    const v = f.finca.value;
+    f.finca.innerHTML = '<option value="">—</option>' + fincas.map(x => `<option>${esc(x)}</option>`).join('');
+    if (fincas.length === 1) f.finca.value = fincas[0]; else if (fincas.includes(v)) f.finca.value = v;
+    llenarLotes(f);
+  });
+}
+function llenarLotes(f, extra) {
+  const v = f.lote.value;
+  const ls = cat.filter(c => UP(c.finca) === UP(f.finca.value));
+  if (extra && !ls.some(c => UP(c.lote) === UP(extra))) ls.push({ lote: extra, variedad: '(inactivo)' });
+  f.lote.innerHTML = '<option value="">—</option>' + ls.map(c => `<option value="${esc(c.lote)}">${esc(c.lote)} · ${esc(c.variedad)}</option>`).join('');
+  if (ls.some(c => c.lote === v)) f.lote.value = v;
+}
+$$('#fFen, #fEqu').forEach(f => f.finca.addEventListener('change', () => llenarLotes(f)));
+async function actualizarCatalogo(silencioso) {
+  try { const j = await api('catalogo'); cat = j.catalogo; LS.set('cat', cat); llenarFincas(); if (!silencioso) toast(`Catálogo: ${cat.length} lotes`); }
+  catch (e) { if (!silencioso) toast(e.message, 4000); }
+}
+$('#bCat').onclick = () => actualizarCatalogo(false);
+
+/* =============================== DERIVADOS (vista local) =============================== */
+const div_ = (a, b, k = 1) => (a !== '' && b !== '' && b > 0) ? Math.round(a / b * k * 1000) / 1000 : '';
+function derivar(tabla, r) {
+  if (tabla === 'Fenologia') {
+    r.duracion_dias = (r.fecha_inicio && r.fecha_fin) ? Math.round((new Date(r.fecha_fin) - new Date(r.fecha_inicio)) / 864e5) : '';
+    return r;
+  }
+  const v = k => n_(r[k]);
+  const rp = v('racimos_cosechados') !== '' ? v('racimos_cosechados') : v('racimos_totales');
+  Object.assign(r, {
+    cobertura_pct: div_(v('mts_cubiertos'), v('mts_totales'), 100), yemas_m: div_(v('yemas'), v('mts_totales')),
+    yemas_piton: div_(v('yemas'), v('pitones')), brotes_m: div_(v('brotes_totales'), v('mts_totales')),
+    fertilidad_rac_brote: div_(v('racimos_totales'), v('brotes_totales')), brotes_fertiles_pct: div_(v('brotes_racimos'), v('brotes_totales'), 100),
+    chupones_pct: div_(v('chupones'), v('brotes_totales'), 100), racimos_m: div_(v('racimos_totales'), v('mts_totales')),
+    peso_racimo_kg: div_(v('peso_cosecha_kg'), rp), kg_m: div_(v('peso_cosecha_kg'), v('mts_totales'))
+  });
+  return r;
+}
+const variedadDe = (f, l) => (cat.find(c => UP(c.finca) === UP(f) && UP(c.lote) === UP(l)) || {}).variedad || '';
+
+/* Aplica una operación sobre un conjunto de filas (espejo o vista) */
+function aplicarOp(filas, op) {
+  const i = filas.findIndex(r => r.id === op.id);
+  if (op.op === 'baja') { if (i >= 0) filas[i] = Object.assign({}, filas[i], { estado: 'BAJA' }); return; }
+  const base = i >= 0 ? filas[i] : { id: op.id, estado: 'ACTIVO', relevador: ses.perfil.nombre, creado_por: ses.perfil.usuario };
+  const r = derivar(op.tabla, Object.assign({}, base, op.data, { id: op.id }));
+  if (!r.variedad || (i >= 0 && (UP(base.lote) !== UP(r.lote)))) r.variedad = variedadDe(r.finca, r.lote) || r.variedad;
+  if (i >= 0) filas[i] = r; else filas.unshift(r);
+}
+function vista(tabla) {
+  const filas = espejo[tabla].slice();
+  cola.filter(o => o.tabla === tabla && o.estado === 'pendiente').forEach(o => aplicarOp(filas, o));
+  const pend = new Set(cola.filter(o => o.tabla === tabla && o.estado === 'pendiente').map(o => o.id));
+  return filas.map(r => pend.has(r.id) ? Object.assign({}, r, { _pend: true }) : r);
+}
+
+/* =============================== COLA =============================== */
+function encolar(op) {
+  op = Object.assign({ qid: uuid(), ts: Date.now(), usuario: ses.perfil.usuario, estado: 'pendiente' }, op);
+  const prev = cola.find(o => o.id === op.id && o.estado === 'pendiente');
+  if (prev && op.op === 'mod' && (prev.op === 'alta' || prev.op === 'mod')) { prev.data = Object.assign({}, prev.data, op.data); prev.ts = op.ts; }
+  else if (prev && op.op === 'baja' && prev.op === 'alta') { cola = cola.filter(o => o !== prev); }
+  else if (prev && op.op === 'baja' && prev.op === 'mod') { cola = cola.filter(o => o !== prev); cola.push(op); }
+  else cola.push(op);
+  saveCola();
+  sync(true);
+}
+
+let syncing = false;
+async function sync(silencioso) {
+  if (syncing || !ses) return;
+  const pend = cola.filter(o => o.estado === 'pendiente' && o.usuario === ses.perfil.usuario);
+  if (!pend.length) { if (!silencioso) toast('Nada pendiente'); return; }
+  if (!navigator.onLine) { if (!silencioso) toast('Sin conexión: quedan en el equipo'); return; }
+  syncing = true;
+  let ok = 0, mal = 0;
+  try {
+    for (let i = 0; i < pend.length; i += 100) {
+      const lote = pend.slice(i, i + 100);
+      const j = await api('sync', { ops: lote.map(o => ({ qid: o.qid, op: o.op, tabla: o.tabla, id: o.id, data: o.data })) });
+      const res = new Map(j.resultados.map(r => [r.qid, r]));
+      for (const o of lote) {
+        const r = res.get(o.qid); if (!r) continue;
+        if (r.ok) { aplicarOp(espejo[o.tabla], o); o._borrar = true; ok++; }
+        else { o.estado = 'rechazado'; o.error = r.error; mal++; }
+      }
+      cola = cola.filter(o => !o._borrar);
+      saveCola(); await idb.set('espejo', espejo);
+    }
+    if (!silencioso || ok || mal) toast(`Sincronizadas: ${ok}${mal ? ' · rechazadas: ' + mal + ' (ver Cola)' : ''}`, mal ? 5000 : 2600);
+  } catch (e) { if (!silencioso) toast('Error al sincronizar: ' + e.message, 4000); }
+  finally { syncing = false; if ($('#cola').classList.contains('on')) renderCola(); if ($('#con').classList.contains('on')) renderConsulta(); }
+}
+$('#bSync').onclick = () => sync(false);
+
+function resumen(tabla, d) {
+  const ub = `${esc(d.finca)} · ${esc(d.lote)}${d.variedad ? ' (' + esc(d.variedad) + ')' : ''}${d.hilera ? ' · H' + esc(d.hilera) : ''}${d.planta ? ' · P' + esc(d.planta) : ''}`;
+  const gp = d.error_h_m !== '' && d.error_h_m != null ? `±${esc(d.error_h_m)} m` : '';
+  if (tabla === 'Fenologia') return `<b>${esc(d.fase)}</b> ${ub}<br><small>${esc(d.fecha_inicio)} → ${esc(d.fecha_fin || '…')} ${gp} · ${esc(d.relevador || '')}</small>`;
+  const vals = ['mts_totales', 'mts_cubiertos', 'pitones', 'yemas', 'brotes_totales', 'chupones', 'brotes_pitones', 'brotes_racimos', 'racimos_totales', 'racimos_cosechados', 'peso_cosecha_kg']
+    .filter(k => d[k] !== '' && d[k] != null).map(k => `${k.replace(/_/g, ' ')}: ${esc(d[k])}`).join(' · ');
+  return `<b>${esc(d.momento)} (${esc(d.unidad)})</b> ${ub}<br><small>${esc(d.fecha_medicion)} ${gp} · ${esc(d.relevador || '')}<br>${vals}</small>`;
+}
+
+function renderCola() {
+  const el = $('#colaLista');
+  if (!cola.length) { el.innerHTML = '<small>Sin operaciones pendientes.</small>'; return; }
+  el.innerHTML = cola.slice().reverse().map(o => `
+    <div class="card">
+      <span class="st ${o.estado === 'rechazado' ? 'bad' : ''}">${esc(o.estado)}</span> <span class="st gray">${esc(o.op.toUpperCase())}</span>
+      ${o.usuario !== ses.perfil.usuario ? '<span class="st gray">de ' + esc(o.usuario) + '</span>' : ''}
+      ${o.op === 'baja' ? '<br>Registro ' + esc(o.id.slice(0, 8)) : resumen(o.tabla, o.data)}
+      ${o.error ? `<br><small style="color:var(--bad)">${esc(o.error)}</small>` : ''}
+      <div class="row">
+        ${o.estado === 'rechazado' ? `<button class="btn sm" data-reint="${o.qid}">Reintentar</button>` : ''}
+        <button class="btn sm sec" data-desc="${o.qid}">Descartar</button>
+      </div>
+    </div>`).join('');
+  $$('[data-reint]', el).forEach(b => b.onclick = () => { const o = cola.find(x => x.qid === b.dataset.reint); o.estado = 'pendiente'; o.error = ''; saveCola(); sync(false); });
+  $$('[data-desc]', el).forEach(b => b.onclick = () => {
+    if (!confirm('¿Descartar esta operación? No se enviará al servidor.')) return;
+    cola = cola.filter(x => x.qid !== b.dataset.desc); saveCola(); renderCola();
+  });
+}
+$('#bCsv').onclick = () => {
+  const cols = ['estado', 'op', 'tabla', 'id', 'usuario', 'ts', 'error', 'finca', 'lote', 'hilera', 'planta', 'fase', 'fecha_inicio', 'fecha_fin',
+    'momento', 'unidad', 'fecha_medicion', 'mts_totales', 'mts_cubiertos', 'pitones', 'yemas', 'brotes_totales', 'chupones', 'brotes_pitones',
+    'brotes_racimos', 'racimos_totales', 'racimos_cosechados', 'peso_cosecha_kg', 'lat', 'lon', 'error_h_m', 'observaciones'];
+  const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const rows = cola.map(o => { const x = Object.assign({}, o.data, o, { ts: new Date(o.ts).toISOString() }); return cols.map(c => q(x[c])).join(','); });
+  descargar(`cola_${ses.perfil.usuario}_${hoy()}.csv`, cols.join(',') + '\n' + rows.join('\n'));
+};
+function descargar(nombre, texto) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['﻿' + texto], { type: 'text/csv' }));
+  a.download = nombre; a.click();
+}
+
+/* =============================== FORMULARIOS =============================== */
+const edit = { Fenologia: null, Equilibrio: null };
+function formData(f) { const o = {}; new FormData(f).forEach((v, k) => o[k] = typeof v === 'string' ? v.trim() : v); return o; }
+function setEdit(f, row) {
+  const t = f.dataset.tabla; edit[t] = row;
+  const b = $('.edit', f);
+  b.classList.toggle('hide', !row);
+  if (row) $('span', b).innerHTML = `Editando registro <b>${esc(row.id.slice(0, 8))}</b> · ${esc(row.relevador || '')}`;
+  $('button[type=submit]', f).textContent = row ? 'Guardar cambios' : 'Guardar registro';
+}
+$$('.cancelEdit').forEach(b => b.onclick = () => { const f = b.closest('form'); setEdit(f, null); f.reset(); valoresIniciales(); });
+function valoresIniciales() {
+  if (!fFen.fecha_inicio.value) fFen.fecha_inicio.value = hoy();
+  if (!fEqu.fecha_medicion.value) fEqu.fecha_medicion.value = hoy();
+  llenarFincas(); aplicarMomento();
+}
+
+async function guardar(f, check) {
+  if (!ses) { mostrarLogin(); return false; }
+  const tabla = f.dataset.tabla, d = formData(f), ed = edit[tabla];
+  if (!puede(d.finca)) { toast('Sin permiso de edición sobre esa finca'); return false; }
+  if (check && !(await check(d))) return false;
+  if (ed) {
+    encolar({ op: 'mod', tabla, id: ed.id, data: d });
+    toast('Modificación guardada ✓');
+    setEdit(f, null);
+    return true;
+  }
+  const g = await getFix(), max = Number(pref.accMax) || 15;
+  if (!g && !confirm('Sin posición GPS. ¿Guardar igual?')) return false;
+  if (g && g.acc > max && !confirm(`Error horizontal ±${g.acc} m (> ${max} m). ¿Guardar igual?`)) return false;
+  Object.assign(d, { fecha_hora_registro: Date.now(), lat: g ? g.lat : '', lon: g ? g.lon : '', error_h_m: g ? g.acc : '',
+    altitud_m: g ? g.alt : '', fecha_hora_gps: g ? g.ts : '', relevador: ses.perfil.nombre });
+  encolar({ op: 'alta', tabla, id: uuid(), data: d });
+  toast(`Guardado ✓ ${g ? '(±' + g.acc + ' m)' : '(sin GPS)'}`);
+  return true;
+}
+function limpiar(f, mantener) {
+  $$('input,select,textarea', f).forEach(el => { if (!mantener.includes(el.name) && el.type !== 'radio' && el.type !== 'checkbox') el.value = ''; });
+}
+
+/* Fenología */
+const fFen = $('#fFen');
+fFen.onsubmit = async e => {
+  e.preventDefault();
+  const ok = await guardar(fFen, async d => {
+    if (d.fecha_fin && d.fecha_fin < d.fecha_inicio) { toast('Fecha fin anterior a inicio'); return false; }
+    return true;
+  });
+  if (ok) { limpiar(fFen, ['finca', 'lote', 'hilera', 'fase', 'fecha_inicio']); }
+};
+
+/* Equilibrio */
+const fEqu = $('#fEqu');
+function aplicarMomento() {
+  const m = fEqu.momento.value || '', u = fEqu.unidad.value || '';
+  $('#vars').classList.toggle('hide', !m);
+  $$('#vars [data-m]').forEach(div => {
+    const vis = div.dataset.m.split(' ').includes(m), inp = $('input', div), lab = $('label', div);
+    div.classList.toggle('hide', !vis);
+    let req = vis && !div.dataset.opt;
+    if (inp.name === 'mts_totales') req = vis && m === 'Invierno';
+    inp.required = req; lab.classList.toggle('req', req);
+    if (!vis) inp.value = '';
+  });
+  $('#lblMts').textContent = u === 'Claro' ? 'Mts totales (largo del claro)' : u === 'Planta' ? 'Mts totales (distancia entre plantas)' : 'Mts totales';
+}
+$$('input[name=momento],input[name=unidad]', fEqu).forEach(r => r.addEventListener('change', aplicarMomento));
+fEqu.onsubmit = async e => {
+  e.preventDefault();
+  const ok = await guardar(fEqu, async d => {
+    const n = k => d[k] === undefined || d[k] === '' ? null : Number(d[k]), w = [];
+    const gt = (a, b, t) => { if (n(a) != null && n(b) != null && n(a) > n(b)) w.push(t); };
+    gt('mts_cubiertos', 'mts_totales', 'mts cubiertos > mts totales');
+    gt('brotes_racimos', 'brotes_totales', 'brotes con racimos > brotes totales');
+    gt('brotes_pitones', 'brotes_totales', 'brotes en pitones > brotes totales');
+    gt('chupones', 'brotes_totales', 'chupones > brotes totales');
+    gt('racimos_cosechados', 'racimos_totales', 'racimos cosechados > racimos totales');
+    gt('pitones', 'yemas', 'yemas < pitones');
+    return !w.length || confirm('Revisar:\n• ' + w.join('\n• ') + '\n\n¿Guardar igual?');
+  });
+  if (ok) {
+    const keep = ['finca', 'lote', 'hilera', 'fecha_medicion'];
+    if (fEqu.unidad.value === 'Planta') keep.push('mts_totales');
+    limpiar(fEqu, keep); aplicarMomento();
+  }
+};
+
+function cargarEnFormulario(tabla, row) {
+  const f = tabla === 'Fenologia' ? fFen : fEqu;
+  f.reset();
+  if (!cat.some(c => UP(c.finca) === UP(row.finca))) f.finca.insertAdjacentHTML('beforeend', `<option>${esc(row.finca)}</option>`);
+  f.finca.value = row.finca; llenarLotes(f, row.lote); f.lote.value = row.lote;
+  $$('input,select,textarea', f).forEach(el => {
+    if (['finca', 'lote'].includes(el.name) || !(el.name in row)) return;
+    if (el.type === 'radio') el.checked = el.value === row[el.name];
+    else el.value = row[el.name] ?? '';
+  });
+  if (tabla === 'Equilibrio') { aplicarMomento(); NUMS.forEach(k => { if (f[k]) f[k].value = row[k] ?? ''; }); }
+  setEdit(f, row);
+  irTab(tabla === 'Fenologia' ? 'fen' : 'equ');
+}
+const NUMS = ['mts_totales', 'mts_cubiertos', 'pitones', 'yemas', 'brotes_totales', 'chupones', 'brotes_pitones', 'brotes_racimos', 'racimos_totales', 'racimos_cosechados', 'peso_cosecha_kg'];
+
+/* =============================== CONSULTA =============================== */
+$('#dDesde').value = (() => { const d = new Date(); const y = d.getMonth() >= 6 ? d.getFullYear() : d.getFullYear() - 1; return `${y}-07-01`; })();
+$('#bDescargar').onclick = async () => {
+  try {
+    const j = await api('consulta', { filtros: { desde: $('#dDesde').value, finca: $('#dFinca').value.trim() } });
+    espejo = { Fenologia: j.datos.Fenologia || [], Equilibrio: j.datos.Equilibrio || [], fecha: Date.now() };
+    await idb.set('espejo', espejo);
+    toast(`Descargados: ${espejo.Fenologia.length} fenología · ${espejo.Equilibrio.length} equilibrio${j.truncado ? ' (truncado: acotar fechas)' : ''}`, 4000);
+    renderConsulta();
+  } catch (e) { toast(e.message, 4000); }
+};
+['#cTabla', '#cFinca', '#cLote', '#cSub', '#cAbiertas', '#cBajas'].forEach(s => $(s).addEventListener('change', () => renderConsulta(s)));
+
+function opciones(sel, vals, todos = 'Todas') {
+  const v = sel.value;
+  sel.innerHTML = `<option value="">${todos}</option>` + vals.map(x => `<option>${esc(x)}</option>`).join('');
+  if (vals.includes(v)) sel.value = v;
+}
+function renderConsulta(origen) {
+  if (!ses) return;
+  const tabla = $('#cTabla').value, fen = tabla === 'Fenologia';
+  $('#espejoInfo').textContent = espejo.fecha ? `Última descarga: ${new Date(espejo.fecha).toLocaleString()}` : 'Sin datos descargados.';
+  $('#cAbiertas').closest('label').classList.toggle('hide', !fen);
+  $('#lblCSub').textContent = fen ? 'Fase' : 'Momento';
+  let rows = vista(tabla);
+  opciones($('#cFinca'), [...new Set(rows.map(r => r.finca))].sort());
+  const f = $('#cFinca').value;
+  opciones($('#cLote'), [...new Set(rows.filter(r => !f || r.finca === f).map(r => r.lote))].sort(), 'Todos');
+  if (origen === '#cTabla' || !$('#cSub').options.length || $('#cSub').dataset.t !== tabla) {
+    opciones($('#cSub'), fen ? ['Brotación', 'Floración', 'Cuaje', 'Envero', 'Cosecha', 'Caída de hojas'] : ['Invierno', 'Prefloración', 'Cosecha'], 'Todos');
+    $('#cSub').dataset.t = tabla;
+  }
+  const l = $('#cLote').value, s = $('#cSub').value;
+  rows = rows.filter(r => (!f || r.finca === f) && (!l || r.lote === l) && (!s || (fen ? r.fase : r.momento) === s)
+    && ($('#cBajas').checked || r.estado !== 'BAJA') && (!fen || !$('#cAbiertas').checked || !r.fecha_fin));
+
+  // Resumen (tendencia central)
+  let res = `<small>${rows.length} registros</small>`;
+  if (!fen && rows.length) {
+    const act = rows.filter(r => r.estado !== 'BAJA');
+    const kp = [['yemas_m', 'Yemas/m'], ['yemas_piton', 'Yemas/pitón'], ['cobertura_pct', '% cobertura'], ['brotes_m', 'Brotes/m'],
+      ['fertilidad_rac_brote', 'Racimos/brote'], ['chupones_pct', '% chupones'], ['racimos_m', 'Racimos/m'], ['peso_racimo_kg', 'kg/racimo'], ['kg_m', 'kg/m']];
+    res += '<div class="kpi">' + kp.map(([k, t]) => {
+      const v = act.map(r => n_(r[k])).filter(x => x !== '').sort((a, b) => a - b);
+      if (!v.length) return '';
+      const m = v.reduce((a, b) => a + b, 0) / v.length, med = v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2;
+      return `<div>${t}<b>${m.toFixed(2)}</b>med ${med.toFixed(2)} · n ${v.length}</div>`;
+    }).join('') + '</div>';
+  }
+  $('#cResumen').innerHTML = res;
+
+  $('#cLista').innerHTML = rows.slice(0, 200).map(r => {
+    const ed = puede(r.finca) && r.estado !== 'BAJA';
+    return `<div class="card">
+      ${r._pend ? '<span class="st">pendiente</span> ' : ''}${r.estado === 'BAJA' ? '<span class="st bad">BAJA</span> ' : ''}${resumen(tabla, r)}
+      ${r.observaciones ? `<br><small>Obs: ${esc(r.observaciones)}</small>` : ''}
+      ${ed ? `<div class="row">
+        ${fen && !r.fecha_fin ? `<input type="date" value="${hoy()}" data-ff="${esc(r.id)}"><button class="btn sm" data-cerrar="${esc(r.id)}">Cerrar fase</button>` : ''}
+        <button class="btn sm sec" data-editar="${esc(r.id)}">Editar</button>
+        <button class="btn sm sec" data-baja="${esc(r.id)}" style="color:var(--bad);border-color:var(--bad)">Baja</button></div>` : ''}
+    </div>`;
+  }).join('') + (rows.length > 200 ? '<small>Mostrando 200; acotá los filtros.</small>' : '');
+
+  const buscar = id => vista(tabla).find(r => r.id === id);
+  $$('[data-editar]').forEach(b => b.onclick = () => cargarEnFormulario(tabla, buscar(b.dataset.editar)));
+  $$('[data-baja]').forEach(b => b.onclick = () => {
+    const motivo = prompt('Motivo de la baja:');
+    if (motivo === null) return;
+    encolar({ op: 'baja', tabla, id: b.dataset.baja, data: { motivo } });
+    toast('Baja registrada'); renderConsulta();
+  });
+  $$('[data-cerrar]').forEach(b => b.onclick = () => {
+    const r = buscar(b.dataset.cerrar), v = $(`[data-ff="${CSS.escape(r.id)}"]`).value;
+    if (!v || v < r.fecha_inicio) { toast('Fecha fin inválida'); return; }
+    const data = {}; ['finca', 'lote', 'hilera', 'planta', 'fase', 'fecha_inicio', 'observaciones'].forEach(k => data[k] = r[k] ?? '');
+    data.fecha_fin = v;
+    encolar({ op: 'mod', tabla, id: r.id, data });
+    toast('Fase cerrada'); renderConsulta();
+  });
+}
+
+/* =============================== ADMIN =============================== */
+function tablaHTML(el, rows, cols, onClick) {
+  el.innerHTML = '<tr>' + cols.map(c => `<th>${esc(c)}</th>`).join('') + '</tr>' +
+    rows.map((r, i) => `<tr class="${onClick ? 'click' : ''}" data-i="${i}">` + cols.map(c => `<td>${esc(r[c])}</td>`).join('') + '</tr>').join('');
+  if (onClick) $$('tr[data-i]', el).forEach(tr => tr.onclick = () => onClick(rows[tr.dataset.i]));
+}
+function llenarForm(f, o) { $$('input,select', f).forEach(el => { if (el.type === 'checkbox') el.checked = false; else if (el.name in o) el.value = o[el.name] ?? ''; }); }
+
+/* Lotes */
+let lotesAdm = [];
+$('#bLotes').onclick = async () => {
+  try { const j = await api('lotes_listar'); lotesAdm = j.lotes;
+    tablaHTML($('#tLotes'), lotesAdm, ['finca', 'lote', 'variedad', 'portainjerto', 'superficie_ha', 'activo'], o => llenarForm($('#fLote'), o));
+  } catch (e) { toast(e.message, 4000); }
+};
+$('#dLotes').addEventListener('toggle', e => { if (e.target.open && !lotesAdm.length) $('#bLotes').click(); });
+$('#fLote').onsubmit = async e => {
+  e.preventDefault();
+  try { const j = await api('lote_guardar', { lote: formData(e.target) });
+    toast('Lote: ' + j.resultado); e.target.reset(); $('#bLotes').click(); actualizarCatalogo(true);
+  } catch (err) { toast(err.message, 4000); }
+};
+
+/* Usuarios */
+$('#bUsr').onclick = async () => {
+  try { const j = await api('usuarios_listar');
+    tablaHTML($('#tUsr'), j.usuarios.map(u => Object.assign({}, u, { bloqueado: u.bloqueado ? 'SI' : '' })),
+      ['usuario', 'nombre', 'rol', 'fincas', 'activo', 'bloqueado', 'ultimo_acceso'], o => { llenarForm($('#fUsr'), o); $('#fUsr').pin.value = ''; });
+  } catch (e) { toast(e.message, 4000); }
+};
+$('#dUsr').addEventListener('toggle', e => { if (e.target.open) $('#bUsr').click(); });
+$('#fUsr').onsubmit = async e => {
+  e.preventDefault();
+  const d = formData(e.target); d.desbloquear = e.target.desbloquear.checked;
+  try { await api('usuario_guardar', { usuario: d }); toast('Usuario guardado'); e.target.reset(); $('#bUsr').click(); }
+  catch (err) { toast(err.message, 4000); }
+};
+
+/* Importación */
+const PLANTILLAS = {
+  Lotes: ['finca', 'lote', 'variedad', 'portainjerto', 'superficie_ha', 'dist_hileras_m', 'dist_plantas_m', 'activo'],
+  Fenologia: ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'hilera', 'planta', 'fase', 'fecha_inicio', 'fecha_fin', 'lat', 'lon', 'error_h_m', 'altitud_m', 'observaciones'],
+  Equilibrio: ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'hilera', 'planta', 'momento', 'unidad', 'fecha_medicion', ...NUMS, 'lat', 'lon', 'error_h_m', 'altitud_m', 'observaciones']
+};
+$('#bPlantilla').onclick = () => { const t = $('#iTabla').value; descargar(`plantilla_${t}.csv`, PLANTILLAS[t].join(';') + '\n'); };
+
+function parseCSV(txt) {
+  txt = txt.replace(/^﻿/, '');
+  const first = txt.split(/\r?\n/)[0];
+  const delim = [';', ',', '\t'].map(d => [d, first.split(d).length]).sort((a, b) => b[1] - a[1])[0][0];
+  const rows = []; let row = [], cell = '', q = false;
+  for (let i = 0; i < txt.length; i++) {
+    const c = txt[i];
+    if (q) { if (c === '"') { if (txt[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+    else if (c === '"') q = true;
+    else if (c === delim) { row.push(cell); cell = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && txt[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+    else cell += c;
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter(r => r.some(x => x.trim() !== ''));
+}
+const normH = h => h.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase().replace(/[\s.\-/()]+/g, '_').replace(/_+$/, '');
+let impFilas = [], impArchivo = '';
+$('#iFile').onchange = async e => {
+  const file = e.target.files[0]; if (!file) return;
+  impArchivo = file.name;
+  const rows = parseCSV(await file.text());
+  const tabla = $('#iTabla').value, validos = PLANTILLAS[tabla];
+  const hdr = rows[0].map(h => ({ obs: 'observaciones', observacion: 'observaciones', variedad_lote: 'variedad' }[normH(h)] || normH(h)));
+  const ok = hdr.filter(h => validos.includes(h)), ign = hdr.filter(h => h && !validos.includes(h));
+  impFilas = rows.slice(1).map(r => { const o = {}; hdr.forEach((h, i) => { if (validos.includes(h)) o[h] = (r[i] ?? '').trim(); }); return o; });
+  const falt = (tabla === 'Lotes' ? ['finca', 'lote'] : tabla === 'Fenologia' ? ['finca', 'lote', 'fase', 'fecha_inicio'] : ['finca', 'lote', 'momento', 'unidad', 'fecha_medicion']).filter(h => !ok.includes(h));
+  $('#iPrev').innerHTML = `<p><small><b>${impFilas.length}</b> filas · columnas reconocidas: ${esc(ok.join(', '))}
+    ${ign.length ? '<br>Ignoradas: ' + esc(ign.join(', ')) : ''}${falt.length ? '<br><b style="color:var(--bad)">Faltan obligatorias: ' + esc(falt.join(', ')) + '</b>' : ''}</small></p>`;
+  $('#bImportar').disabled = !impFilas.length || falt.length > 0;
+};
+$('#iTabla').onchange = () => { $('#iFile').value = ''; $('#iPrev').innerHTML = ''; $('#bImportar').disabled = true; };
+$('#bImportar').onclick = async () => {
+  const tabla = $('#iTabla').value;
+  if (!confirm(`Importar ${impFilas.length} filas a ${tabla}?`)) return;
+  $('#bImportar').disabled = true;
+  const tot = { altas: 0, mods: 0, sinCambio: 0, errores: [] };
+  try {
+    for (let i = 0; i < impFilas.length; i += 400) {
+      $('#iRes').innerHTML = `<small>Procesando ${i + 1}–${Math.min(i + 400, impFilas.length)} de ${impFilas.length}…</small>`;
+      const j = await api('importar', { tabla, filas: impFilas.slice(i, i + 400), inicio: i + 2, archivo: impArchivo });
+      tot.altas += j.altas; tot.mods += j.mods; tot.sinCambio += j.sinCambio; tot.errores.push(...j.errores);
+    }
+  } catch (e) { toast(e.message, 5000); }
+  $('#iRes').innerHTML = `<p><b>Altas ${tot.altas} · Modificadas ${tot.mods} · Sin cambio ${tot.sinCambio} · Errores ${tot.errores.length}</b></p>` +
+    (tot.errores.length ? '<div class="scroll"><table>' + '<tr><th>Fila</th><th>Error</th></tr>' + tot.errores.map(x => `<tr><td>${x.fila}</td><td>${esc(x.error)}</td></tr>`).join('') + '</table></div>' : '');
+  if (tabla === 'Lotes') actualizarCatalogo(true);
+  $('#bImportar').disabled = false;
+};
+
+/* Auditoría */
+$('#bAud').onclick = async () => {
+  try { const j = await api('auditoria', { filtros: { usuario: $('#aUsr').value.trim(), accion: $('#aAcc').value.trim() } });
+    tablaHTML($('#tAud'), j.auditoria, ['fecha_hora_servidor', 'usuario', 'accion', 'tabla', 'id_registro', 'finca', 'resultado', 'detalle']);
+  } catch (e) { toast(e.message, 4000); }
+};
+
+/* =============================== CUENTA =============================== */
+$('#accMax').value = pref.accMax;
+$('#accMax').onchange = e => { pref.accMax = Number(e.target.value) || 15; LS.set('pref', pref); };
+$('#fPin').onsubmit = async e => {
+  e.preventDefault();
+  try { await api('cambiar_pin', formData(e.target)); e.target.reset(); toast('PIN actualizado'); }
+  catch (err) { toast(err.message, 4000); }
+};
+$('#bLogout').onclick = async () => {
+  const n = cola.filter(o => o.estado !== 'rechazado' && o.usuario === ses.perfil.usuario).length;
+  if (n) { toast(`Tenés ${n} operaciones sin enviar: sincronizá antes de cerrar sesión.`, 4500); return; }
+  if (!confirm('¿Cerrar sesión en este equipo?')) return;
+  try { await api('logout'); } catch { }
+  ses = Object.assign({}, ses, { token: null }); LS.set('ses', ses);
+  mostrarLogin('Sesión cerrada.');
+};
+
+/* =============================== INICIO =============================== */
+(async () => {
+  try { await idb.open(); espejo = (await idb.get('espejo')) || espejo; } catch (e) { console.warn(e); }
+  renderStatus();
+  fFen.fecha_inicio.value = hoy(); fEqu.fecha_medicion.value = hoy();
+  if (!ses || !ses.token || ses.expira < Date.now()) { mostrarLogin(); return; }
+  iniciarSesion(); aplicarMomento();
+  if (navigator.onLine) { actualizarCatalogo(true); sync(true); }
+})();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>

@@ -40,9 +40,9 @@ const META = ['estado', 'origen', 'creado_por', 'modificado_por', 'fecha_modific
 const BASE = ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'variedad', 'hilera', 'planta'];
 
 const HDR = {
-  Fenologia: [...BASE, 'fase', 'fecha_inicio', 'fecha_fin', 'duracion_dias', ...GPS, 'observaciones', 'dispositivo', 'recibido_servidor', ...META, 'seleccion'],
-  Equilibrio: [...BASE, 'momento', 'unidad', 'fecha_medicion', ...NUM_EQU, ...DER_EQU, ...GPS, 'observaciones', 'dispositivo', 'recibido_servidor', ...META, 'seleccion'],
-  Lotes: ['finca', 'lote', 'variedad', 'portainjerto', 'superficie_ha', 'dist_hileras_m', 'dist_plantas_m', 'activo', 'actualizado_por', 'fecha_actualizacion', 'seleccion'],
+  Fenologia: [...BASE, 'fase', 'fecha_inicio', 'fecha_fin', 'duracion_dias', ...GPS, 'observaciones', 'dispositivo', 'recibido_servidor', ...META, 'seleccion', 'anio_plantacion'],
+  Equilibrio: [...BASE, 'momento', 'unidad', 'fecha_medicion', ...NUM_EQU, ...DER_EQU, ...GPS, 'observaciones', 'dispositivo', 'recibido_servidor', ...META, 'seleccion', 'anio_plantacion'],
+  Lotes: ['finca', 'lote', 'variedad', 'portainjerto', 'superficie_ha', 'dist_hileras_m', 'dist_plantas_m', 'activo', 'actualizado_por', 'fecha_actualizacion', 'seleccion', 'anio_plantacion'],
   Usuarios: ['usuario', 'nombre', 'rol', 'fincas', 'pin_hash', 'sal', 'activo', 'intentos_fallidos', 'ultimo_acceso', 'actualizado_por', 'fecha_actualizacion',
     'version_app', 'ultima_sync'],
   Sesiones: ['token_hash', 'usuario', 'creada', 'expira', 'dispositivo', 'activa'],
@@ -53,9 +53,11 @@ const HDR = {
 const INPUT = {
   Fenologia: ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'hilera', 'planta', 'fase', 'fecha_inicio', 'fecha_fin', ...GPS, 'observaciones', 'dispositivo'],
   Equilibrio: ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'hilera', 'planta', 'momento', 'unidad', 'fecha_medicion', ...NUM_EQU, ...GPS, 'observaciones', 'dispositivo'],
-  Lotes: ['finca', 'lote', 'variedad', 'seleccion', 'portainjerto', 'superficie_ha', 'dist_hileras_m', 'dist_plantas_m', 'activo']
+  Lotes: ['finca', 'lote', 'variedad', 'seleccion', 'anio_plantacion', 'portainjerto', 'superficie_ha', 'dist_hileras_m', 'dist_plantas_m', 'activo']
 };
 const F_DATE = ['fecha_inicio', 'fecha_fin', 'fecha_medicion'];
+// Plantaciones: cada fila de Lotes es una plantación (finca + lote + año). La nueva rige desde el 1° de octubre de su año.
+const INICIO_PLANTACION = '-10-01';
 const F_DATETIME = ['fecha_hora_registro', 'fecha_hora_gps', 'recibido_servidor', 'fecha_modificacion', 'fecha_actualizacion', 'ultimo_acceso', 'creada', 'expira', 'fecha_hora_servidor', 'ultima_sync'];
 
 /* =================================================================== SETUP */
@@ -84,6 +86,7 @@ function setup() {
   }
 
   resumenes_(ss);
+  recalcPlantaciones_();     // variedad / selección / año de plantación de cada registro según su fecha
 
   // Protección: solo el propietario edita a mano; la app escribe vía script (que corre como propietario)
   Object.keys(HDR).concat([SH.RFEN, SH.REQU]).forEach(n => {
@@ -102,11 +105,11 @@ function resumenes_(ss) {
   const F = SH.FEN, E = SH.EQU;
   const rf = ensureSheet_(ss, SH.RFEN, null); rf.clear();
   rf.getRange('A1').setFormula(
-    `=IFERROR(QUERY(${F}!A:${colLetter_(HDR[F].length)},"select ${L(F, 'finca')}, ${L(F, 'lote')}, ${L(F, 'variedad')}, ${L(F, 'fase')}, count(${L(F, 'id')}), min(${L(F, 'fecha_inicio')}), max(${L(F, 'fecha_inicio')}), min(${L(F, 'fecha_fin')}), max(${L(F, 'fecha_fin')}), avg(${L(F, 'duracion_dias')}) where ${L(F, 'id')} is not null and (${L(F, 'estado')} is null or ${L(F, 'estado')} <> 'BAJA') group by ${L(F, 'finca')}, ${L(F, 'lote')}, ${L(F, 'variedad')}, ${L(F, 'fase')} label count(${L(F, 'id')}) 'n', min(${L(F, 'fecha_inicio')}) 'inicio_min', max(${L(F, 'fecha_inicio')}) 'inicio_max', min(${L(F, 'fecha_fin')}) 'fin_min', max(${L(F, 'fecha_fin')}) 'fin_max', avg(${L(F, 'duracion_dias')}) 'duracion_media_d'",1),"Sin datos todavía")`);
+    `=IFERROR(QUERY(${F}!A:${colLetter_(HDR[F].length)},"select ${L(F, 'finca')}, ${L(F, 'lote')}, ${L(F, 'anio_plantacion')}, ${L(F, 'variedad')}, ${L(F, 'seleccion')}, ${L(F, 'fase')}, count(${L(F, 'id')}), min(${L(F, 'fecha_inicio')}), max(${L(F, 'fecha_inicio')}), min(${L(F, 'fecha_fin')}), max(${L(F, 'fecha_fin')}), avg(${L(F, 'duracion_dias')}) where ${L(F, 'id')} is not null and (${L(F, 'estado')} is null or ${L(F, 'estado')} <> 'BAJA') group by ${L(F, 'finca')}, ${L(F, 'lote')}, ${L(F, 'anio_plantacion')}, ${L(F, 'variedad')}, ${L(F, 'seleccion')}, ${L(F, 'fase')} label count(${L(F, 'id')}) 'n', min(${L(F, 'fecha_inicio')}) 'inicio_min', max(${L(F, 'fecha_inicio')}) 'inicio_max', min(${L(F, 'fecha_fin')}) 'fin_min', max(${L(F, 'fecha_fin')}) 'fin_max', avg(${L(F, 'duracion_dias')}) 'duracion_media_d'",1),"Sin datos todavía")`);
 
   const re = ensureSheet_(ss, SH.REQU, null); re.clear();
   const avgs = ['mts_totales', ...DER_EQU, 'error_h_m'];
-  const g = ['finca', 'lote', 'variedad', 'momento', 'unidad'].map(n => L(E, n));
+  const g = ['finca', 'lote', 'anio_plantacion', 'variedad', 'seleccion', 'momento', 'unidad'].map(n => L(E, n));
   const sel = g.join(', ') + ', count(' + L(E, 'id') + '), ' + avgs.map(n => 'avg(' + L(E, n) + ')').join(', ');
   const lab = `count(${L(E, 'id')}) 'n', ` + avgs.map(n => `avg(${L(E, n)}) '${n}_media'`).join(', ');
   re.getRange('A1').setFormula(
@@ -170,7 +173,7 @@ function doPost(e) {
       aud_(pv || { usuario: String(body.usuario || '').trim().toLowerCase(), rol: '' }, 'RECHAZO_VERSION', '', '', '', 'ERROR',
         { action: body.action, version: REQ_VER || 'desconocida', version_min: CONFIG.VERSION_MIN });
       return out_({ ok: false, actualizar: true, version_min: CONFIG.VERSION_MIN,
-        error: `Actualizá la app: se necesita la versión ${CONFIG.VERSION_MIN} o superior (este equipo tiene la ${REQ_VER || 'anterior'}). Tus registros quedan guardados en la Cola.` });
+        error: `Actualizá la app: se necesita la versión ${CONFIG.VERSION_MIN} o superior (este equipo tiene la ${REQ_VER || 'anterior'}). Tus registros quedan guardados en el equipo (pestaña Sincronización).` });
     }
 
     let perfil = null;
@@ -225,6 +228,7 @@ function hash_(s) {
 const up_ = s => String(s == null ? '' : s).trim().toUpperCase();
 const sinAcento_ = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 const key_ = (f, l) => up_(f) + '|' + up_(l);
+const keyLote_ = (f, l, a) => key_(f, l) + '|' + String(a == null ? '' : a).trim();
 
 function canon_(v, lista) {
   if (v === '' || v == null) return '';
@@ -268,7 +272,7 @@ function tabla_(nombre) {
   const n = sh.getLastRow() - 1;
   const vals = n > 0 ? sh.getRange(2, 1, n, h.length).getValues() : [];
   const idx = new Map();
-  const kf = nombre === SH.LOT ? r => key_(r[0], r[1]) : nombre === SH.USR ? r => String(r[0]).toLowerCase() : r => String(r[0]);
+  const kf = nombre === SH.LOT ? r => keyLote_(r[0], r[1], r[HDR.Lotes.indexOf('anio_plantacion')]) : nombre === SH.USR ? r => String(r[0]).toLowerCase() : r => String(r[0]);
   vals.forEach((r, i) => { if (r[0] !== '') idx.set(kf(r), i); });
   return { sh, h, vals, idx, kf, nuevos: [] };
 }
@@ -388,10 +392,14 @@ function validaPin_(pin) { if (!/^\d{4,8}$/.test(String(pin || ''))) throw new E
 
 /* =================================================================== CATÁLOGO */
 function catalogoPara_(p) {
-  const T = tabla_(SH.LOT);
-  return T.vals.map((r, i) => obj_(T, i))
-    .filter(o => o.finca !== '' && up_(o.activo) !== 'NO' && puede_(p, o.finca))
-    .map(o => ({ finca: String(o.finca), lote: String(o.lote), variedad: String(o.variedad), seleccion: String(o.seleccion || '') }));
+  const out = [];
+  lotesHist_().forEach(arr => {
+    const o = arr[arr.length - 1];                                  // plantación vigente
+    if (up_(o.activo) !== 'NO' && puede_(p, o.finca))
+      out.push({ finca: String(o.finca), lote: String(o.lote), variedad: String(o.variedad), seleccion: String(o.seleccion || ''),
+        anio_plantacion: String(o.anio_plantacion || '') });
+  });
+  return out;
 }
 function aCatalogo_(p) { return { catalogo: catalogoPara_(p) }; }
 
@@ -400,10 +408,12 @@ function normRec_(tabla, d, lotes) {
   const r = {};
   INPUT[tabla].forEach(k => { if (d[k] !== undefined) r[k] = typeof d[k] === 'string' ? d[k].trim() : d[k]; });
   if (!r.finca || !r.lote) throw new Error('Finca y lote obligatorios');
-  const lt = lotes.get(key_(r.finca, r.lote));
-  if (!lt) throw new Error(`Lote inexistente: ${r.finca} / ${r.lote}`);
-  r.finca = lt.finca; r.lote = lt.lote; r.variedad = lt.variedad; r.seleccion = String(lt.seleccion || '');
+  const arr = lotes.get(key_(r.finca, r.lote));
+  if (!arr) throw new Error(`Lote inexistente: ${r.finca} / ${r.lote}`);
+  r.finca = arr[0].finca; r.lote = arr[0].lote;
   ['fecha_hora_registro', 'fecha_hora_gps', ...F_DATE].forEach(k => { if (k in r) r[k] = fecha_(r[k]); });
+  const pl = plantacionDe_(arr, r[tabla === SH.FEN ? 'fecha_inicio' : 'fecha_medicion'] || null);
+  Object.assign(r, datosPlantacion_(pl));
   ['lat', 'lon', 'error_h_m', 'altitud_m'].forEach(k => { if (k in r) { r[k] = num_(r[k]); if (Number.isNaN(r[k])) throw new Error('Número inválido en ' + k); } });
 
   if (tabla === SH.FEN) {
@@ -438,10 +448,56 @@ function derivados_(v) {
   };
 }
 
-function lotesMap_() {
+/* Plantaciones por cuartel: Map finca|lote → filas de Lotes ordenadas por año (sin año = la más vieja) */
+function lotesHist_() {
   const T = tabla_(SH.LOT), m = new Map();
-  T.vals.forEach((r, i) => { const o = obj_(T, i); if (o.finca !== '') m.set(key_(o.finca, o.lote), o); });
+  T.vals.forEach((r, i) => {
+    const o = obj_(T, i); if (o.finca === '') return;
+    const k = key_(o.finca, o.lote); if (!m.has(k)) m.set(k, []); m.get(k).push(o);
+  });
+  m.forEach(a => a.sort((x, y) => (Number(x.anio_plantacion) || 0) - (Number(y.anio_plantacion) || 0)));
   return m;
+}
+const INI_PL = {};
+const inicioPlantacion_ = a => INI_PL[a] || (INI_PL[a] = fecha_(a + INICIO_PLANTACION));
+/* Plantación a la que pertenece un registro según su fecha (null = anterior a todas las plantaciones con año) */
+function plantacionDe_(arr, fecha) {
+  for (let i = arr.length - 1; i >= 0; i--) {
+    const a = Number(arr[i].anio_plantacion) || 0;
+    if (!a || !isDate_(fecha) || fecha >= inicioPlantacion_(a)) return arr[i];
+  }
+  return null;
+}
+function datosPlantacion_(pl) {
+  return pl ? { variedad: pl.variedad, seleccion: String(pl.seleccion || ''), anio_plantacion: pl.anio_plantacion || '' }
+            : { variedad: '', seleccion: '', anio_plantacion: '' };
+}
+
+/* Reescribe variedad / selección / año de plantación de todos los registros según Lotes (después de cambiar lotes y en setup).
+   Si un registro es anterior a toda plantación conocida, conserva lo que tenía. */
+function recalcPlantaciones_() {
+  const hist = lotesHist_(), ss = SpreadsheetApp.getActiveSpreadsheet();
+  let cambios = 0;
+  [SH.FEN, SH.EQU].forEach(n => {
+    const sh = ss.getSheetByName(n), h = HDR[n], nr = sh.getLastRow() - 1;
+    if (nr < 1) return;
+    const vals = sh.getRange(2, 1, nr, h.length).getValues();
+    const ix = c => h.indexOf(c), iF = ix('finca'), iL = ix('lote'), iD = ix(n === SH.FEN ? 'fecha_inicio' : 'fecha_medicion');
+    const cols = ['variedad', 'seleccion', 'anio_plantacion'], nuevos = cols.map(() => []);
+    let hay = false;
+    vals.forEach(r => {
+      const arr = r[ix('id')] !== '' ? hist.get(key_(r[iF], r[iL])) : null;
+      const pl = arr ? plantacionDe_(arr, r[iD]) : null;
+      const d = pl ? datosPlantacion_(pl) : null;
+      cols.forEach((c, j) => {
+        const v = d ? d[c] : r[ix(c)];
+        if (String(v) !== String(r[ix(c)])) { hay = true; cambios++; }
+        nuevos[j].push([v]);
+      });
+    });
+    if (hay) cols.forEach((c, j) => sh.getRange(2, ix(c) + 1, nr, 1).setValues(nuevos[j]));
+  });
+  return cambios;
 }
 
 const CREACION = ['fecha_hora_registro', 'relevador', 'recibido_servidor', 'origen', 'creado_por', ...GPS, 'dispositivo'];
@@ -449,7 +505,7 @@ const CREACION = ['fecha_hora_registro', 'relevador', 'recibido_servidor', 'orig
 /** ops: [{qid, op:'alta'|'mod'|'baja', tabla, id, data}] */
 function aSync_(p, b) {
   const T = { Fenologia: tabla_(SH.FEN), Equilibrio: tabla_(SH.EQU) };
-  const lotes = lotesMap_();
+  const lotes = lotesHist_();
   const res = [];
   (b.ops || []).forEach(op => {
     const t = T[op.tabla];
@@ -504,7 +560,7 @@ function aSync_(p, b) {
 function aConsulta_(p, b) {
   const f = b.filtros || {};
   const desde = f.desde ? fecha_(f.desde) : null;
-  const out = {}, lotes = lotesMap_();
+  const out = {}, lotes = lotesHist_();
   [SH.FEN, SH.EQU].forEach(n => {
     if (f.tabla && f.tabla !== n) return;
     const t = tabla_(n), campoF = n === SH.FEN ? 'fecha_inicio' : 'fecha_medicion';
@@ -518,8 +574,10 @@ function aConsulta_(p, b) {
       if (desde && isDate_(o[campoF]) && o[campoF] < desde) continue;
       const r = {};
       t.h.forEach(c => { if (c !== 'dispositivo') r[c] = fmtOut_(c, o[c]); });
-      const lt = lotes.get(key_(o.finca, o.lote));            // registros anteriores a la columna "seleccion"
-      if (lt) { if (r.seleccion === '' || r.seleccion == null) r.seleccion = String(lt.seleccion || ''); if (r.variedad === '') r.variedad = lt.variedad; }
+      // plantación según la fecha: variedad/selección de esa plantación; las anteriores no cuentan para el lote actual
+      const arr = lotes.get(key_(o.finca, o.lote)), pl = arr ? plantacionDe_(arr, o[campoF]) : null;
+      if (pl) Object.assign(r, datosPlantacion_(pl));
+      r.plantacion_actual = !arr || pl === arr[arr.length - 1];
       rows.push(r);
     }
     out[n] = rows;
@@ -531,7 +589,8 @@ function aConsulta_(p, b) {
 /* =================================================================== ADMIN: LOTES */
 function aLotesListar_() {
   const T = tabla_(SH.LOT);
-  return { lotes: T.vals.map((r, i) => obj_(T, i)).filter(o => o.finca !== '').map(o => { const r = {}; T.h.forEach(c => r[c] = fmtOut_(c, o[c])); return r; }) };
+  return { lotes: T.vals.map((r, i) => obj_(T, i)).filter(o => o.finca !== '').map(o => { const r = {}; T.h.forEach(c => r[c] = fmtOut_(c, o[c])); return r; })
+    .sort((a, b) => key_(a.finca, a.lote).localeCompare(key_(b.finca, b.lote)) || (Number(a.anio_plantacion) || 0) - (Number(b.anio_plantacion) || 0)) };
 }
 
 function loteNorm_(d) {
@@ -541,28 +600,62 @@ function loteNorm_(d) {
   ['superficie_ha', 'dist_hileras_m', 'dist_plantas_m'].forEach(k => { o[k] = num_(o[k]); if (Number.isNaN(o[k])) throw new Error('Número inválido en ' + k); });
   o.activo = up_(o.activo) === 'NO' ? 'NO' : 'SI';
   o.lote = String(o.lote); o.seleccion = String(o.seleccion);
+  if (o.anio_plantacion !== '') {
+    const a = Number(String(o.anio_plantacion).trim());
+    if (!Number.isInteger(a) || a < 1900 || a > 2100) throw new Error('Año de plantación inválido: ' + o.anio_plantacion);
+    o.anio_plantacion = a;
+  }
   return o;
 }
 
+/* Alta / modificación de una plantación.
+   d.nueva_plantacion = true → replante: agrega una fila nueva (año obligatorio y posterior al vigente).
+   d.anio_original (desde Admin › Lotes) → modifica esa fila (puede corregirle el año).
+   Sin año en el pedido (app ≤ 2.5) → modifica la plantación vigente y conserva su año.
+   Con año (CSV) → modifica la fila de ese año; si el cuartel tiene una sola fila sin año, le completa el año. */
 function upsertLote_(p, T, d, accion) {
-  const o = loteNorm_(d);
-  const k = key_(o.finca, o.lote);
-  const prev = T.idx.has(k) ? obj_(T, T.idx.get(k)) : null;
-  if (prev) { o.finca = prev.finca; o.lote = prev.lote; }   // clave inmutable (evita huérfanos)
+  const o = loteNorm_(d), IA = HDR.Lotes.indexOf('anio_plantacion');
+  const filas = T.vals.map((r, i) => i).filter(i => T.vals[i][0] !== '' && key_(T.vals[i][0], T.vals[i][1]) === key_(o.finca, o.lote));
+  const anioDe = i => String(T.vals[i][IA] === '' ? '' : T.vals[i][IA]);
+  const vigente = filas.slice().sort((a, b) => (Number(anioDe(a)) || 0) - (Number(anioDe(b)) || 0)).pop();
+  let i;
+  if (d.nueva_plantacion === true || up_(d.nueva_plantacion) === 'SI') {
+    if (o.anio_plantacion === '') throw new Error('Nueva plantación: indicá el año de plantación');
+    if (vigente !== undefined && (Number(anioDe(vigente)) || 0) >= o.anio_plantacion)
+      throw new Error(`Nueva plantación: el año debe ser posterior a la plantación vigente (${anioDe(vigente) || 'sin año'})`);
+  } else if (d.anio_original !== undefined && filas.length) {
+    i = filas.find(j => anioDe(j) === String(d.anio_original).trim());
+    if (i === undefined) throw new Error('No se encontró la plantación a modificar: actualizá el listado');
+  } else if (d.anio_plantacion === undefined) {
+    i = vigente; if (i !== undefined) o.anio_plantacion = T.vals[i][IA];
+  } else {
+    i = filas.find(j => anioDe(j) === String(o.anio_plantacion));
+    if (i === undefined && filas.length === 1 && anioDe(filas[0]) === '') i = filas[0];
+  }
+  if (i !== undefined && String(o.anio_plantacion) !== anioDe(i) && filas.some(j => j !== i && anioDe(j) === String(o.anio_plantacion)))
+    throw new Error(`Ya existe la plantación ${o.anio_plantacion || 'sin año'} de ${o.finca} / ${o.lote}`);
+  const prev = i === undefined ? null : obj_(T, i);
+  if (prev) { o.finca = prev.finca; o.lote = prev.lote; }   // finca y lote no se renombran (evita huérfanos)
   if (d.seleccion === undefined) o.seleccion = prev ? prev.seleccion : '';   // app vieja / CSV sin la columna: se conserva
   o.actualizado_por = p.usuario; o.fecha_actualizacion = new Date();
+  const k = keyLote_(o.finca, o.lote, o.anio_plantacion);
   if (prev) {
     const d2 = diff_(prev, o, INPUT.Lotes);
     if (!Object.keys(d2).length) return 'sin cambios';
-    guardar_(T, o); aud_(p, accion + '_MOD', SH.LOT, k, o.finca, 'OK', d2); return 'mod';
+    const row = fila_(T, o);
+    T.idx.delete(T.kf(T.vals[i])); T.vals[i] = row; T.idx.set(k, i);
+    const base = T.vals.length - T.nuevos.length;
+    if (i < base) T.sh.getRange(i + 2, 1, 1, row.length).setValues([row]); else T.nuevos[i - base] = row;
+    aud_(p, accion + '_MOD', SH.LOT, k, o.finca, 'OK', d2); return 'mod';
   }
-  guardar_(T, o); aud_(p, accion + '_ALTA', SH.LOT, k, o.finca, 'OK', o); return 'alta';
+  guardar_(T, o); aud_(p, accion + (filas.length ? '_REPLANTE' : '_ALTA'), SH.LOT, k, o.finca, 'OK', o); return 'alta';
 }
 
 function aLoteGuardar_(p, b) {
   const T = tabla_(SH.LOT);
   const r = upsertLote_(p, T, b.lote || {}, 'LOTE');
   flush_(T);
+  if (r !== 'sin cambios') recalcPlantaciones_();
   return { resultado: r };
 }
 
@@ -617,8 +710,9 @@ function aImportar_(p, b) {
       catch (e) { errores.push({ fila: ini + j, error: String(e.message || e) }); }
     });
     flush_(T);
+    if (altas || mods) recalcPlantaciones_();
   } else {
-    const T = tabla_(tabla), lotes = lotesMap_();
+    const T = tabla_(tabla), lotes = lotesHist_();
     filas.forEach((f, j) => {
       try {
         const rec = normRec_(tabla, f, lotes);

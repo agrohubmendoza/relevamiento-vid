@@ -71,6 +71,33 @@ check(lt[('Chaguaya', 'L01')]['seleccion'] == 'Masal Chaguaya', 'selección: la 
 f = api({'action': 'consulta', 'token': T, 'filtros': {}})['datos']['Fenologia']
 check(f and f[0]['seleccion'] == 'Masal Chaguaya', 'selección: la consulta la devuelve en cada registro')
 
+# ---------- plantaciones (replante) ----------
+api({'action': 'importar', 'token': T, 'tabla': 'Lotes', 'filas': [{'finca': 'Chaguaya', 'lote': 'L02', 'variedad': 'Cabernet'}]})
+api({'action': 'importar', 'token': T, 'tabla': 'Fenologia', 'filas': [
+    {'id': 'pl-viejo', 'finca': 'Chaguaya', 'lote': 'L02', 'fase': 'Brotación', 'fecha_inicio': '2026-09-20'},
+    {'id': 'pl-nuevo', 'finca': 'Chaguaya', 'lote': 'L02', 'fase': 'Floración', 'fecha_inicio': '2026-11-05'}]})
+r = api({'action': 'lote_guardar', 'token': T, 'lote': {'finca': 'Chaguaya', 'lote': 'L02', 'variedad': 'Merlot', 'seleccion': 'Clon 181',
+                                                          'anio_plantacion': '2026', 'nueva_plantacion': True}})
+check(r.get('ok') and r['resultado'] == 'alta', 'replante: se agrega una plantación nueva')
+filas = [l for l in api({'action': 'lotes_listar', 'token': T})['lotes'] if l['finca'] == 'Chaguaya' and l['lote'] == 'L02']
+check(len(filas) == 2 and filas[0]['variedad'] == 'Cabernet', 'replante: la plantación anterior queda como historia')
+cat = [c for c in api({'action': 'catalogo', 'token': T})['catalogo'] if c['finca'] == 'Chaguaya' and c['lote'] == 'L02']
+check(len(cat) == 1 and cat[0]['variedad'] == 'Merlot', 'replante: para cargar solo aparece la plantación vigente')
+fen = {x['id']: x for x in api({'action': 'consulta', 'token': T, 'filtros': {}})['datos']['Fenologia']}
+check(fen['pl-viejo']['variedad'] == 'Cabernet' and fen['pl-viejo']['plantacion_actual'] is False, 'replante: registro antes del 1/10 queda en la plantación anterior')
+check(fen['pl-nuevo']['variedad'] == 'Merlot' and fen['pl-nuevo']['plantacion_actual'] is True, 'replante: registro desde el 1/10 es del lote nuevo')
+hoja = dump()['Fenologia']; h = hoja[0]
+fila = next(x for x in hoja if x and x[0] == 'pl-viejo')
+check(fila[h.index('variedad')] == 'Cabernet' and fila[h.index('anio_plantacion')] == '', 'replante: la planilla recalcula la variedad de los registros')
+r = api({'action': 'lote_guardar', 'token': T, 'lote': {'finca': 'Chaguaya', 'lote': 'L02', 'variedad': 'Syrah', 'anio_plantacion': '2025', 'nueva_plantacion': True}})
+check(r.get('ok') is False, 'replante: el año debe ser posterior a la plantación vigente')
+r = api({'action': 'lote_guardar', 'token': T, 'lote': {'finca': 'Chaguaya', 'lote': 'L02', 'variedad': 'Cabernet', 'anio_plantacion': '2001', 'anio_original': ''}})
+check(r.get('resultado') == 'mod', 'plantación: se puede completar el año de la plantación vieja')
+api({'action': 'lote_guardar', 'token': T, 'dispositivo': 'v2.3 Mozilla', 'lote': {'finca': 'Chaguaya', 'lote': 'L02', 'variedad': 'Merlot', 'superficie_ha': '2'}}, version=False)
+filas = [l for l in api({'action': 'lotes_listar', 'token': T})['lotes'] if l['finca'] == 'Chaguaya' and l['lote'] == 'L02']
+check([str(x['anio_plantacion']) for x in filas] == ['2001', '2026'] and filas[1]['seleccion'] == 'Clon 181',
+      'compatibilidad: la app vieja modifica la plantación vigente sin tocar el año ni la selección')
+
 # ---------- permisos en el servidor ----------
 U = api({'action': 'login', 'usuario': 'juan', 'pin': '1234'})['token']
 r = api({'action': 'sync', 'token': U, 'ops': [{'qid': 1, 'op': 'alta', 'tabla': 'Equilibrio', 'id': 'x1', 'data': {
@@ -132,6 +159,14 @@ with sync_playwright() as p:
     pg.select_option('#cSel', 'Masal Chaguaya'); pg.wait_for_timeout(200)
     check(pg.locator('#cLista .card').count() == 1 and 'Masal Chaguaya' in pg.inner_text('#cLista'), 'consulta: filtra por variedad y selección')
     pg.select_option('#cVar', ''); pg.wait_for_timeout(100); pg.select_option('#cSel', ''); pg.wait_for_timeout(100)
+    check(pg.locator('#cLista .st:text-is("plantación anterior")').count() == 1, 'consulta: marca los registros de la plantación anterior')
+    pg.select_option('#cLote', 'L02'); pg.wait_for_timeout(200)
+    check(pg.locator('#cLista .card').count() == 1 and 'Merlot' in pg.inner_text('#cLista'), 'consulta: filtrando por lote no entra la plantación anterior')
+    pg.select_option('#cLote', ''); pg.select_option('#cVar', 'Cabernet'); pg.wait_for_timeout(200)
+    check(pg.locator('#cLista .card').count() == 1, 'consulta: la plantación anterior sí cuenta para su variedad')
+    pg.select_option('#cVar', ''); pg.wait_for_timeout(100)
+    check(pg.inner_text('nav button[data-tab=cola]') == 'Sincronización', 'pestaña Sincronización (antes Cola)')
+    check(pg.evaluate('pref.accMax') == 2, 'GPS: error horizontal máximo por defecto 2 m')
     pg.click('nav button[data-tab=fen]')
     check('Clon 595' in pg.inner_text('#fFen [name=lote]'), 'formulario: la lista de lotes muestra la selección')
 

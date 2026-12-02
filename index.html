@@ -105,7 +105,7 @@ body.prueba{--pb:26px;padding-top:var(--pb)}
   <button data-tab="fen" class="on">Fenología</button>
   <button data-tab="equ">Equilibrio</button>
   <button data-tab="con">Consulta</button>
-  <button data-tab="cola">Cola</button>
+  <button data-tab="cola">Sincronización</button>
   <button data-tab="adm" class="hide" id="navAdm">Admin</button>
   <button data-tab="cta">Cuenta</button>
 </nav>
@@ -217,7 +217,7 @@ body.prueba{--pb:26px;padding-top:var(--pb)}
 <!-- ================= COLA ================= -->
 <section id="cola" class="tab">
   <button class="btn" id="bSync">Sincronizar ahora</button>
-  <button class="btn sec" id="bCsv">Exportar cola a CSV (respaldo)</button>
+  <button class="btn sec" id="bCsv">Exportar pendientes a CSV (respaldo)</button>
   <h3 style="font-size:15px;margin:14px 0 6px">Operaciones en el equipo</h3>
   <div id="colaLista"></div>
 </section>
@@ -236,13 +236,16 @@ body.prueba{--pb:26px;padding-top:var(--pb)}
         <div><label class="req">Lote</label><input name="lote" required></div>
         <div><label>Variedad</label><input name="variedad"></div>
         <div><label>Selección</label><input name="seleccion" placeholder="clon / selección masal"></div>
+        <div><label>Año de plantación</label><input name="anio_plantacion" inputmode="numeric" placeholder="ej. 2018"></div>
+        <div><label>&nbsp;</label><label style="margin:8px 0"><input type="checkbox" name="nueva_plantacion"> Nueva plantación (replante)</label></div>
         <div><label>Portainjerto</label><input name="portainjerto"></div>
         <div><label>Superficie (ha)</label><input name="superficie_ha" inputmode="decimal"></div>
         <div><label>Dist. hileras (m)</label><input name="dist_hileras_m" inputmode="decimal"></div>
         <div><label>Dist. plantas (m)</label><input name="dist_plantas_m" inputmode="decimal"></div>
         <div><label>Activo</label><select name="activo"><option>SI</option><option>NO</option></select></div>
       </div>
-      <small>Finca + lote es la clave: no se puede renombrar (evita registros huérfanos). Para retirar un lote: Activo = NO.</small>
+      <small id="loteEdit"></small>
+      <small>Cada fila es una plantación. <b>Replante:</b> tocá el lote, tildá <i>Nueva plantación</i>, cargá variedad, selección y año nuevos. La anterior queda como historia: sus registros (antes del 1/10 del año nuevo) cuentan para su variedad pero no para el lote actual. Finca y lote no se renombran. Para retirar un lote: Activo = NO.</small>
       <button class="btn" type="submit">Guardar lote</button>
     </form>
   </div></details>
@@ -299,7 +302,7 @@ body.prueba{--pb:26px;padding-top:var(--pb)}
     <button class="btn sec" type="submit">Cambiar PIN</button>
   </fieldset></form>
   <fieldset><legend>GPS</legend>
-    <label>Error horizontal máximo aceptable (m)</label><input id="accMax" type="number" min="1">
+    <label>Error horizontal máximo aceptable (m)</label><input id="accMax" type="number" min="0.5" step="0.5" inputmode="decimal">
     <small>Si el error supera el umbral, la app pide confirmación al guardar.</small>
   </fieldset>
   <button class="btn sec" id="bCat">Actualizar fincas / lotes</button>
@@ -322,7 +325,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.5';
+const VERSION = '2.6';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -367,7 +370,8 @@ if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
 let ses = LS.get('ses', null);           // {token, perfil, expira, url}
 let cat = LS.get('cat', []);             // lotes permitidos [{finca,lote,variedad}]
 let cola = LS.get('cola', []);           // [{qid, op, tabla, id, data, ts, usuario, estado, error}]
-let pref = LS.get('pref', { accMax: 15 });
+let pref = LS.get('pref', { accMax: 2 });
+if (pref.accMax == null || Number(pref.accMax) === 15) { pref.accMax = 2; LS.set('pref', pref); }   // 15 era el valor por defecto hasta v2.5
 let espejo = { Fenologia: [], Equilibrio: [], fecha: null };   // copia local de la base (IndexedDB)
 const saveCola = () => { LS.set('cola', cola); renderStatus(); };
 const esAdmin = () => ses && ses.perfil.rol === 'ADMIN';
@@ -451,7 +455,7 @@ function onPos(p) {
   fix = { lat: c.latitude, lon: c.longitude, acc: Math.round(c.accuracy * 10) / 10,
     alt: c.altitude != null ? Math.round(c.altitude * 10) / 10 : '', ts: p.timestamp };
   if (!best || fix.acc <= best.acc || (fix.ts - best.ts) > 30000) best = fix;
-  const max = Number(pref.accMax) || 15;
+  const max = Number(pref.accMax) || 2;
   $('#gps').textContent = `GPS ±${fix.acc} m`;
   $('#gps').className = 'pill ' + (fix.acc <= max ? 'ok' : fix.acc <= max * 3 ? 'warn' : 'bad');
 }
@@ -578,7 +582,7 @@ async function sync_(silencioso) {
       cola = cola.filter(o => !o._borrar);
       saveCola(); await idb.set('espejo', espejo);
     }
-    if (!silencioso || ok || mal) toast(`Sincronizadas: ${ok}${mal ? ' · rechazadas: ' + mal + ' (ver Cola)' : ''}`, mal ? 5000 : 2600);
+    if (!silencioso || ok || mal) toast(`Sincronizadas: ${ok}${mal ? ' · rechazadas: ' + mal + ' (ver Sincronización)' : ''}`, mal ? 5000 : 2600);
   } catch (e) { if (!silencioso) toast('Error al sincronizar: ' + e.message, 4000); }
 }
 $('#bSync').onclick = () => sync(false);
@@ -654,7 +658,7 @@ async function guardar(f, check) {
     setEdit(f, null);
     return true;
   }
-  const g = await getFix(), max = Number(pref.accMax) || 15;
+  const g = await getFix(), max = Number(pref.accMax) || 2;
   if (!g && !confirm('Sin posición GPS. ¿Guardar igual?')) return false;
   if (g && g.acc > max && !confirm(`Error horizontal ±${g.acc} m (> ${max} m). ¿Guardar igual?`)) return false;
   Object.assign(d, { fecha_hora_registro: Date.now(), lat: g ? g.lat : '', lon: g ? g.lon : '', error_h_m: g ? g.acc : '',
@@ -763,13 +767,13 @@ function renderConsulta(origen) {
   const va = $('#cVar').value, r2 = r1.filter(r => !va || r.variedad === va);
   opciones($('#cSel'), lista(r2, 'seleccion'));
   const se = $('#cSel').value, r3 = r2.filter(r => !se || String(r.seleccion ?? '') === se);
-  opciones($('#cLote'), lista(r3, 'lote'), 'Todos');
+  opciones($('#cLote'), lista(r3.filter(r => r.plantacion_actual !== false), 'lote'), 'Todos');
   if (origen === '#cTabla' || !$('#cSub').options.length || $('#cSub').dataset.t !== tabla) {
     opciones($('#cSub'), fen ? ['Brotación', 'Floración', 'Cuaje', 'Envero', 'Cosecha', 'Caída de hojas'] : ['Invierno', 'Prefloración', 'Cosecha'], 'Todos');
     $('#cSub').dataset.t = tabla;
   }
   const l = $('#cLote').value, s = $('#cSub').value;
-  rows = r3.filter(r => (!l || r.lote === l) && (!s || (fen ? r.fase : r.momento) === s)
+  rows = r3.filter(r => (!l || (r.lote === l && r.plantacion_actual !== false)) && (!s || (fen ? r.fase : r.momento) === s)
     && ($('#cBajas').checked || r.estado !== 'BAJA') && (!fen || !$('#cAbiertas').checked || !r.fecha_fin));
 
   // Resumen (tendencia central)
@@ -790,7 +794,7 @@ function renderConsulta(origen) {
   $('#cLista').innerHTML = rows.slice(0, 200).map(r => {
     const ed = puede(r.finca) && r.estado !== 'BAJA';
     return `<div class="card">
-      ${r._pend ? '<span class="st">pendiente</span> ' : ''}${r.estado === 'BAJA' ? '<span class="st bad">BAJA</span> ' : ''}${resumen(tabla, r)}
+      ${r._pend ? '<span class="st">pendiente</span> ' : ''}${r.plantacion_actual === false ? '<span class="st gray" title="Anterior al replante: cuenta para su variedad, no para el lote actual">plantación anterior</span> ' : ''}${r.estado === 'BAJA' ? '<span class="st bad">BAJA</span> ' : ''}${resumen(tabla, r)}
       ${r.observaciones ? `<br><small>Obs: ${esc(r.observaciones)}</small>` : ''}
       ${ed ? `<div class="row">
         ${fen && !r.fecha_fin ? `<input type="date" value="${hoy()}" data-ff="${esc(r.id)}"><button class="btn sm" data-cerrar="${esc(r.id)}">Cerrar fase</button>` : ''}
@@ -829,14 +833,22 @@ function llenarForm(f, o) { $$('input,select', f).forEach(el => { if (el.type ==
 let lotesAdm = [];
 $('#bLotes').onclick = async () => {
   try { const j = await api('lotes_listar'); lotesAdm = j.lotes;
-    tablaHTML($('#tLotes'), lotesAdm, ['finca', 'lote', 'variedad', 'seleccion', 'portainjerto', 'superficie_ha', 'activo'], o => llenarForm($('#fLote'), o));
+    tablaHTML($('#tLotes'), lotesAdm.map(o => Object.assign({}, o, { 'año': o.anio_plantacion })),
+      ['finca', 'lote', 'año', 'variedad', 'seleccion', 'portainjerto', 'superficie_ha', 'activo'], o => {
+        const f = $('#fLote'); llenarForm(f, o); f.dataset.anioOriginal = String(o.anio_plantacion ?? ''); f.dataset.editando = '1';
+        $('#loteEdit').innerHTML = `Modificando <b>${esc(o.finca)} / ${esc(o.lote)}</b> · plantación ${esc(o.anio_plantacion || 'sin año')}<br>`;
+      });
   } catch (e) { toast(e.message, 4000); }
 };
 $('#dLotes').addEventListener('toggle', e => { if (e.target.open && !lotesAdm.length) $('#bLotes').click(); });
 $('#fLote').onsubmit = async e => {
   e.preventDefault();
-  try { const j = await api('lote_guardar', { lote: formData(e.target) });
-    toast('Lote: ' + j.resultado); e.target.reset(); marcarLimpio(e.target); $('#bLotes').click(); actualizarCatalogo(true);
+  const f = e.target, d = formData(f);
+  d.nueva_plantacion = f.nueva_plantacion.checked;
+  if (f.dataset.editando && !d.nueva_plantacion) d.anio_original = f.dataset.anioOriginal; else delete d.anio_original;
+  try { const j = await api('lote_guardar', { lote: d });
+    toast('Lote: ' + j.resultado); f.reset(); delete f.dataset.editando; delete f.dataset.anioOriginal; $('#loteEdit').innerHTML = '';
+    marcarLimpio(f); $('#bLotes').click(); actualizarCatalogo(true);
   } catch (err) { toast(err.message, 4000); }
 };
 
@@ -862,7 +874,7 @@ $('#fUsr').onsubmit = async e => {
 
 /* Importación */
 const PLANTILLAS = {
-  Lotes: ['finca', 'lote', 'variedad', 'seleccion', 'portainjerto', 'superficie_ha', 'dist_hileras_m', 'dist_plantas_m', 'activo'],
+  Lotes: ['finca', 'lote', 'variedad', 'seleccion', 'anio_plantacion', 'portainjerto', 'superficie_ha', 'dist_hileras_m', 'dist_plantas_m', 'activo'],
   Fenologia: ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'hilera', 'planta', 'fase', 'fecha_inicio', 'fecha_fin', 'lat', 'lon', 'error_h_m', 'altitud_m', 'observaciones'],
   Equilibrio: ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'hilera', 'planta', 'momento', 'unidad', 'fecha_medicion', ...NUMS, 'lat', 'lon', 'error_h_m', 'altitud_m', 'observaciones']
 };
@@ -891,7 +903,7 @@ $('#iFile').onchange = async e => {
   impArchivo = file.name;
   const rows = parseCSV(await file.text());
   const tabla = $('#iTabla').value, validos = PLANTILLAS[tabla];
-  const hdr = rows[0].map(h => ({ obs: 'observaciones', observacion: 'observaciones', variedad_lote: 'variedad' }[normH(h)] || normH(h)));
+  const hdr = rows[0].map(h => ({ obs: 'observaciones', observacion: 'observaciones', variedad_lote: 'variedad', ano_plantacion: 'anio_plantacion', ano_de_plantacion: 'anio_plantacion', anio_de_plantacion: 'anio_plantacion', seleccion_clonal: 'seleccion' }[normH(h)] || normH(h)));
   const ok = hdr.filter(h => validos.includes(h)), ign = hdr.filter(h => h && !validos.includes(h));
   impFilas = rows.slice(1).map(r => { const o = {}; hdr.forEach((h, i) => { if (validos.includes(h)) o[h] = (r[i] ?? '').trim(); }); return o; });
   const falt = (tabla === 'Lotes' ? ['finca', 'lote'] : tabla === 'Fenologia' ? ['finca', 'lote', 'fase', 'fecha_inicio'] : ['finca', 'lote', 'momento', 'unidad', 'fecha_medicion']).filter(h => !ok.includes(h));
@@ -928,7 +940,7 @@ $('#bAud').onclick = async () => {
 
 /* =============================== CUENTA =============================== */
 $('#accMax').value = pref.accMax;
-$('#accMax').onchange = e => { pref.accMax = Number(e.target.value) || 15; LS.set('pref', pref); };
+$('#accMax').onchange = e => { pref.accMax = Number(e.target.value) || 2; LS.set('pref', pref); };
 $('#fPin').onsubmit = async e => {
   e.preventDefault();
   try { await api('cambiar_pin', formData(e.target)); e.target.reset(); marcarLimpio(e.target); toast('PIN actualizado'); }
@@ -994,7 +1006,7 @@ async function buscarActualizacion() {
 // El servidor rechazó el pedido por versión vieja: se busca la nueva (la Cola queda pendiente y se reenvía después)
 let avisoVersion = 0;
 async function pedirActualizacion(msg) {
-  if (Date.now() - avisoVersion > 60000) { avisoVersion = Date.now(); toast('Hay una versión nueva de la app: actualizando… Tus registros quedan guardados en la Cola.', 5000, true); }
+  if (Date.now() - avisoVersion > 60000) { avisoVersion = Date.now(); toast('Hay una versión nueva de la app: actualizando… Tus registros quedan guardados en el equipo.', 5000, true); }
   await buscarActualizacion();
   setTimeout(() => { if (!actualizacionPendiente && !recargando) toast(msg || 'Actualizá la app: cerrala y volvé a abrirla con señal.', 6000); }, 5000);
 }

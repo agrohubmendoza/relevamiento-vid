@@ -1,0 +1,610 @@
+/**
+ * Relevamiento Viñedo v2 — Backend Apps Script (vinculado a la planilla de Drive)
+ * Roles: ADMIN / USUARIO · Sesiones por usuario+PIN · Auditoría de todas las gestiones
+ *
+ * 1) Planilla nueva > Extensiones > Apps Script > pegar este archivo.
+ * 2) Cambiar ADMIN_PIN_INICIAL. Ejecutar setup() una vez (autorizar).
+ * 3) Implementar > Nueva implementación > Aplicación web
+ *    Ejecutar como: Yo · Quién tiene acceso: Cualquier usuario → copiar URL /exec
+ */
+
+const CONFIG = {
+  TZ: 'America/La_Paz',
+  ADMIN_USUARIO: 'admin',
+  ADMIN_PIN_INICIAL: '000000',   // SOLO instalación nueva: cambiar ANTES de ejecutar setup(). Nunca subir el PIN real al repo
+  SESION_DIAS: 120,              // duración de la sesión en el equipo (permite trabajar offline)
+  MAX_INTENTOS: 5,               // PIN erróneos antes de bloquear el usuario
+  MAX_CONSULTA: 2500             // filas máximas por tabla en una consulta
+};
+
+const SH = { FEN: 'Fenologia', EQU: 'Equilibrio', LOT: 'Lotes', USR: 'Usuarios', SES: 'Sesiones', AUD: 'Auditoria',
+  RFEN: 'Resumen_Fenologia', REQU: 'Resumen_Equilibrio' };
+
+const FASES = ['Brotación', 'Floración', 'Cuaje', 'Envero', 'Cosecha', 'Caída de hojas'];
+const MOMENTOS = ['Invierno', 'Prefloración', 'Cosecha'];
+const UNIDADES = ['Claro', 'Planta'];
+const NUM_EQU = ['mts_totales', 'mts_cubiertos', 'pitones', 'yemas', 'brotes_totales', 'chupones', 'brotes_pitones',
+  'brotes_racimos', 'racimos_totales', 'racimos_cosechados', 'peso_cosecha_kg'];
+const DER_EQU = ['cobertura_pct', 'yemas_m', 'yemas_piton', 'brotes_m', 'fertilidad_rac_brote', 'brotes_fertiles_pct',
+  'chupones_pct', 'racimos_m', 'peso_racimo_kg', 'kg_m'];
+const GPS = ['lat', 'lon', 'error_h_m', 'altitud_m', 'fecha_hora_gps'];
+const META = ['estado', 'origen', 'creado_por', 'modificado_por', 'fecha_modificacion'];
+const BASE = ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'variedad', 'hilera', 'planta'];
+
+const HDR = {
+  Fenologia: [...BASE, 'fase', 'fecha_inicio', 'fecha_fin', 'duracion_dias', ...GPS, 'observaciones', 'dispositivo', 'recibido_servidor', ...META],
+  Equilibrio: [...BASE, 'momento', 'unidad', 'fecha_medicion', ...NUM_EQU, ...DER_EQU, ...GPS, 'observaciones', 'dispositivo', 'recibido_servidor', ...META],
+  Lotes: ['finca', 'lote', 'variedad', 'portainjerto', 'superficie_ha', 'dist_hileras_m', 'dist_plantas_m', 'activo', 'actualizado_por', 'fecha_actualizacion'],
+  Usuarios: ['usuario', 'nombre', 'rol', 'fincas', 'pin_hash', 'sal', 'activo', 'intentos_fallidos', 'ultimo_acceso', 'actualizado_por', 'fecha_actualizacion'],
+  Sesiones: ['token_hash', 'usuario', 'creada', 'expira', 'dispositivo', 'activa'],
+  Auditoria: ['fecha_hora_servidor', 'usuario', 'rol', 'accion', 'tabla', 'id_registro', 'finca', 'resultado', 'detalle', 'dispositivo']
+};
+
+// Campos que se aceptan desde la app o la importación (el resto lo fija el servidor)
+const INPUT = {
+  Fenologia: ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'hilera', 'planta', 'fase', 'fecha_inicio', 'fecha_fin', ...GPS, 'observaciones', 'dispositivo'],
+  Equilibrio: ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'hilera', 'planta', 'momento', 'unidad', 'fecha_medicion', ...NUM_EQU, ...GPS, 'observaciones', 'dispositivo'],
+  Lotes: ['finca', 'lote', 'variedad', 'portainjerto', 'superficie_ha', 'dist_hileras_m', 'dist_plantas_m', 'activo']
+};
+const F_DATE = ['fecha_inicio', 'fecha_fin', 'fecha_medicion'];
+const F_DATETIME = ['fecha_hora_registro', 'fecha_hora_gps', 'recibido_servidor', 'fecha_modificacion', 'fecha_actualizacion', 'ultimo_acceso', 'creada', 'expira', 'fecha_hora_servidor'];
+
+/* =================================================================== SETUP */
+function setup() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  ss.setSpreadsheetTimeZone(CONFIG.TZ);
+  Object.keys(HDR).forEach(n => ensureSheet_(ss, n, HDR[n]));
+
+  // Formatos
+  [SH.FEN, SH.EQU, SH.LOT, SH.USR, SH.SES, SH.AUD].forEach(n => {
+    const sh = ss.getSheetByName(n), h = HDR[n];
+    h.forEach((c, i) => {
+      const r = sh.getRange(2, i + 1, sh.getMaxRows() - 1, 1);
+      if (F_DATE.includes(c)) r.setNumberFormat('yyyy-mm-dd');
+      else if (F_DATETIME.includes(c)) r.setNumberFormat('yyyy-mm-dd hh:mm:ss');
+      else if (c === 'lat' || c === 'lon') r.setNumberFormat('0.0000000');
+      else if (['id', 'hilera', 'planta', 'lote', 'usuario', 'fincas'].includes(c)) r.setNumberFormat('@');
+    });
+  });
+
+  // Admin inicial
+  const usr = ss.getSheetByName(SH.USR);
+  if (usr.getLastRow() < 2) {
+    const sal = Utilities.getUuid();
+    usr.appendRow([CONFIG.ADMIN_USUARIO, 'Administrador', 'ADMIN', '*', hash_(sal + CONFIG.ADMIN_PIN_INICIAL), sal, 'SI', 0, '', 'setup', new Date()]);
+  }
+
+  resumenes_(ss);
+
+  // Protección: solo el propietario edita a mano; la app escribe vía script (que corre como propietario)
+  Object.keys(HDR).concat([SH.RFEN, SH.REQU]).forEach(n => {
+    const sh = ss.getSheetByName(n);
+    sh.getProtections(SpreadsheetApp.ProtectionType.SHEET).forEach(p => p.remove());
+    const p = sh.protect().setDescription('Relevamiento: solo vía app / propietario');
+    p.removeEditors(p.getEditors());
+    if (p.canDomainEdit()) p.setDomainEdit(false);
+  });
+  [SH.USR, SH.SES].forEach(n => ss.getSheetByName(n).hideSheet());
+  SpreadsheetApp.flush();
+}
+
+function resumenes_(ss) {
+  const L = (t, n) => colLetter_(HDR[t].indexOf(n) + 1);
+  const F = SH.FEN, E = SH.EQU;
+  const rf = ensureSheet_(ss, SH.RFEN, null); rf.clear();
+  rf.getRange('A1').setFormula(
+    `=IFERROR(QUERY(${F}!A:${colLetter_(HDR[F].length)},"select ${L(F, 'finca')}, ${L(F, 'lote')}, ${L(F, 'variedad')}, ${L(F, 'fase')}, count(${L(F, 'id')}), min(${L(F, 'fecha_inicio')}), max(${L(F, 'fecha_inicio')}), min(${L(F, 'fecha_fin')}), max(${L(F, 'fecha_fin')}), avg(${L(F, 'duracion_dias')}) where ${L(F, 'id')} is not null and (${L(F, 'estado')} is null or ${L(F, 'estado')} <> 'BAJA') group by ${L(F, 'finca')}, ${L(F, 'lote')}, ${L(F, 'variedad')}, ${L(F, 'fase')} label count(${L(F, 'id')}) 'n', min(${L(F, 'fecha_inicio')}) 'inicio_min', max(${L(F, 'fecha_inicio')}) 'inicio_max', min(${L(F, 'fecha_fin')}) 'fin_min', max(${L(F, 'fecha_fin')}) 'fin_max', avg(${L(F, 'duracion_dias')}) 'duracion_media_d'",1),"Sin datos todavía")`);
+
+  const re = ensureSheet_(ss, SH.REQU, null); re.clear();
+  const avgs = ['mts_totales', ...DER_EQU, 'error_h_m'];
+  const g = ['finca', 'lote', 'variedad', 'momento', 'unidad'].map(n => L(E, n));
+  const sel = g.join(', ') + ', count(' + L(E, 'id') + '), ' + avgs.map(n => 'avg(' + L(E, n) + ')').join(', ');
+  const lab = `count(${L(E, 'id')}) 'n', ` + avgs.map(n => `avg(${L(E, n)}) '${n}_media'`).join(', ');
+  re.getRange('A1').setFormula(
+    `=IFERROR(QUERY(${E}!A:${colLetter_(HDR[E].length)},"select ${sel} where ${L(E, 'id')} is not null and (${L(E, 'estado')} is null or ${L(E, 'estado')} <> 'BAJA') group by ${g.join(', ')} label ${lab}",1),"Sin datos todavía")`);
+}
+
+function ensureSheet_(ss, name, hdr) {
+  let sh = ss.getSheetByName(name);
+  if (!sh) sh = ss.insertSheet(name);
+  if (hdr) {
+    sh.getRange(1, 1, 1, hdr.length).setValues([hdr]).setFontWeight('bold').setBackground('#efe6ea');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function colLetter_(n) {
+  let s = '';
+  while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); }
+  return s;
+}
+
+/* =================================================================== ROUTER */
+const ACCIONES = {
+  login: { pub: true, write: true, fn: aLogin_ },
+  logout: { write: true, fn: aLogout_ },
+  cambiar_pin: { write: true, fn: aCambiarPin_ },
+  catalogo: { fn: aCatalogo_ },
+  sync: { write: true, fn: aSync_ },
+  consulta: { write: true, fn: aConsulta_ },
+  lotes_listar: { admin: true, fn: aLotesListar_ },
+  lote_guardar: { admin: true, write: true, fn: aLoteGuardar_ },
+  usuarios_listar: { admin: true, fn: aUsuariosListar_ },
+  usuario_guardar: { admin: true, write: true, fn: aUsuarioGuardar_ },
+  importar: { admin: true, write: true, fn: aImportar_ },
+  auditoria: { admin: true, fn: aAuditoria_ }
+};
+
+let AUD_BUF = [];
+let REQ_DISP = '';
+
+function doGet() { return out_({ ok: true, app: 'Relevamiento Viñedo v2' }); }
+
+function doPost(e) {
+  AUD_BUF = [];
+  let lock = null;
+  try {
+    const body = JSON.parse(e.postData.contents);
+    REQ_DISP = String(body.dispositivo || '').slice(0, 120);
+    const acc = ACCIONES[body.action];
+    if (!acc) return out_({ ok: false, error: 'acción inválida' });
+    if (acc.write) { lock = LockService.getScriptLock(); lock.waitLock(30000); }
+
+    let perfil = null;
+    if (!acc.pub) {
+      perfil = auth_(body.token);
+      if (!perfil) return out_({ ok: false, error: 'Sesión vencida o inválida', relogin: true });
+      if (acc.admin && perfil.rol !== 'ADMIN') {
+        aud_(perfil, 'DENEGADO', '', '', '', 'ERROR', { action: body.action });
+        return out_({ ok: false, error: 'Acción reservada al administrador' });
+      }
+    }
+    const r = acc.fn(perfil, body) || {};
+    return out_(Object.assign({ ok: true }, r));
+  } catch (err) {
+    return out_({ ok: false, error: String(err.message || err) });
+  } finally {
+    try { flushAud_(); } catch (x) { }
+    if (lock) lock.releaseLock();
+  }
+}
+
+function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+
+/* =================================================================== UTILIDADES */
+function hash_(s) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(s), Utilities.Charset.UTF_8)
+    .map(b => ((b + 256) % 256).toString(16).padStart(2, '0')).join('');
+}
+const up_ = s => String(s == null ? '' : s).trim().toUpperCase();
+const sinAcento_ = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+const key_ = (f, l) => up_(f) + '|' + up_(l);
+
+function canon_(v, lista) {
+  if (v === '' || v == null) return '';
+  const s = sinAcento_(v);
+  return lista.find(x => sinAcento_(x) === s) || null;
+}
+
+function num_(v) {
+  if (v === '' || v === null || v === undefined) return '';
+  if (typeof v === 'number') return v;
+  const n = Number(String(v).trim().replace(/\s/g, '').replace(',', '.'));
+  return isNaN(n) ? NaN : n;
+}
+const isDate_ = v => Object.prototype.toString.call(v) === '[object Date]';
+const div_ = (a, b, k) => (a !== '' && b !== '' && b > 0) ? Math.round(a / b * (k || 1) * 1000) / 1000 : '';
+
+function fecha_(v) {
+  if (v === '' || v == null) return '';
+  if (isDate_(v)) return v;
+  if (typeof v === 'number' || /^\d{11,}$/.test(String(v))) return new Date(Number(v));
+  const s = String(v).trim();
+  let m;
+  if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?/)))
+    return Utilities.parseDate(`${m[1]}-${m[2]}-${m[3]} ${m[4] || '00'}:${m[5] || '00'}:${m[6] || '00'}`, CONFIG.TZ, 'yyyy-M-d H:mm:ss');
+  if ((m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/))) {
+    const y = m[3].length === 2 ? '20' + m[3] : m[3];
+    return Utilities.parseDate(`${y}-${m[2]}-${m[1]} ${m[4] || '00'}:${m[5] || '00'}:${m[6] || '00'}`, CONFIG.TZ, 'yyyy-M-d H:mm:ss');
+  }
+  throw new Error('fecha inválida: ' + s);
+}
+
+function fmtOut_(h, v) {
+  if (isDate_(v)) return Utilities.formatDate(v, CONFIG.TZ, F_DATE.includes(h) ? 'yyyy-MM-dd' : 'yyyy-MM-dd HH:mm:ss');
+  return v;
+}
+
+/* Tabla en memoria: valores + índice por clave */
+function tabla_(nombre) {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(nombre);
+  const h = HDR[nombre];
+  const n = sh.getLastRow() - 1;
+  const vals = n > 0 ? sh.getRange(2, 1, n, h.length).getValues() : [];
+  const idx = new Map();
+  const kf = nombre === SH.LOT ? r => key_(r[0], r[1]) : nombre === SH.USR ? r => String(r[0]).toLowerCase() : r => String(r[0]);
+  vals.forEach((r, i) => { if (r[0] !== '') idx.set(kf(r), i); });
+  return { sh, h, vals, idx, kf, nuevos: [] };
+}
+function obj_(T, i) { const o = {}; T.h.forEach((c, j) => o[c] = T.vals[i][j]); return o; }
+function fila_(T, o) { return T.h.map(c => (o[c] === undefined || o[c] === null || (typeof o[c] === 'number' && isNaN(o[c]))) ? '' : o[c]); }
+function guardar_(T, o) {
+  const row = fila_(T, o), k = T.kf(row);
+  if (T.idx.has(k)) {
+    const i = T.idx.get(k);
+    T.vals[i] = row;
+    if (i < T.vals.length - T.nuevos.length) T.sh.getRange(i + 2, 1, 1, row.length).setValues([row]);
+    else T.nuevos[i - (T.vals.length - T.nuevos.length)] = row;
+  } else {
+    T.vals.push(row); T.nuevos.push(row); T.idx.set(k, T.vals.length - 1);
+  }
+}
+function flush_(T) {
+  if (!T.nuevos.length) return;
+  T.sh.getRange(T.sh.getLastRow() + 1, 1, T.nuevos.length, T.h.length).setValues(T.nuevos);
+  T.nuevos = [];
+}
+
+/* Auditoría */
+function aud_(perfil, accion, tabla, id, finca, resultado, detalle) {
+  let d = detalle == null ? '' : (typeof detalle === 'string' ? detalle : JSON.stringify(detalle));
+  if (d.length > 45000) d = d.slice(0, 45000) + '…';
+  AUD_BUF.push([new Date(), perfil ? perfil.usuario : '', perfil ? perfil.rol : '', accion, tabla || '', id || '', finca || '', resultado || 'OK', d, REQ_DISP]);
+}
+function flushAud_() {
+  if (!AUD_BUF.length) return;
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH.AUD);
+  sh.getRange(sh.getLastRow() + 1, 1, AUD_BUF.length, HDR.Auditoria.length).setValues(AUD_BUF);
+  AUD_BUF = [];
+}
+function diff_(a, b, campos) {
+  const d = {};
+  campos.forEach(c => {
+    const x = fmtOut_(c, a[c]), y = fmtOut_(c, b[c]);
+    if (String(x ?? '') !== String(y ?? '')) d[c] = [x, y];
+  });
+  return d;
+}
+
+/* =================================================================== SESIONES */
+function perfilDe_(u) {
+  const fincas = String(u.fincas || '').split(/[,;]/).map(up_).filter(Boolean);
+  return { usuario: String(u.usuario), nombre: u.nombre, rol: up_(u.rol) === 'ADMIN' ? 'ADMIN' : 'USUARIO', fincas };
+}
+
+function auth_(token) {
+  if (!token) return null;
+  const th = hash_(token);
+  const S = tabla_(SH.SES);
+  const i = S.idx.get(th);
+  if (i === undefined) return null;
+  const s = obj_(S, i);
+  if (s.activa !== 'SI' || !isDate_(s.expira) || s.expira < new Date()) return null;
+  const U = tabla_(SH.USR);
+  const j = U.idx.get(String(s.usuario).toLowerCase());
+  if (j === undefined) return null;
+  const u = obj_(U, j);
+  if (u.activo !== 'SI') return null;
+  return perfilDe_(u);
+}
+
+function puede_(p, finca) {
+  return p.rol === 'ADMIN' || p.fincas.includes('*') || p.fincas.includes(up_(finca));
+}
+
+function aLogin_(_, b) {
+  const U = tabla_(SH.USR);
+  const usuario = String(b.usuario || '').trim().toLowerCase();
+  const i = U.idx.get(usuario);
+  const fake = { usuario: usuario, rol: '' };
+  if (i === undefined) { aud_(fake, 'LOGIN', '', '', '', 'ERROR', 'usuario inexistente'); throw new Error('Usuario o PIN incorrecto'); }
+  const u = obj_(U, i);
+  if (u.activo !== 'SI') { aud_(fake, 'LOGIN', '', '', '', 'ERROR', 'usuario inactivo'); throw new Error('Usuario inactivo'); }
+  if (Number(u.intentos_fallidos || 0) >= CONFIG.MAX_INTENTOS) { aud_(fake, 'LOGIN', '', '', '', 'ERROR', 'bloqueado'); throw new Error('Usuario bloqueado: pedir desbloqueo al administrador'); }
+  if (hash_(u.sal + String(b.pin || '')) !== u.pin_hash) {
+    u.intentos_fallidos = Number(u.intentos_fallidos || 0) + 1;
+    guardar_(U, u);
+    aud_(fake, 'LOGIN', '', '', '', 'ERROR', 'PIN incorrecto (' + u.intentos_fallidos + ')');
+    throw new Error('Usuario o PIN incorrecto');
+  }
+  u.intentos_fallidos = 0; u.ultimo_acceso = new Date();
+  guardar_(U, u);
+  const token = Utilities.getUuid() + Utilities.getUuid();
+  const exp = new Date(Date.now() + CONFIG.SESION_DIAS * 864e5);
+  const S = tabla_(SH.SES);
+  guardar_(S, { token_hash: hash_(token), usuario: u.usuario, creada: new Date(), expira: exp, dispositivo: REQ_DISP, activa: 'SI' });
+  flush_(S);
+  const p = perfilDe_(u);
+  aud_(p, 'LOGIN', '', '', '', 'OK', '');
+  return { token, perfil: p, expira: exp.getTime(), catalogo: catalogoPara_(p) };
+}
+
+function aLogout_(p, b) {
+  const S = tabla_(SH.SES), i = S.idx.get(hash_(b.token));
+  if (i !== undefined) { const s = obj_(S, i); s.activa = 'NO'; guardar_(S, s); }
+  aud_(p, 'LOGOUT');
+  return {};
+}
+
+function aCambiarPin_(p, b) {
+  const U = tabla_(SH.USR), u = obj_(U, U.idx.get(p.usuario.toLowerCase()));
+  if (hash_(u.sal + String(b.pin_actual || '')) !== u.pin_hash) { aud_(p, 'CAMBIO_PIN', SH.USR, p.usuario, '', 'ERROR', 'PIN actual incorrecto'); throw new Error('PIN actual incorrecto'); }
+  validaPin_(b.pin_nuevo);
+  u.sal = Utilities.getUuid(); u.pin_hash = hash_(u.sal + b.pin_nuevo);
+  u.actualizado_por = p.usuario; u.fecha_actualizacion = new Date();
+  guardar_(U, u);
+  aud_(p, 'CAMBIO_PIN', SH.USR, p.usuario);
+  return {};
+}
+function validaPin_(pin) { if (!/^\d{4,8}$/.test(String(pin || ''))) throw new Error('El PIN debe tener 4 a 8 dígitos'); }
+
+/* =================================================================== CATÁLOGO */
+function catalogoPara_(p) {
+  const T = tabla_(SH.LOT);
+  return T.vals.map((r, i) => obj_(T, i))
+    .filter(o => o.finca !== '' && up_(o.activo) !== 'NO' && puede_(p, o.finca))
+    .map(o => ({ finca: String(o.finca), lote: String(o.lote), variedad: String(o.variedad) }));
+}
+function aCatalogo_(p) { return { catalogo: catalogoPara_(p) }; }
+
+/* =================================================================== REGISTROS */
+function normRec_(tabla, d, lotes) {
+  const r = {};
+  INPUT[tabla].forEach(k => { if (d[k] !== undefined) r[k] = typeof d[k] === 'string' ? d[k].trim() : d[k]; });
+  if (!r.finca || !r.lote) throw new Error('Finca y lote obligatorios');
+  const lt = lotes.get(key_(r.finca, r.lote));
+  if (!lt) throw new Error(`Lote inexistente: ${r.finca} / ${r.lote}`);
+  r.finca = lt.finca; r.lote = lt.lote; r.variedad = lt.variedad;
+  ['fecha_hora_registro', 'fecha_hora_gps', ...F_DATE].forEach(k => { if (k in r) r[k] = fecha_(r[k]); });
+  ['lat', 'lon', 'error_h_m', 'altitud_m'].forEach(k => { if (k in r) { r[k] = num_(r[k]); if (Number.isNaN(r[k])) throw new Error('Número inválido en ' + k); } });
+
+  if (tabla === SH.FEN) {
+    const f = canon_(r.fase, FASES); if (!f) throw new Error('Fase inválida: ' + r.fase); r.fase = f;
+    if (!r.fecha_inicio) throw new Error('Fecha de inicio obligatoria');
+    if (r.fecha_fin && r.fecha_fin < r.fecha_inicio) throw new Error('Fecha fin anterior a inicio');
+    r.duracion_dias = (r.fecha_inicio && r.fecha_fin) ? Math.round((r.fecha_fin - r.fecha_inicio) / 864e5) : '';
+  } else {
+    const m = canon_(r.momento, MOMENTOS); if (!m) throw new Error('Momento inválido: ' + r.momento); r.momento = m;
+    const u = canon_(r.unidad, UNIDADES); if (!u) throw new Error('Unidad inválida: ' + r.unidad); r.unidad = u;
+    if (!r.fecha_medicion) throw new Error('Fecha de medición obligatoria');
+    NUM_EQU.forEach(k => { r[k] = num_(r[k]); if (Number.isNaN(r[k]) || r[k] < 0) throw new Error('Valor inválido en ' + k); });
+    if (m === 'Invierno' && r.mts_totales === '') throw new Error('Mts totales obligatorio en Invierno');
+    Object.assign(r, derivados_(r));
+  }
+  return r;
+}
+
+function derivados_(v) {
+  const rp = v.racimos_cosechados !== '' ? v.racimos_cosechados : v.racimos_totales;
+  return {
+    cobertura_pct: div_(v.mts_cubiertos, v.mts_totales, 100),
+    yemas_m: div_(v.yemas, v.mts_totales),
+    yemas_piton: div_(v.yemas, v.pitones),
+    brotes_m: div_(v.brotes_totales, v.mts_totales),
+    fertilidad_rac_brote: div_(v.racimos_totales, v.brotes_totales),
+    brotes_fertiles_pct: div_(v.brotes_racimos, v.brotes_totales, 100),
+    chupones_pct: div_(v.chupones, v.brotes_totales, 100),
+    racimos_m: div_(v.racimos_totales, v.mts_totales),
+    peso_racimo_kg: div_(v.peso_cosecha_kg, rp),
+    kg_m: div_(v.peso_cosecha_kg, v.mts_totales)
+  };
+}
+
+function lotesMap_() {
+  const T = tabla_(SH.LOT), m = new Map();
+  T.vals.forEach((r, i) => { const o = obj_(T, i); if (o.finca !== '') m.set(key_(o.finca, o.lote), o); });
+  return m;
+}
+
+const CREACION = ['fecha_hora_registro', 'relevador', 'recibido_servidor', 'origen', 'creado_por', ...GPS, 'dispositivo'];
+
+/** ops: [{qid, op:'alta'|'mod'|'baja', tabla, id, data}] */
+function aSync_(p, b) {
+  const T = { Fenologia: tabla_(SH.FEN), Equilibrio: tabla_(SH.EQU) };
+  const lotes = lotesMap_();
+  const res = [];
+  (b.ops || []).forEach(op => {
+    const t = T[op.tabla];
+    try {
+      if (!t) throw new Error('Tabla inválida');
+      if (!op.id) throw new Error('Falta id');
+      const i = t.idx.get(String(op.id));
+      const prev = i === undefined ? null : obj_(t, i);
+
+      if (op.op === 'baja') {
+        if (!prev) throw new Error('Registro inexistente');
+        if (!puede_(p, prev.finca)) throw new Error('Sin permiso sobre la finca ' + prev.finca);
+        if (prev.estado === 'BAJA') { res.push({ qid: op.qid, ok: true }); return; }
+        const nuevo = Object.assign({}, prev, { estado: 'BAJA', modificado_por: p.usuario, fecha_modificacion: new Date() });
+        guardar_(t, nuevo);
+        aud_(p, 'BAJA', op.tabla, op.id, prev.finca, 'OK', { motivo: (op.data && op.data.motivo) || '' });
+
+      } else if (op.op === 'alta' || op.op === 'mod') {
+        const rec = normRec_(op.tabla, op.data || {}, lotes);
+        rec.id = String(op.id);
+        if (!puede_(p, rec.finca)) throw new Error('Sin permiso sobre la finca ' + rec.finca);
+        if (prev) {
+          if (!puede_(p, prev.finca)) throw new Error('Sin permiso sobre la finca ' + prev.finca);
+          if (prev.estado === 'BAJA') throw new Error('Registro dado de baja');
+          CREACION.forEach(k => rec[k] = prev[k]);           // conserva datos de creación y posición original
+          rec.estado = prev.estado || 'ACTIVO';
+          rec.modificado_por = p.usuario; rec.fecha_modificacion = new Date();
+          const d = diff_(prev, rec, t.h.filter(c => !['modificado_por', 'fecha_modificacion'].includes(c)));
+          if (!Object.keys(d).length) { res.push({ qid: op.qid, ok: true }); return; }  // reintento sin cambios
+          guardar_(t, rec);
+          aud_(p, 'MODIFICACION', op.tabla, rec.id, rec.finca, 'OK', d);
+        } else {
+          if (op.op === 'mod') throw new Error('Registro inexistente');
+          if (!rec.fecha_hora_registro) rec.fecha_hora_registro = new Date();
+          Object.assign(rec, { relevador: p.nombre, creado_por: p.usuario, origen: 'APP', estado: 'ACTIVO',
+            recibido_servidor: new Date(), modificado_por: '', fecha_modificacion: '' });
+          guardar_(t, rec);
+          aud_(p, 'ALTA', op.tabla, rec.id, rec.finca, 'OK', '');
+        }
+      } else throw new Error('Operación inválida');
+      res.push({ qid: op.qid, ok: true });
+    } catch (err) {
+      aud_(p, 'RECHAZO_' + up_(op.op || '?'), op.tabla, op.id, (op.data && op.data.finca) || '', 'ERROR', String(err.message || err));
+      res.push({ qid: op.qid, ok: false, error: String(err.message || err) });
+    }
+  });
+  flush_(T.Fenologia); flush_(T.Equilibrio);
+  return { resultados: res };
+}
+
+/** Consulta de todos los registros (lectura para todos los roles) */
+function aConsulta_(p, b) {
+  const f = b.filtros || {};
+  const desde = f.desde ? fecha_(f.desde) : null;
+  const out = {};
+  [SH.FEN, SH.EQU].forEach(n => {
+    if (f.tabla && f.tabla !== n) return;
+    const t = tabla_(n), campoF = n === SH.FEN ? 'fecha_inicio' : 'fecha_medicion';
+    const rows = [];
+    for (let i = t.vals.length - 1; i >= 0 && rows.length < CONFIG.MAX_CONSULTA; i--) {
+      const o = obj_(t, i);
+      if (o.id === '') continue;
+      if (!f.incluirBajas && o.estado === 'BAJA') continue;
+      if (f.finca && up_(o.finca) !== up_(f.finca)) continue;
+      if (f.lote && up_(o.lote) !== up_(f.lote)) continue;
+      if (desde && isDate_(o[campoF]) && o[campoF] < desde) continue;
+      const r = {};
+      t.h.forEach(c => { if (c !== 'dispositivo') r[c] = fmtOut_(c, o[c]); });
+      rows.push(r);
+    }
+    out[n] = rows;
+  });
+  aud_(p, 'CONSULTA', f.tabla || 'todas', '', f.finca || '', 'OK', f);
+  return { datos: out, truncado: Object.values(out).some(r => r.length >= CONFIG.MAX_CONSULTA) };
+}
+
+/* =================================================================== ADMIN: LOTES */
+function aLotesListar_() {
+  const T = tabla_(SH.LOT);
+  return { lotes: T.vals.map((r, i) => obj_(T, i)).filter(o => o.finca !== '').map(o => { const r = {}; T.h.forEach(c => r[c] = fmtOut_(c, o[c])); return r; }) };
+}
+
+function loteNorm_(d) {
+  const o = {};
+  INPUT.Lotes.forEach(k => o[k] = d[k] === undefined ? '' : (typeof d[k] === 'string' ? d[k].trim() : d[k]));
+  if (!o.finca || !o.lote) throw new Error('Finca y lote obligatorios');
+  ['superficie_ha', 'dist_hileras_m', 'dist_plantas_m'].forEach(k => { o[k] = num_(o[k]); if (Number.isNaN(o[k])) throw new Error('Número inválido en ' + k); });
+  o.activo = up_(o.activo) === 'NO' ? 'NO' : 'SI';
+  o.lote = String(o.lote);
+  return o;
+}
+
+function upsertLote_(p, T, d, accion) {
+  const o = loteNorm_(d);
+  const k = key_(o.finca, o.lote);
+  const prev = T.idx.has(k) ? obj_(T, T.idx.get(k)) : null;
+  if (prev) { o.finca = prev.finca; o.lote = prev.lote; }   // clave inmutable (evita huérfanos)
+  o.actualizado_por = p.usuario; o.fecha_actualizacion = new Date();
+  if (prev) {
+    const d2 = diff_(prev, o, INPUT.Lotes);
+    if (!Object.keys(d2).length) return 'sin cambios';
+    guardar_(T, o); aud_(p, accion + '_MOD', SH.LOT, k, o.finca, 'OK', d2); return 'mod';
+  }
+  guardar_(T, o); aud_(p, accion + '_ALTA', SH.LOT, k, o.finca, 'OK', o); return 'alta';
+}
+
+function aLoteGuardar_(p, b) {
+  const T = tabla_(SH.LOT);
+  const r = upsertLote_(p, T, b.lote || {}, 'LOTE');
+  flush_(T);
+  return { resultado: r };
+}
+
+/* =================================================================== ADMIN: USUARIOS */
+function aUsuariosListar_() {
+  const T = tabla_(SH.USR);
+  return { usuarios: T.vals.map((r, i) => obj_(T, i)).filter(o => o.usuario !== '').map(o => ({
+    usuario: o.usuario, nombre: o.nombre, rol: o.rol, fincas: o.fincas, activo: o.activo,
+    bloqueado: Number(o.intentos_fallidos || 0) >= CONFIG.MAX_INTENTOS, ultimo_acceso: fmtOut_('ultimo_acceso', o.ultimo_acceso) })) };
+}
+
+function aUsuarioGuardar_(p, b) {
+  const d = b.usuario || {};
+  const T = tabla_(SH.USR);
+  const id = String(d.usuario || '').trim().toLowerCase();
+  if (!/^[a-z0-9._-]{3,30}$/.test(id)) throw new Error('Usuario: 3-30 caracteres (a-z, 0-9, . _ -)');
+  const prev = T.idx.has(id) ? obj_(T, T.idx.get(id)) : null;
+  const o = prev ? Object.assign({}, prev) : { usuario: id, intentos_fallidos: 0 };
+  o.nombre = String(d.nombre || '').trim(); if (!o.nombre) throw new Error('Nombre obligatorio');
+  o.rol = up_(d.rol) === 'ADMIN' ? 'ADMIN' : 'USUARIO';
+  o.fincas = String(d.fincas || '').split(/[,;]/).map(s => s.trim()).filter(Boolean).join(', ');
+  if (o.rol === 'USUARIO' && !o.fincas) throw new Error('Asignar al menos una finca');
+  o.activo = up_(d.activo) === 'NO' ? 'NO' : 'SI';
+  if (d.pin) { validaPin_(d.pin); o.sal = Utilities.getUuid(); o.pin_hash = hash_(o.sal + d.pin); }
+  else if (!prev) throw new Error('PIN obligatorio para usuario nuevo');
+  if (d.desbloquear || d.pin) o.intentos_fallidos = 0;
+  o.actualizado_por = p.usuario; o.fecha_actualizacion = new Date();
+
+  // no dejar el sistema sin administrador activo
+  const admins = T.vals.map((r, i) => obj_(T, i)).filter(u => u.usuario !== id && up_(u.rol) === 'ADMIN' && u.activo === 'SI').length;
+  if (!(o.rol === 'ADMIN' && o.activo === 'SI') && admins === 0) throw new Error('Debe quedar al menos un administrador activo');
+
+  const det = prev ? diff_(prev, o, ['nombre', 'rol', 'fincas', 'activo', 'intentos_fallidos']) : { nombre: o.nombre, rol: o.rol, fincas: o.fincas, activo: o.activo };
+  if (d.pin) det.pin = 'reseteado';
+  guardar_(T, o); flush_(T);
+  aud_(p, prev ? 'USUARIO_MOD' : 'USUARIO_ALTA', SH.USR, id, '', 'OK', det);
+  return {};
+}
+
+/* =================================================================== ADMIN: IMPORTACIÓN */
+/** b.tabla: Fenologia|Equilibrio|Lotes · b.filas: [{encabezado: valor}] (máx. ~500 por llamada) · b.inicio: nº de fila inicial (para mensajes) */
+function aImportar_(p, b) {
+  const tabla = b.tabla, filas = b.filas || [], ini = Number(b.inicio || 2);
+  if (![SH.FEN, SH.EQU, SH.LOT].includes(tabla)) throw new Error('Tabla no importable');
+  let altas = 0, mods = 0, sinCambio = 0; const errores = [];
+
+  if (tabla === SH.LOT) {
+    const T = tabla_(SH.LOT);
+    filas.forEach((f, j) => {
+      try { const r = upsertLote_(p, T, f, 'IMPORT_LOTE'); r === 'alta' ? altas++ : r === 'mod' ? mods++ : sinCambio++; }
+      catch (e) { errores.push({ fila: ini + j, error: String(e.message || e) }); }
+    });
+    flush_(T);
+  } else {
+    const T = tabla_(tabla), lotes = lotesMap_();
+    filas.forEach((f, j) => {
+      try {
+        const rec = normRec_(tabla, f, lotes);
+        rec.id = String(f.id || Utilities.getUuid());
+        const prev = T.idx.has(rec.id) ? obj_(T, T.idx.get(rec.id)) : null;
+        const ahora = new Date();
+        if (!rec.fecha_hora_registro) rec.fecha_hora_registro = prev ? prev.fecha_hora_registro : ahora;
+        rec.relevador = rec.relevador || (prev ? prev.relevador : p.nombre);
+        if (prev) {
+          Object.assign(rec, { creado_por: prev.creado_por, origen: prev.origen, recibido_servidor: prev.recibido_servidor,
+            estado: prev.estado || 'ACTIVO', modificado_por: p.usuario, fecha_modificacion: ahora });
+          const d = diff_(prev, rec, T.h.filter(c => !['modificado_por', 'fecha_modificacion'].includes(c)));
+          if (!Object.keys(d).length) { sinCambio++; return; }
+          guardar_(T, rec); mods++;
+          aud_(p, 'IMPORT_MOD', tabla, rec.id, rec.finca, 'OK', d);
+        } else {
+          Object.assign(rec, { creado_por: p.usuario, origen: 'IMPORTACION', estado: 'ACTIVO', recibido_servidor: ahora });
+          guardar_(T, rec); altas++;
+          aud_(p, 'IMPORT_ALTA', tabla, rec.id, rec.finca, 'OK', '');
+        }
+      } catch (e) { errores.push({ fila: ini + j, error: String(e.message || e) }); }
+    });
+    flush_(T);
+  }
+  aud_(p, 'IMPORTACION', tabla, '', '', errores.length ? 'PARCIAL' : 'OK',
+    { filas: filas.length, altas, mods, sinCambio, errores: errores.length, archivo: b.archivo || '' });
+  return { altas, mods, sinCambio, errores };
+}
+
+/* =================================================================== ADMIN: AUDITORÍA */
+function aAuditoria_(p, b) {
+  const T = tabla_(SH.AUD), f = b.filtros || {}, out = [];
+  for (let i = T.vals.length - 1; i >= 0 && out.length < 300; i--) {
+    const o = obj_(T, i);
+    if (f.usuario && String(o.usuario).toLowerCase() !== String(f.usuario).toLowerCase()) continue;
+    if (f.accion && !String(o.accion).includes(up_(f.accion))) continue;
+    const r = {}; T.h.forEach(c => r[c] = fmtOut_(c, o[c])); out.push(r);
+  }
+  return { auditoria: out };
+}

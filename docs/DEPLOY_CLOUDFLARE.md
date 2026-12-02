@@ -3,7 +3,7 @@
 > **Actualización (v2.4):** el proyecto quedó creado como **Worker** (Workers Builds), no como Pages.
 > - `main` se publica con `npx wrangler deploy`; las demás ramas con `npx wrangler versions upload` (versión de preview, no toca producción).
 > - El repo trae `wrangler.jsonc` (publica la raíz como archivos estáticos, rutas desconocidas → `index.html`, URLs de preview activadas) y `.assetsignore` (no publica `servidor/`, `tests/`, `docs/`, `*.md`, `.git`). Sin `wrangler.jsonc` el build de las ramas falla con *Missing entry-point*.
-> - Copia de ensayo: rama `pruebas` → `https://pruebas-relevamiento-vid.<subdominio>.workers.dev`. Ver la dirección exacta en Workers & Pages › relevamiento-vid › **Deployments** (versión de la rama `pruebas` › *Preview URL*).
+> - Copia de ensayo: rama `pruebas` → `https://pruebas-relevamiento-vid.agrohub-mendoza.workers.dev`. Ver la dirección exacta en Workers & Pages › relevamiento-vid › **Deployments** (versión de la rama `pruebas` › *Preview URL*).
 > - Requisitos en Settings: **Build › Branch control**: builds para ramas que no son de producción activados. **Domains & Routes**: *Preview URLs* activado (y `workers.dev` activado).
 > Las secciones de abajo describen la puesta en marcha original como Pages; los datos de dominio y verificación siguen valiendo.
 

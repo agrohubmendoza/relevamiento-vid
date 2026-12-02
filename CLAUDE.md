@@ -14,9 +14,9 @@ App de campo (PWA, funciona sin señal) para relevar viñedos de alta gama en Ta
 |---|---|---|
 | App (HTML/CSS/JS puro, sin build ni dependencias) | Este repo, raíz: `index.html`, `sw.js`, `manifest.webmanifest`, `_headers`, `logo.png`, `logo-mark.png`, `icon-192.png`, `icon-512.png` | Un solo archivo de app (`index.html`) |
 | Config. Cloudflare | `wrangler.jsonc` (assets = raíz, SPA, preview_urls) + `.assetsignore` (no publica `servidor/`, `tests/`, `docs/`, `*.md`, `.git`) | **Sin `wrangler.jsonc` fallan los builds de ramas que no son `main`** ("Missing entry-point") |
-| Hosting | **Cloudflare Workers** (Workers Builds conectado a GitHub, *no* Pages), Worker `relevamiento-vid`, cuenta Cloudflare de un tercero. Deploy automático en cada push: `main` = producción (`wrangler deploy`); otras ramas = versión de preview (`wrangler versions upload`) en `https://pruebas-relevamiento-vid.<subdominio>.workers.dev` | El resultado de cada build aparece como check "Workers Builds: relevamiento-vid" en el commit (`gh api repos/agrohubmendoza/relevamiento-vid/commits/<sha>/check-runs`) |
-| Dominio | `https://campo.agricultural.ar` (zona `agricultural.ar` en esa cuenta Cloudflare) | También `relevamiento-vid.pages.dev` |
-| Backend | Google Apps Script vinculado a la planilla (Web App, ejecuta como el dueño, acceso "Cualquier usuario"). Código: `servidor/Code.gs`. **Dos instalaciones con el mismo código**: planilla real y planilla `Relevamiento_Vid_PRUEBA` | En `index.html`: `API_URL_PROD` (real) y `API_URL_PRUEBAS` (prueba). La app elige según `location.hostname`: si está en `HOSTS_PROD` (`campo.agricultural.ar`, `relevamiento-vid.pages.dev`) usa la real; cualquier otro dominio (previews) usa la de prueba y muestra la franja **MODO PRUEBA** |
+| Hosting | **Cloudflare Workers** (Workers Builds conectado a GitHub, *no* Pages), Worker `relevamiento-vid`, cuenta Cloudflare de un tercero. Deploy automático en cada push: `main` = producción (`wrangler deploy`); otras ramas = versión de preview (`wrangler versions upload`) en `https://pruebas-relevamiento-vid.agrohub-mendoza.workers.dev` | El resultado de cada build aparece como check "Workers Builds: relevamiento-vid" en el commit (`gh api repos/agrohubmendoza/relevamiento-vid/commits/<sha>/check-runs`) |
+| Dominio | `https://campo.agricultural.ar` (zona `agricultural.ar` en esa cuenta Cloudflare) | También `https://relevamiento-vid.agrohub-mendoza.workers.dev` (en `HOSTS_PROD`) |
+| Backend | Google Apps Script vinculado a la planilla (Web App, ejecuta como el dueño, acceso "Cualquier usuario"). Código: `servidor/Code.gs`. **Dos instalaciones con el mismo código**: planilla real y planilla `Relevamiento_Vid_PRUEBA` | En `index.html`: `API_URL_PROD` (real) y `API_URL_PRUEBAS` (prueba). La app elige según `location.hostname`: si está en `HOSTS_PROD` (`campo.agricultural.ar`, `relevamiento-vid.agrohub-mendoza.workers.dev`) usa la real; cualquier otro dominio (previews) usa la de prueba y muestra la franja **MODO PRUEBA** |
 | Datos | Google Sheet del dueño: hojas `Fenologia`, `Equilibrio`, `Lotes`, `Usuarios`*, `Sesiones`*, `Auditoria`, `Resumen_Fenologia`, `Resumen_Equilibrio` (*ocultas) | Hojas protegidas; solo el script escribe |
 | Soporte usuarios | WhatsApp +54 9 261 563-2844 (constante `WHATSAPP` en `index.html`) | |
 
@@ -24,7 +24,7 @@ App de campo (PWA, funciona sin señal) para relevar viñedos de alta gama en Ta
 
 ## Reglas obligatorias
 1. **Nunca** subir secretos ni datos: PIN reales, planillas, CSV con datos, listas de usuarios, credenciales (`.clasprc.json`). En `servidor/Code.gs`, `ADMIN_PIN_INICIAL` queda en `'000000'`.
-2. **`HOSTS_PROD`** debe contener todas las direcciones de producción (dominio propio y la `relevamiento-vid.<subdominio>.workers.dev` si se usa); toda otra dirección cae en MODO PRUEBA.
+2. **`HOSTS_PROD`** debe contener todas las direcciones de producción (dominio propio y la `relevamiento-vid.agrohub-mendoza.workers.dev` si se usa); toda otra dirección cae en MODO PRUEBA.
 2b. **Cada cambio de la app sube la versión en dos lugares**: `VERSION` en `sw.js` (`relev-vid-vX.Y`) y `VERSION` en `index.html` (el texto "Versión X.Y" de Cuenta se completa solo). Sin esto los celulares no se actualizan: el cambio de `sw.js` es lo que dispara la actualización automática.
 3. **Rutas absolutas desde la raíz** (`/sw.js`, `/logo.png`). Recursos nuevos que deban funcionar sin señal → agregarlos a `SHELL` en `sw.js`.
 4. **No existe configuración de servidor en la app** (se eliminó "Avanzado" por decisión del responsable). El servidor solo se cambia editando `API_URL_PROD` / `API_URL_PRUEBAS` en el código. Nunca hacer que un dominio de preview use `API_URL_PROD`.
@@ -57,7 +57,7 @@ No hay despliegue automático. Al modificar `servidor/Code.gs`:
 - Bajas lógicas (`estado = BAJA`), nunca borrado físico. Las modificaciones conservan fecha, GPS y autor originales.
 
 ## Flujo de trabajo (obligatorio)
-1. **Todo cambio va primero a la rama `pruebas`** (se publica sola como preview `https://pruebas-relevamiento-vid.<subdominio>.workers.dev`, con la planilla de prueba y la franja MODO PRUEBA). Verificar el check "Workers Builds" del commit.
+1. **Todo cambio va primero a la rama `pruebas`** (se publica sola como preview `https://pruebas-relevamiento-vid.agrohub-mendoza.workers.dev`, con la planilla de prueba y la franja MODO PRUEBA). Verificar el check "Workers Builds" del commit.
 2. Pablo lo prueba en su celular. **Recién cuando escribe "publicalo"** se pasa a `main` (merge de `pruebas` en `main`, sin cambios nuevos en el medio) y se publica en `campo.agricultural.ar`.
 3. Cambios de servidor: se pegan primero en la planilla de prueba (con la preview), y con el "publicalo" en la planilla real. Orden al publicar: primero el servidor real (es compatible con la app anterior), después `main`.
 4. `main` = producción. Nunca hacer push directo a `main` sin el "publicalo".

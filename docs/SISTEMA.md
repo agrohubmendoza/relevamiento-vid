@@ -7,7 +7,7 @@
 | Pieza | Dónde | Quién la toca |
 |---|---|---|
 | App | GitHub `agrohubmendoza/relevamiento-vid` → Cloudflare Pages → `https://campo.agricultural.ar` | Claude (sesión de Code); se publica sola |
-| Copia de ensayo | Rama `pruebas` → `https://pruebas.relevamiento-vid.pages.dev` (franja amarilla MODO PRUEBA) | Claude publica ahí primero; Pablo prueba |
+| Copia de ensayo | Rama `pruebas` → `https://pruebas-relevamiento-vid.agrohub-mendoza.workers.dev` (franja amarilla MODO PRUEBA) | Claude publica ahí primero; Pablo prueba |
 | Servidor | Apps Script de la planilla (código en `servidor/Code.gs`) | Pablo pega el código que entrega Claude |
 | Servidor de ensayo | Planilla `Relevamiento_Vid_PRUEBA` con el mismo Apps Script | Pablo; datos inventados, se puede borrar |
 | Datos | Google Sheet de Pablo | Nadie a mano: solo la app |
@@ -34,7 +34,7 @@
 
 ## 4. Actualizar el servidor (cuando Claude entrega un `Code.gs` nuevo)
 
-**Siempre primero en la planilla de PRUEBA**, probar con `pruebas.relevamiento-vid.pages.dev`, y recién con todo OK repetir en la planilla real.
+**Siempre primero en la planilla de PRUEBA**, probar con `pruebas-relevamiento-vid.agrohub-mendoza.workers.dev`, y recién con todo OK repetir en la planilla real.
 
 1. Apps Script › Ctrl+A › pegar el código nuevo › Guardar.
 2. Si Claude lo indica: ejecutar `setup`.
@@ -44,7 +44,7 @@
 
 Pedirlos en una **Nueva sesión de Code** (app de escritorio de Claude, o claude.ai/code), modo **Cloud**, repositorio `relevamiento-vid`. Claude lee `CLAUDE.md`, programa, prueba con el simulador y:
 
-1. Publica en la rama **`pruebas`** → en 1–2 min está en `https://pruebas.relevamiento-vid.pages.dev` (franja amarilla MODO PRUEBA, planilla de prueba).
+1. Publica en la rama **`pruebas`** → en 1–2 min está en `https://pruebas-relevamiento-vid.agrohub-mendoza.workers.dev` (franja amarilla MODO PRUEBA, planilla de prueba).
 2. Vos probás en el celular con un usuario de la planilla de prueba.
 3. Si está bien, le escribís **"publicalo"** y Claude lo pasa a `main` → `campo.agricultural.ar`.
 

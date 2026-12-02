@@ -10,6 +10,8 @@
     // /index.html redirige a /
     "html_handling": "auto-trailing-slash"
   },
-  // Direcciones de prueba: <rama>-relevamiento-vid.<subdominio>.workers.dev
-  "preview_urls": true
+  // Direcciones de prueba de las ramas (ej. "pruebas")
+  "preview_urls": true,
+  // Lo exige "npx wrangler preview", el comando que Cloudflare usa para las ramas que no son main
+  "previews": {}
 }

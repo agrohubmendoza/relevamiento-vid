@@ -1,6 +1,6 @@
 // Service worker — Relevamiento Viñedo (app shell offline).
 // Subir VERSION en cada cambio publicado para que los equipos actualicen.
-const VERSION = 'relev-vid-v2.6';
+const VERSION = 'relev-vid-v2.7';
 const SHELL = ['/', '/manifest.webmanifest', '/logo.png', '/logo-mark.png', '/icon-192.png', '/icon-512.png'];
 const NAV_TIMEOUT_MS = 4000;   // con señal débil, a los 4 s usa la copia local
 

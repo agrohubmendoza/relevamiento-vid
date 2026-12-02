@@ -188,13 +188,17 @@ body.prueba{--pb:26px;padding-top:var(--pb)}
 
 <!-- ================= CONSULTA ================= -->
 <section id="con" class="tab">
-  <details><summary>Descargar datos del servidor</summary><div>
+  <details id="dDesc"><summary>Descargar datos del servidor</summary><div>
     <div class="g2">
       <div><label>Desde (fecha de evento)</label><input type="date" id="dDesde"></div>
       <div><label>Finca (vacío = todas)</label><input id="dFinca"></div>
     </div>
     <button class="btn" id="bDescargar">Descargar</button>
     <small id="espejoInfo"></small>
+  </div></details>
+  <details id="dVig"><summary>Lotes activos</summary><div>
+    <small>Plantación vigente de cada cuartel. Inactivar lo saca de las listas de carga (sus registros se conservan); requiere conexión y queda en Auditoría. Reactivar: administrador.</small>
+    <div id="vigLista"></div>
   </div></details>
   <fieldset><legend>Filtros</legend>
     <div class="g2">
@@ -325,7 +329,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.6';
+const VERSION = '2.7';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -820,6 +824,32 @@ function renderConsulta(origen) {
     toast('Fase cerrada'); renderConsulta();
   });
 }
+
+/* =============================== LOTES ACTIVOS (Consulta) =============================== */
+let vigentes = LS.get('vigentes', []);
+function renderVigentes() {
+  const act = vigentes.filter(l => l.activo !== 'NO');
+  $('#vigLista').innerHTML = !act.length ? '<p><small>Sin datos: abrí esta sección con señal.</small></p>' :
+    `<p><small>${act.length} lotes activos</small></p>` + act.map(l => `<div class="card">
+      <b>${esc(l.finca)} · ${esc(l.lote)}</b> ${esc(l.variedad)}${l.seleccion ? ' · ' + esc(l.seleccion) : ''}
+      <br><small>Plantación ${esc(l.anio_plantacion || 'sin año')}${l.superficie_ha !== '' && l.superficie_ha != null ? ' · ' + esc(l.superficie_ha) + ' ha' : ''}</small>
+      ${l.puede ? `<div class="row"><button class="btn sm sec" data-inact="${esc(l.finca)}|${esc(l.lote)}" style="color:var(--bad);border-color:var(--bad)">Inactivar</button></div>` : ''}
+    </div>`).join('');
+  $$('[data-inact]').forEach(b => b.onclick = async () => {
+    const [finca, lote] = b.dataset.inact.split('|');
+    const motivo = prompt(`Inactivar ${finca} · ${lote}: deja de aparecer al cargar registros (los registros se conservan).\n\nMotivo:`);
+    if (motivo === null) return;
+    if (!motivo.trim()) { toast('Indicá el motivo'); return; }
+    try { await api('lote_inactivar', { finca, lote, motivo }); toast(`${finca} · ${lote} inactivado`); await cargarVigentes(); actualizarCatalogo(true); }
+    catch (e) { toast(e.message, 4000); }
+  });
+}
+async function cargarVigentes() {
+  try { const j = await api('lotes_vigentes'); vigentes = j.lotes; LS.set('vigentes', vigentes); }
+  catch (e) { if (navigator.onLine) toast(e.message, 4000); }
+  renderVigentes();
+}
+$('#dVig').addEventListener('toggle', e => { if (e.target.open) { renderVigentes(); cargarVigentes(); } });
 
 /* =============================== ADMIN =============================== */
 function tablaHTML(el, rows, cols, onClick) {

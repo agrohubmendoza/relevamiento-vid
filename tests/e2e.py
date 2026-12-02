@@ -105,6 +105,8 @@ r = api({'action': 'sync', 'token': U, 'ops': [{'qid': 1, 'op': 'alta', 'tabla':
 check(r['resultados'][0]['ok'] is False, 'usuario NO puede cargar en finca ajena')
 r = api({'action': 'lotes_listar', 'token': U})
 check(r.get('ok') is False, 'usuario NO accede a funciones de admin')
+r = api({'action': 'lote_inactivar', 'token': U, 'finca': 'Chaguaya', 'lote': 'L01', 'motivo': 'x'})
+check(r.get('ok') is False, 'usuario NO puede inactivar lotes de finca ajena')
 
 # ---------- interfaz ----------
 with sync_playwright() as p:
@@ -138,7 +140,7 @@ with sync_playwright() as p:
     check('0 pendientes' in pg.inner_text('#pend'), 'se sincroniza al volver la señal')
 
     # consulta, edición y baja
-    pg.click('nav button[data-tab=con]'); pg.click('#con summary'); pg.fill('#dDesde', '2026-01-01')
+    pg.click('nav button[data-tab=con]'); pg.click('#dDesc summary'); pg.fill('#dDesde', '2026-01-01')
     pg.click('#bDescargar'); pg.wait_for_timeout(1000)
     check(pg.locator('#cLista .card').count() >= 1, 'consulta muestra registros de otras fincas')
     check(pg.locator('#cLista [data-editar]').count() == 0, 'sin botones de edición en finca ajena')
@@ -166,6 +168,17 @@ with sync_playwright() as p:
     check(pg.locator('#cLista .card').count() == 1, 'consulta: la plantación anterior sí cuenta para su variedad')
     pg.select_option('#cVar', ''); pg.wait_for_timeout(100)
     check(pg.inner_text('nav button[data-tab=cola]') == 'Sincronización', 'pestaña Sincronización (antes Cola)')
+
+    # lotes activos en Consulta e inactivar
+    pg.click('nav button[data-tab=con]'); pg.click('#dVig summary'); pg.wait_for_timeout(1000)
+    txt = pg.inner_text('#vigLista')
+    check('Chaguaya · L02' in txt and 'Merlot' in txt and 'Cabernet' not in txt, 'lotes activos: muestra la plantación vigente de cada cuartel')
+    check(pg.locator('[data-inact="Chaguaya|L02"]').count() == 0 and pg.locator('[data-inact="Santa Ana|L02"]').count() == 1,
+          'lotes activos: solo puede inactivar en sus fincas')
+    pg.click('[data-inact="Santa Ana|L02"]'); pg.wait_for_timeout(1500)
+    check('Santa Ana · L02' not in pg.inner_text('#vigLista'), 'lotes activos: inactivar lo saca del listado')
+    check(pg.evaluate("cat.every(c => c.lote !== 'L02' || c.finca !== 'Santa Ana')"), 'lotes activos: inactivado no aparece para cargar')
+    pg.click('#dVig summary')
     check(pg.evaluate('pref.accMax') == 2, 'GPS: error horizontal máximo por defecto 2 m')
     pg.click('nav button[data-tab=fen]')
     check('Clon 595' in pg.inner_text('#fFen [name=lote]'), 'formulario: la lista de lotes muestra la selección')
@@ -258,6 +271,8 @@ with sync_playwright() as p:
 sim('/__min?v=2.3')          # vuelve a la versión mínima normal
 aud = api({'action': 'auditoria', 'token': T})['auditoria']
 acciones = {a['accion'] for a in aud}
+ina = [a for a in aud if a['accion'] == 'LOTE_INACTIVAR']
+check(ina and ina[0]['usuario'] == 'juan' and 'duplicado' in ina[0]['detalle'], 'auditoría registra LOTE_INACTIVAR con usuario y motivo')
 for a in ['ALTA', 'MODIFICACION', 'BAJA', 'RECHAZO_ALTA', 'DENEGADO', 'LOGIN', 'RECHAZO_VERSION']:
     check(a in acciones, f'auditoría registra {a}')
 

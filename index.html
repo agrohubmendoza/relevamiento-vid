@@ -346,7 +346,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.9';
+const VERSION = '2.10';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -705,6 +705,13 @@ fFen.onsubmit = async e => {
 
 /* Equilibrio */
 const fEqu = $('#fEqu');
+// Rango lógico de "Mts totales" según la unidad (fuera de rango: la app pregunta antes de guardar)
+const RANGO_MTS = { Claro: [2, 12], Planta: [0.5, 3] };
+function rangoMts(unidad, mts) {
+  const r = RANGO_MTS[unidad], v = Number(String(mts ?? '').replace(',', '.'));
+  if (!r || mts === '' || mts == null || isNaN(v)) return '';
+  return v < r[0] || v > r[1] ? `Mts totales: ${v} m fuera de rango para ${unidad} (${String(r[0]).replace('.', ',')}–${r[1]} m)` : '';
+}
 function aplicarMomento() {
   const m = fEqu.momento.value || '', u = fEqu.unidad.value || '';
   $('#vars').classList.toggle('hide', !m);
@@ -730,6 +737,7 @@ fEqu.onsubmit = async e => {
     gt('chupones', 'brotes_totales', 'chupones > brotes totales');
     gt('racimos_cosechados', 'racimos_totales', 'racimos cosechados > racimos totales');
     gt('pitones', 'yemas', 'yemas < pitones');
+    const r = rangoMts(d.unidad, d.mts_totales); if (r) w.push(r);
     return !w.length || confirm('Revisar:\n• ' + w.join('\n• ') + '\n\n¿Guardar igual?');
   });
   if (ok) {

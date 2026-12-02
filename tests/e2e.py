@@ -201,6 +201,9 @@ with sync_playwright() as p:
     check(vis == ['mts_totales', 'brotes_totales', 'chupones', 'brotes_pitones', 'brotes_racimos', 'racimos_totales'],
           'Posfloración: el formulario muestra las mismas variables que Prefloración')
     pg.click('#fEqu span:text-is("Invierno")'); pg.wait_for_timeout(100)
+    check('fuera de rango' in pg.evaluate("rangoMts('Claro', '120')") and pg.evaluate("rangoMts('Claro', '5.5')") == ''
+          and 'fuera de rango' in pg.evaluate("rangoMts('Planta', '12')") and pg.evaluate("rangoMts('Planta', '1,2')") == '',
+          'Equilibrio: avisa mts totales fuera de rango (Claro 2–12 m, Planta 0,5–3 m)')
     pg.click('nav button[data-tab=fen]')
     check('Clon 595' in pg.inner_text('#fFen [name=lote]'), 'formulario: la lista de lotes muestra la selección')
 

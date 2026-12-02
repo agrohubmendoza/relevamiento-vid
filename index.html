@@ -75,6 +75,7 @@ details>div{padding:0 10px 10px}
 body.prueba{--pb:26px;padding-top:var(--pb)}
 #modoPrueba{position:fixed;top:0;left:0;right:0;height:26px;z-index:50;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;letter-spacing:.08em;color:#111;background:repeating-linear-gradient(-45deg,#ffd000 0 14px,#ffb000 14px 28px);border-bottom:2px solid #111}
 .vieja{color:var(--bad);font-weight:600}
+@media (max-width:480px){.seg span{font-size:13px;padding:10px 2px}}
 .sw{position:relative;display:inline-block;width:42px;height:24px;flex:0 0 auto}
 .sw input{opacity:0;width:0;height:0;position:absolute}
 .sw span{position:absolute;inset:0;border-radius:12px;background:#bbb;transition:.2s;cursor:pointer}
@@ -167,6 +168,7 @@ body.prueba{--pb:26px;padding-top:var(--pb)}
     <div class="seg">
       <label><input type="radio" name="momento" value="Invierno" required><span>Invierno</span></label>
       <label><input type="radio" name="momento" value="Prefloración"><span>Prefloración</span></label>
+      <label><input type="radio" name="momento" value="Posfloración"><span>Posfloración</span></label>
       <label><input type="radio" name="momento" value="Cosecha"><span>Cosecha</span></label>
     </div>
     <label class="req">Unidad medida</label>
@@ -178,15 +180,15 @@ body.prueba{--pb:26px;padding-top:var(--pb)}
   </fieldset>
   <fieldset id="vars" class="hide"><legend>Variables</legend>
     <div class="g2">
-      <div data-m="Invierno Prefloración Cosecha"><label id="lblMts">Mts totales</label><input name="mts_totales" type="number" step="0.01" min="0" inputmode="decimal"></div>
+      <div data-m="Invierno Prefloración Posfloración Cosecha"><label id="lblMts">Mts totales</label><input name="mts_totales" type="number" step="0.01" min="0" inputmode="decimal"></div>
       <div data-m="Invierno"><label>Mts totales cubiertos</label><input name="mts_cubiertos" type="number" step="0.01" min="0" inputmode="decimal"></div>
       <div data-m="Invierno"><label>Cantidad de pitones</label><input name="pitones" type="number" min="0" inputmode="numeric"></div>
       <div data-m="Invierno"><label>Cantidad de yemas</label><input name="yemas" type="number" min="0" inputmode="numeric"></div>
-      <div data-m="Prefloración"><label>Brotes totales</label><input name="brotes_totales" type="number" min="0" inputmode="numeric"></div>
-      <div data-m="Prefloración"><label>Chupones</label><input name="chupones" type="number" min="0" inputmode="numeric"></div>
-      <div data-m="Prefloración"><label>Brotes en pitones</label><input name="brotes_pitones" type="number" min="0" inputmode="numeric"></div>
-      <div data-m="Prefloración"><label>Brotes con racimos</label><input name="brotes_racimos" type="number" min="0" inputmode="numeric"></div>
-      <div data-m="Prefloración Cosecha"><label>Racimos totales</label><input name="racimos_totales" type="number" min="0" inputmode="numeric"></div>
+      <div data-m="Prefloración Posfloración"><label>Brotes totales</label><input name="brotes_totales" type="number" min="0" inputmode="numeric"></div>
+      <div data-m="Prefloración Posfloración"><label>Chupones</label><input name="chupones" type="number" min="0" inputmode="numeric"></div>
+      <div data-m="Prefloración Posfloración"><label>Brotes en pitones</label><input name="brotes_pitones" type="number" min="0" inputmode="numeric"></div>
+      <div data-m="Prefloración Posfloración"><label>Brotes con racimos</label><input name="brotes_racimos" type="number" min="0" inputmode="numeric"></div>
+      <div data-m="Prefloración Posfloración Cosecha"><label>Racimos totales</label><input name="racimos_totales" type="number" min="0" inputmode="numeric"></div>
       <div data-m="Cosecha" data-opt="1"><label>Racimos cosechados</label><input name="racimos_cosechados" type="number" min="0" inputmode="numeric"></div>
       <div data-m="Cosecha"><label>Peso cosecha (kg)</label><input name="peso_cosecha_kg" type="number" step="0.001" min="0" inputmode="decimal"></div>
     </div>
@@ -344,7 +346,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.8';
+const VERSION = '2.9';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -788,7 +790,7 @@ function renderConsulta(origen) {
   const se = $('#cSel').value, r3 = r2.filter(r => !se || String(r.seleccion ?? '') === se);
   opciones($('#cLote'), lista(r3.filter(r => r.plantacion_actual !== false), 'lote'), 'Todos');
   if (origen === '#cTabla' || !$('#cSub').options.length || $('#cSub').dataset.t !== tabla) {
-    opciones($('#cSub'), fen ? ['Brotación', 'Floración', 'Cuaje', 'Envero', 'Cosecha', 'Caída de hojas'] : ['Invierno', 'Prefloración', 'Cosecha'], 'Todos');
+    opciones($('#cSub'), fen ? ['Brotación', 'Floración', 'Cuaje', 'Envero', 'Cosecha', 'Caída de hojas'] : ['Invierno', 'Prefloración', 'Posfloración', 'Cosecha'], 'Todos');
     $('#cSub').dataset.t = tabla;
   }
   const l = $('#cLote').value, s = $('#cSub').value;

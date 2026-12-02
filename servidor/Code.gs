@@ -29,7 +29,7 @@ const SH = { FEN: 'Fenologia', EQU: 'Equilibrio', LOT: 'Lotes', USR: 'Usuarios',
   RFEN: 'Resumen_Fenologia', REQU: 'Resumen_Equilibrio' };
 
 const FASES = ['Brotación', 'Floración', 'Cuaje', 'Envero', 'Cosecha', 'Caída de hojas'];
-const MOMENTOS = ['Invierno', 'Prefloración', 'Cosecha'];
+const MOMENTOS = ['Invierno', 'Prefloración', 'Posfloración', 'Cosecha'];
 const UNIDADES = ['Claro', 'Planta'];
 const NUM_EQU = ['mts_totales', 'mts_cubiertos', 'pitones', 'yemas', 'brotes_totales', 'chupones', 'brotes_pitones',
   'brotes_racimos', 'racimos_totales', 'racimos_cosechados', 'peso_cosecha_kg'];

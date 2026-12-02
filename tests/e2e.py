@@ -98,6 +98,14 @@ filas = [l for l in api({'action': 'lotes_listar', 'token': T})['lotes'] if l['f
 check([str(x['anio_plantacion']) for x in filas] == ['2001', '2026'] and filas[1]['seleccion'] == 'Clon 181',
       'compatibilidad: la app vieja modifica la plantación vigente sin tocar el año ni la selección')
 
+# ---------- momento Posfloración ----------
+r = api({'action': 'sync', 'token': T, 'ops': [{'qid': 'pf', 'op': 'alta', 'tabla': 'Equilibrio', 'id': 'pf-1', 'data': {
+    'finca': 'Santa Ana', 'lote': 'L01', 'momento': 'posfloracion', 'unidad': 'Claro', 'fecha_medicion': '2025-12-01',
+    'mts_totales': 5, 'brotes_totales': 40, 'racimos_totales': 60, 'chupones': 2, 'brotes_pitones': 10, 'brotes_racimos': 35}}]})
+eq = {x['id']: x for x in api({'action': 'consulta', 'token': T, 'filtros': {}})['datos']['Equilibrio']}
+check(r['resultados'][0]['ok'] and eq['pf-1']['momento'] == 'Posfloración' and eq['pf-1']['fertilidad_rac_brote'] == 1.5,
+      'Posfloración: se guarda con las variables e índices de prefloración')
+
 # ---------- permisos en el servidor ----------
 U = api({'action': 'login', 'usuario': 'juan', 'pin': '1234'})['token']
 r = api({'action': 'sync', 'token': U, 'ops': [{'qid': 1, 'op': 'alta', 'tabla': 'Equilibrio', 'id': 'x1', 'data': {
@@ -188,6 +196,11 @@ with sync_playwright() as p:
     check(pg.evaluate("cat.every(c => c.lote !== 'L02' || c.finca !== 'Santa Ana')"), 'lotes activos: inactivado no aparece para cargar')
     pg.click('#dVig summary')
     check(pg.evaluate('pref.accMax') == 2, 'GPS: error horizontal máximo por defecto 2 m')
+    pg.click('nav button[data-tab=equ]'); pg.click('#fEqu span:text-is("Posfloración")'); pg.wait_for_timeout(200)
+    vis = pg.eval_on_selector_all('#vars [data-m]:not(.hide) input', 'els => els.map(e => e.name)')
+    check(vis == ['mts_totales', 'brotes_totales', 'chupones', 'brotes_pitones', 'brotes_racimos', 'racimos_totales'],
+          'Posfloración: el formulario muestra las mismas variables que Prefloración')
+    pg.click('#fEqu span:text-is("Invierno")'); pg.wait_for_timeout(100)
     pg.click('nav button[data-tab=fen]')
     check('Clon 595' in pg.inner_text('#fFen [name=lote]'), 'formulario: la lista de lotes muestra la selección')
 

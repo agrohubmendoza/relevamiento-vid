@@ -204,6 +204,9 @@ with sync_playwright() as p:
     check('fuera de rango' in pg.evaluate("rangoMts('Claro', '120')") and pg.evaluate("rangoMts('Claro', '5.5')") == ''
           and 'fuera de rango' in pg.evaluate("rangoMts('Planta', '12')") and pg.evaluate("rangoMts('Planta', '1,2')") == '',
           'Equilibrio: avisa mts totales fuera de rango (Claro 2–12 m, Planta 0,5–3 m)')
+    cj = pg.evaluate("caja([1, 2, 2, 3, 3, 4, 20])")
+    check(cj['med'] == 3 and cj['q1'] == 2 and cj['q3'] == 3.5 and cj['out'] == [20] and cj['bSup'] == 4,
+          'Consulta: diagrama de cajas (cuartiles, bigotes 1,5·RIC y atípicos)')
     pg.click('nav button[data-tab=fen]')
     check('Clon 595' in pg.inner_text('#fFen [name=lote]'), 'formulario: la lista de lotes muestra la selección')
 

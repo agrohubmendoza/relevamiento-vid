@@ -69,7 +69,10 @@ details>div{padding:0 10px 10px}
 #login .box{background:#fff;border-radius:14px;padding:18px;width:100%;max-width:360px}
 #login h2{margin:0 0 4px;color:var(--v)}
 .kpi{display:grid;grid-template-columns:repeat(auto-fill,minmax(105px,1fr));gap:6px;margin:8px 0}
-.kpi div{background:#fff;border:1px solid #ddd;border-radius:8px;padding:6px;font-size:12px;color:var(--mut)}
+.kpi>div{background:#fff;border:1px solid #ddd;border-radius:8px;padding:6px;font-size:12px;color:var(--mut)}
+.kpi.cajas{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}
+.kpi svg{display:block;width:100%;height:auto;margin:4px 0 2px}
+.kpi .qs{font-size:11px;line-height:1.3}.kpi .qs i{font-style:normal;color:var(--tx)}
 .kpi b{display:block;font-size:16px;color:var(--tx)}
 /* Franja MODO PRUEBA (solo con el servidor de prueba) */
 body.prueba{--pb:26px;padding-top:var(--pb)}
@@ -346,7 +349,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.10';
+const VERSION = '2.11';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -781,6 +784,29 @@ function opciones(sel, vals, todos = 'Todas') {
   sel.innerHTML = `<option value="">${todos}</option>` + vals.map(x => `<option>${esc(x)}</option>`).join('');
   if (vals.includes(v)) sel.value = v;
 }
+/* Diagrama de cajas (Tukey): Q1–Q3, mediana, bigotes hasta el dato más extremo dentro de 1,5·RIC, atípicos aparte */
+const fmtN = x => Math.abs(x) >= 100 ? x.toFixed(0) : x.toFixed(2);
+function cuantil(v, p) { const i = (v.length - 1) * p, lo = Math.floor(i), hi = Math.ceil(i); return v[lo] + (v[hi] - v[lo]) * (i - lo); }
+function caja(v) {                              // v ordenado de menor a mayor
+  const q1 = cuantil(v, .25), med = cuantil(v, .5), q3 = cuantil(v, .75), ric = q3 - q1;
+  const lo = q1 - 1.5 * ric, hi = q3 + 1.5 * ric, dentro = v.filter(x => x >= lo && x <= hi);
+  return { q1, med, q3, min: v[0], max: v[v.length - 1], bInf: dentro[0], bSup: dentro[dentro.length - 1], out: v.filter(x => x < lo || x > hi) };
+}
+function cajaSVG(c, titulo) {
+  const W = 200, H = 34, pad = 6, span = (c.max - c.min) || 1, X = x => pad + (x - c.min) / span * (W - 2 * pad), y = 15;
+  const t = s => `<title>${esc(titulo)}: ${s}</title>`;
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(titulo)}: Q1 ${fmtN(c.q1)}, mediana ${fmtN(c.med)}, Q3 ${fmtN(c.q3)}">
+    <line x1="${X(c.bInf)}" x2="${X(c.q1)}" y1="${y}" y2="${y}" stroke="#888" stroke-width="1.5"/>
+    <line x1="${X(c.q3)}" x2="${X(c.bSup)}" y1="${y}" y2="${y}" stroke="#888" stroke-width="1.5"/>
+    <line x1="${X(c.bInf)}" x2="${X(c.bInf)}" y1="${y - 5}" y2="${y + 5}" stroke="#888" stroke-width="1.5"><title>${esc(titulo)}: mín. ${fmtN(c.bInf)}</title></line>
+    <line x1="${X(c.bSup)}" x2="${X(c.bSup)}" y1="${y - 5}" y2="${y + 5}" stroke="#888" stroke-width="1.5"><title>${esc(titulo)}: máx. ${fmtN(c.bSup)}</title></line>
+    <rect x="${X(c.q1)}" y="${y - 8}" width="${Math.max(X(c.q3) - X(c.q1), 1.5)}" height="16" rx="3" fill="var(--v2)" stroke="var(--v)" stroke-width="1.5">${t(`Q1 ${fmtN(c.q1)} · Q3 ${fmtN(c.q3)}`)}</rect>
+    <line x1="${X(c.med)}" x2="${X(c.med)}" y1="${y - 8}" y2="${y + 8}" stroke="var(--v)" stroke-width="2.5">${t('mediana ' + fmtN(c.med))}</line>
+    ${c.out.map(o => `<circle cx="${X(o)}" cy="${y}" r="4" fill="#fff" stroke="var(--bad)" stroke-width="1.75">${t('atípico ' + fmtN(o))}</circle>`).join('')}
+    <text x="${pad}" y="${H - 1}" font-size="9" fill="#888">${fmtN(c.min)}</text>
+    <text x="${W - pad}" y="${H - 1}" font-size="9" fill="#888" text-anchor="end">${fmtN(c.max)}</text>
+  </svg>`;
+}
 function renderConsulta(origen) {
   if (!ses) return;
   const tabla = $('#cTabla').value, fen = tabla === 'Fenologia';
@@ -811,11 +837,15 @@ function renderConsulta(origen) {
     const act = rows.filter(r => r.estado !== 'BAJA');
     const kp = [['yemas_m', 'Yemas/m'], ['yemas_piton', 'Yemas/pitón'], ['cobertura_pct', '% cobertura'], ['brotes_m', 'Brotes/m'],
       ['fertilidad_rac_brote', 'Racimos/brote'], ['chupones_pct', '% chupones'], ['racimos_m', 'Racimos/m'], ['peso_racimo_kg', 'kg/racimo'], ['kg_m', 'kg/m']];
-    res += '<div class="kpi">' + kp.map(([k, t]) => {
+    const conCaja = kp.some(([k]) => act.filter(r => n_(r[k]) !== '').length >= 2);
+    res += `<div class="kpi${conCaja ? ' cajas' : ''}">` + kp.map(([k, t]) => {
       const v = act.map(r => n_(r[k])).filter(x => x !== '').sort((a, b) => a - b);
       if (!v.length) return '';
-      const m = v.reduce((a, b) => a + b, 0) / v.length, med = v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2;
-      return `<div>${t}<b>${m.toFixed(2)}</b>med ${med.toFixed(2)} · n ${v.length}</div>`;
+      const m = v.reduce((a, b) => a + b, 0) / v.length;
+      if (v.length < 2) return `<div>${t}<b>${m.toFixed(2)}</b>n 1</div>`;
+      const c = caja(v);
+      return `<div>${t}<b>${m.toFixed(2)} <small style="font-weight:400;font-size:11px;color:var(--mut)">media</small></b>${cajaSVG(c, t)}
+        <div class="qs">Q1 <i>${fmtN(c.q1)}</i> · med <i>${fmtN(c.med)}</i> · Q3 <i>${fmtN(c.q3)}</i> · n ${v.length}${c.out.length ? `<br>atípicos: <i>${c.out.slice(0, 4).map(fmtN).join(', ')}${c.out.length > 4 ? '…' : ''}</i>` : ''}</div></div>`;
     }).join('') + '</div>';
   }
   $('#cResumen').innerHTML = res;

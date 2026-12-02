@@ -2,7 +2,8 @@
 
 App offline de relevamiento fenológico y de equilibrio de viñedo (Tarija, Bolivia).
 
-- App en producción: https://campo.agricultural.ar
+- App en producción: https://relevamiento-vid.agrohub-mendoza.workers.dev
+- App de prueba: https://relevamiento-vid-pruebas.agrohub-mendoza.workers.dev (franja MODO PRUEBA, planilla de prueba)
 - Soporte: WhatsApp +54 9 261 563-2844
 
 | Carpeta / archivo | Contenido |

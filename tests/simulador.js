@@ -3,8 +3,8 @@
 // - Ejecuta servidor/Code.gs con un SpreadsheetApp simulado (setup() incluido; admin PIN = el de CONFIG).
 //   Hay DOS servidores independientes: "real" en /exec y "de prueba" en /exec-pruebas.
 // - Sirve la app imitando Cloudflare Pages (/index.html -> 308 /, rutas desconocidas -> index.html)
-// - Al servir index.html: http://localhost:<puerto> hace de app REAL (campo.agricultural.ar) y usa /exec;
-//   http://127.0.0.1:<puerto> hace de PREVIEW (pruebas.relevamiento-vid.pages.dev) y usa /exec-pruebas.
+// - Al servir index.html: http://localhost:<puerto> hace de app REAL (relevamiento-vid.agrohub-mendoza.workers.dev) y usa /exec;
+//   http://127.0.0.1:<puerto> hace de PREVIEW (relevamiento-vid-pruebas.agrohub-mendoza.workers.dev) y usa /exec-pruebas.
 // - Para las pruebas de actualización:
 //     GET /__version?v=2.5   publica una "versión nueva" (cambia VERSION en index.html y sw.js servidos)
 //     GET /__min?v=2.5       cambia CONFIG.VERSION_MIN del servidor real

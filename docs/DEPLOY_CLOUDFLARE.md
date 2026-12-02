@@ -4,13 +4,14 @@
 >
 > | Worker | Rama de producción | Comando de implementación | Dirección |
 > |---|---|---|---|
-> | `relevamiento-vid` (REAL) | `main` | `npx wrangler deploy` | `campo.agricultural.ar` · `relevamiento-vid.agrohub-mendoza.workers.dev` |
+> | `relevamiento-vid` (REAL) | `main` | `npx wrangler deploy` | `relevamiento-vid.agrohub-mendoza.workers.dev` |
 > | `relevamiento-vid-pruebas` (PRUEBA) | `pruebas` | `npx wrangler deploy --name relevamiento-vid-pruebas` | `relevamiento-vid-pruebas.agrohub-mendoza.workers.dev` |
 >
 > - El repo trae `wrangler.jsonc` (`name: relevamiento-vid`, publica la raíz como archivos estáticos, rutas desconocidas → `index.html`) y `.assetsignore` (no publica `servidor/`, `tests/`, `docs/`, `*.md`, `.git`).
 > - El `--name` del Worker de prueba es la seguridad para que nunca publique encima del real. Cloudflare muestra un aviso de "nombre distinto" y puede abrir una PR que cambia `name`: **no aceptarla**.
 > - La app elige planilla según la dirección (`HOSTS_PROD` en `index.html`): la dirección del Worker de prueba no está en esa lista → usa la planilla de prueba y muestra MODO PRUEBA.
 > - Pasar a producción = merge de `pruebas` en `main` (no se copia nada a mano).
+> - **No hay dominio propio.** `campo.agricultural.ar` (sección 7) y `relevamiento-vid.pages.dev` nunca se configuraron: eran el plan inicial.
 > Las secciones de abajo describen la puesta en marcha original como Pages; los datos de dominio y verificación siguen valiendo.
 
 > Guía de la puesta en marcha (v2.1, 2026-12-02). La configuración sigue vigente; las secciones 1 y 6 describen el estado de ese momento.

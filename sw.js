@@ -1,17 +1,27 @@
 // Service worker — Relevamiento Viñedo (app shell offline).
 // Subir VERSION en cada cambio publicado para que los equipos actualicen.
-const VERSION = 'relev-vid-v2.3';
+const VERSION = 'relev-vid-v2.4';
 const SHELL = ['/', '/manifest.webmanifest', '/logo.png', '/logo-mark.png', '/icon-192.png', '/icon-512.png'];
 const NAV_TIMEOUT_MS = 4000;   // con señal débil, a los 4 s usa la copia local
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache: 'reload' = siempre desde la red (no del caché del navegador), así la copia local es la versión nueva.
+  // skipWaiting: el service worker nuevo toma el control enseguida; la página decide cuándo recargar
+  // (espera a que no haya formularios a medio completar).
+  e.waitUntil(caches.open(VERSION)
+    .then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' }))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
     .then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
+});
+
+// La página pregunta la versión del service worker (para saber si hay que recargar)
+self.addEventListener('message', e => {
+  if (e.data === 'version' && e.ports[0]) e.ports[0].postMessage({ version: VERSION });
 });
 
 // Una respuesta "redirected" no puede entregarse a una navegación: se reconstruye.

@@ -6,6 +6,12 @@ Uso (desde la raíz del repo):
     node tests/simulador.js 8790 &      # levantar el simulador
     python tests/e2e.py                 # correr las pruebas
 Sale con código 0 si todo pasa; imprime FALLA y sale con 1 ante el primer error.
+
+Además de altas/consultas/permisos, cubre:
+- franja MODO PRUEBA y elección de servidor según la dirección (localhost = app real, 127.0.0.1 = preview)
+- actualización automática: con un formulario a medio completar NO recarga; al guardar, sincroniza y recarga
+- versión mínima en el servidor: rechazo sin perder la Cola, actualización sola y reenvío
+- compatibilidad con la app anterior (v2.3) y columnas versión / última sincronización en Admin › Usuarios
 """
 import json, re, sys, urllib.request
 from pathlib import Path
@@ -14,11 +20,27 @@ from playwright.sync_api import sync_playwright
 BASE = 'http://localhost:8790'
 CODE = (Path(__file__).resolve().parent.parent / 'servidor' / 'Code.gs').read_text(encoding='utf-8')
 ADMIN_PIN = re.search(r"ADMIN_PIN_INICIAL:\s*'([^']*)'", CODE).group(1)
+APP_VERSION = re.search(r"const VERSION = '([^']*)'", (Path(__file__).resolve().parent.parent / 'index.html').read_text(encoding='utf-8')).group(1)
 
 
-def api(body):
+def api(body, version=True):
+    if version:
+        body = dict({'version': APP_VERSION}, **body)
     req = urllib.request.Request(BASE + '/exec', data=json.dumps(body).encode(), method='POST')
     return json.loads(urllib.request.urlopen(req).read())
+
+
+def sim(ruta):
+    """Controles del simulador: /__version?v=X (publicar versión nueva), /__min?v=X (versión mínima del servidor)."""
+    urllib.request.urlopen(BASE + ruta).read()
+
+
+def dump(pruebas=False):
+    return json.loads(urllib.request.urlopen(BASE + '/__dump' + ('?pruebas' if pruebas else '')).read())
+
+
+def contiene(filas, texto):
+    return any(texto in [str(x) for x in (f or [])] for f in filas)
 
 
 def check(cond, msg):
@@ -97,12 +119,98 @@ with sync_playwright() as p:
     pg.goto(BASE + '/una/subruta'); check(pg.title() == 'Relevamiento Viñedo', 'subruta carga la app')
     for res in ['/sw.js', '/manifest.webmanifest', '/logo.png', '/icon-192.png', '/icon-512.png']:
         r = pg.request.get(BASE + res); check(r.status == 200, f'recurso {res} responde 200')
+
+    # ---------- actualización automática ----------
+    pg.goto(BASE + '/')
+    pg.wait_for_function('navigator.serviceWorker.controller !== null')
+    check(pg.is_hidden('#modoPrueba'), 'app real: sin franja MODO PRUEBA')
+    pg.click('nav button[data-tab=fen]'); f = '#fFen '
+    pg.select_option(f + '[name=lote]', 'L01'); pg.fill(f + '[name=hilera]', '7')
+    pg.select_option(f + '[name=fase]', 'Envero')
+    pg.fill(f + '[name=observaciones]', 'a medio completar')       # formulario a medio completar
+    pg.evaluate('window.__marca = 1')
+    sim('/__version?v=2.5')                                         # se publica la 2.5
+    pg.evaluate("dispatchEvent(new Event('online'))")               # vuelve la señal -> busca versión nueva
+    pg.wait_for_function('actualizacionPendiente === true', timeout=10000)
+    pg.wait_for_timeout(6000)                                       # más que el reintento de 5 s
+    check(pg.evaluate('window.__marca') == 1, 'actualización: con formulario a medio completar NO recarga')
+    check(pg.input_value(f + '[name=observaciones]') == 'a medio completar', 'actualización: el formulario sigue intacto')
+    with pg.expect_navigation(timeout=20000):
+        pg.click(f + 'button[type=submit]')                         # al guardar: sincroniza y recarga
+    pg.wait_for_load_state()
+    pg.wait_for_function("document.querySelector('#toast').textContent.includes('App actualizada a la versión 2.5')", timeout=5000)
+    check(True, 'actualización: aviso "App actualizada a la versión 2.5"')
+    check(pg.evaluate('window.__marca') is None and pg.evaluate('VERSION') == '2.5', 'actualización: recargó con la versión nueva')
+    check(pg.is_hidden('#login'), 'actualización: conserva la sesión')
+    check(pg.input_value(f + '[name=lote]') == 'L01' and pg.input_value(f + '[name=hilera]') == '7'
+          and pg.input_value(f + '[name=fase]') == 'Envero', 'actualización: conserva finca/lote/hilera/fase')
+    pg.wait_for_timeout(800)
+    check('0 pendientes' in pg.inner_text('#pend') and contiene(dump()['Fenologia'], 'a medio completar'),
+          'actualización: el registro se envió antes de recargar')
+    check(pg.evaluate('espejo.Equilibrio.length') >= 1, 'actualización: conserva los datos descargados')
+
+    # ---------- versión mínima en el servidor ----------
+    c.set_offline(True); pg.evaluate("dispatchEvent(new Event('offline'))")
+    pg.fill(f + '[name=observaciones]', 'cargado con version vieja'); pg.click(f + 'button[type=submit]'); pg.wait_for_timeout(600)
+    check('1 pendiente' in pg.inner_text('#pend'), 'versión mínima: registro sin señal queda pendiente')
+    sim('/__min?v=2.6')                                             # el servidor ahora exige 2.6 (la app tiene 2.5)
+    c.set_offline(False); pg.evaluate("dispatchEvent(new Event('online'))"); pg.wait_for_timeout(2500)
+    check('1 pendiente' in pg.inner_text('#pend') and pg.evaluate("cola.every(o => o.estado === 'pendiente')"),
+          'versión mínima: rechazo sin perder nada (sigue pendiente en la Cola, no "rechazada")')
+    aud = [a for a in api({'action': 'auditoria', 'token': T, 'version': '2.6'}, version=False)['auditoria'] if a['accion'] == 'RECHAZO_VERSION']
+    check(aud and aud[0]['usuario'] == 'juan' and '2.5' in aud[0]['detalle'], 'versión mínima: rechazo registrado en Auditoría')
+    sim('/__version?v=2.6')                                         # se publica la 2.6
+    pg.evaluate('window.__marca = 2')
+    pg.click('nav button[data-tab=cola]')
+    with pg.expect_navigation(timeout=20000):
+        pg.click('#bSync')                                          # rechazo -> se actualiza sola
+    pg.wait_for_load_state()
+    pg.wait_for_function("document.querySelector('#toast').textContent.includes('App actualizada a la versión 2.6')", timeout=5000)
+    check(pg.evaluate('window.__marca') is None and pg.evaluate('VERSION') == '2.6', 'versión mínima: la app se actualizó sola a 2.6')
+    pg.wait_for_function("document.querySelector('#pend').textContent.startsWith('0 pendientes')", timeout=8000)
+    check(contiene(dump()['Fenologia'], 'cargado con version vieja'), 'versión mínima: después de actualizar reenvió el registro')
+    check(pg.locator('#cola.tab.on').count() == 1, 'actualización: vuelve a la misma pestaña (Cola)')
     check(not errores, 'sin errores de JavaScript')
+
+    # ---------- MODO PRUEBA (preview) ----------
+    pp = c.new_page()
+    pp.on('pageerror', lambda e: errores.append(str(e)))
+    pedidos = []
+    pp.on('request', lambda r: pedidos.append(r.url) if r.method == 'POST' else None)
+    pp.goto('http://127.0.0.1:8790/')
+    check(pp.is_visible('#modoPrueba') and 'MODO PRUEBA' in pp.inner_text('#modoPrueba'), 'preview: franja MODO PRUEBA en el ingreso')
+    pp.fill('#fLogin [name=usuario]', 'admin'); pp.fill('#fLogin [name=pin]', ADMIN_PIN); pp.click('#fLogin button')
+    pp.wait_for_timeout(1200)
+    check(pp.is_hidden('#login'), 'preview: ingreso contra el servidor de prueba')
+    check(pedidos and all(u.endswith('/exec-pruebas') for u in pedidos), 'preview: usa API_URL_PRUEBAS (nunca el servidor real)')
+    check(contiene(dump(pruebas=True)['Auditoria'], 'LOGIN') and pp.title().startswith('PRUEBA'), 'preview: el ingreso quedó en la planilla de prueba')
+    for tab in ['fen', 'equ', 'con', 'cola', 'adm', 'cta']:
+        pp.click(f'nav button[data-tab={tab}]')
+        hb, bb = pp.locator('header').bounding_box(), pp.locator('#modoPrueba').bounding_box()
+        check(pp.is_visible('#modoPrueba') and bb['y'] == 0 and hb['y'] >= bb['height'] - 1, f'preview: franja visible y sin tapar el encabezado ({tab})')
+    check('servidor de PRUEBA' in pp.inner_text('#verTxt'), 'preview: Cuenta indica servidor de PRUEBA')
+    pp.click('nav button[data-tab=adm]'); pp.click('#dUsr summary'); pp.wait_for_timeout(1000)
+    th = pp.inner_text('#tUsr tr:first-child')
+    check('versión' in th and 'última sincronización' in th, 'Admin › Usuarios: columnas versión y última sincronización')
+    check(pp.inner_text('#tUsr tr[data-i] td:nth-child(3)') == '2.6', 'Admin › Usuarios: muestra la versión usada')
+    check(not errores, 'sin errores de JavaScript (preview)')
     b.close()
 
 # ---------- auditoría ----------
+sim('/__min?v=2.3')          # vuelve a la versión mínima normal
 aud = api({'action': 'auditoria', 'token': T})['auditoria']
 acciones = {a['accion'] for a in aud}
-for a in ['ALTA', 'MODIFICACION', 'BAJA', 'RECHAZO_ALTA', 'DENEGADO', 'LOGIN']:
+for a in ['ALTA', 'MODIFICACION', 'BAJA', 'RECHAZO_ALTA', 'DENEGADO', 'LOGIN', 'RECHAZO_VERSION']:
     check(a in acciones, f'auditoría registra {a}')
+
+# ---------- versión por usuario y compatibilidad hacia atrás ----------
+us = {u['usuario']: u for u in api({'action': 'usuarios_listar', 'token': T})['usuarios']}
+check(us['juan']['version_app'] == '2.6' and us['juan']['ultima_sync'] != '', 'servidor: guarda versión y última sincronización de cada usuario')
+r = api({'action': 'login', 'usuario': 'juan', 'pin': '1234', 'dispositivo': 'v2.3 Mozilla/5.0'}, version=False)
+check(r.get('ok') is True, 'compatibilidad: la app 2.3 (sin campo version) sigue funcionando')
+r = api({'action': 'login', 'usuario': 'juan', 'pin': '1234', 'version': '2.2'}, version=False)
+check(r.get('ok') is False and r.get('actualizar') and 'Actualizá la app' in r['error'], 'versión mínima: app 2.2 recibe "Actualizá la app"')
+sim('/__min?v=')
+r = api({'action': 'login', 'usuario': 'juan', 'pin': '1234'}, version=False)
+check(r.get('ok') is True, 'VERSION_MIN vacío: acepta cualquier versión')
 print('\nTODAS LAS PRUEBAS PASARON')

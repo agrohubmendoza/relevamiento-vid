@@ -6,6 +6,10 @@
  * 2) Cambiar ADMIN_PIN_INICIAL. Ejecutar setup() una vez (autorizar).
  * 3) Implementar > Nueva implementación > Aplicación web
  *    Ejecutar como: Yo · Quién tiene acceso: Cualquier usuario → copiar URL /exec
+ *
+ * Actualizar: pegar el código nuevo › Guardar › ejecutar setup() si cambiaron columnas ›
+ *   Implementar › Gestionar implementaciones › lápiz › Versión: Nueva versión › Implementar.
+ * Primero en la planilla de PRUEBA (Relevamiento_Vid_PRUEBA), después en la real.
  */
 
 const CONFIG = {
@@ -14,7 +18,11 @@ const CONFIG = {
   ADMIN_PIN_INICIAL: '000000',   // SOLO instalación nueva: cambiar ANTES de ejecutar setup(). Nunca subir el PIN real al repo
   SESION_DIAS: 120,              // duración de la sesión en el equipo (permite trabajar offline)
   MAX_INTENTOS: 5,               // PIN erróneos antes de bloquear el usuario
-  MAX_CONSULTA: 2500             // filas máximas por tabla en una consulta
+  MAX_CONSULTA: 2500,            // filas máximas por tabla en una consulta
+  // Versión mínima de la app que se acepta. Una app más vieja recibe "Actualizá la app" (no pierde nada:
+  // los registros quedan en su Cola), se actualiza sola y reenvía. Subirla SOLO cuando la versión nueva
+  // ya está publicada en la app. Vacío = acepta cualquier versión.
+  VERSION_MIN: '2.3'
 };
 
 const SH = { FEN: 'Fenologia', EQU: 'Equilibrio', LOT: 'Lotes', USR: 'Usuarios', SES: 'Sesiones', AUD: 'Auditoria',
@@ -35,9 +43,10 @@ const HDR = {
   Fenologia: [...BASE, 'fase', 'fecha_inicio', 'fecha_fin', 'duracion_dias', ...GPS, 'observaciones', 'dispositivo', 'recibido_servidor', ...META],
   Equilibrio: [...BASE, 'momento', 'unidad', 'fecha_medicion', ...NUM_EQU, ...DER_EQU, ...GPS, 'observaciones', 'dispositivo', 'recibido_servidor', ...META],
   Lotes: ['finca', 'lote', 'variedad', 'portainjerto', 'superficie_ha', 'dist_hileras_m', 'dist_plantas_m', 'activo', 'actualizado_por', 'fecha_actualizacion'],
-  Usuarios: ['usuario', 'nombre', 'rol', 'fincas', 'pin_hash', 'sal', 'activo', 'intentos_fallidos', 'ultimo_acceso', 'actualizado_por', 'fecha_actualizacion'],
+  Usuarios: ['usuario', 'nombre', 'rol', 'fincas', 'pin_hash', 'sal', 'activo', 'intentos_fallidos', 'ultimo_acceso', 'actualizado_por', 'fecha_actualizacion',
+    'version_app', 'ultima_sync'],
   Sesiones: ['token_hash', 'usuario', 'creada', 'expira', 'dispositivo', 'activa'],
-  Auditoria: ['fecha_hora_servidor', 'usuario', 'rol', 'accion', 'tabla', 'id_registro', 'finca', 'resultado', 'detalle', 'dispositivo']
+  Auditoria: ['fecha_hora_servidor', 'usuario', 'rol', 'accion', 'tabla', 'id_registro', 'finca', 'resultado', 'detalle', 'dispositivo', 'version_app']
 };
 
 // Campos que se aceptan desde la app o la importación (el resto lo fija el servidor)
@@ -47,7 +56,7 @@ const INPUT = {
   Lotes: ['finca', 'lote', 'variedad', 'portainjerto', 'superficie_ha', 'dist_hileras_m', 'dist_plantas_m', 'activo']
 };
 const F_DATE = ['fecha_inicio', 'fecha_fin', 'fecha_medicion'];
-const F_DATETIME = ['fecha_hora_registro', 'fecha_hora_gps', 'recibido_servidor', 'fecha_modificacion', 'fecha_actualizacion', 'ultimo_acceso', 'creada', 'expira', 'fecha_hora_servidor'];
+const F_DATETIME = ['fecha_hora_registro', 'fecha_hora_gps', 'recibido_servidor', 'fecha_modificacion', 'fecha_actualizacion', 'ultimo_acceso', 'creada', 'expira', 'fecha_hora_servidor', 'ultima_sync'];
 
 /* =================================================================== SETUP */
 function setup() {
@@ -63,7 +72,7 @@ function setup() {
       if (F_DATE.includes(c)) r.setNumberFormat('yyyy-mm-dd');
       else if (F_DATETIME.includes(c)) r.setNumberFormat('yyyy-mm-dd hh:mm:ss');
       else if (c === 'lat' || c === 'lon') r.setNumberFormat('0.0000000');
-      else if (['id', 'hilera', 'planta', 'lote', 'usuario', 'fincas'].includes(c)) r.setNumberFormat('@');
+      else if (['id', 'hilera', 'planta', 'lote', 'usuario', 'fincas', 'version_app'].includes(c)) r.setNumberFormat('@');
     });
   });
 
@@ -138,18 +147,31 @@ const ACCIONES = {
 
 let AUD_BUF = [];
 let REQ_DISP = '';
+let REQ_VER = '';     // versión de la app que hizo el pedido
+let REQ_USR = null;   // {fila, version_app, ultima_sync} del usuario autenticado (para registrar versión / última sync)
 
 function doGet() { return out_({ ok: true, app: 'Relevamiento Viñedo v2' }); }
 
 function doPost(e) {
-  AUD_BUF = [];
+  AUD_BUF = []; REQ_USR = null;
   let lock = null;
   try {
     const body = JSON.parse(e.postData.contents);
     REQ_DISP = String(body.dispositivo || '').slice(0, 120);
+    REQ_VER = versionDe_(body);
     const acc = ACCIONES[body.action];
     if (!acc) return out_({ ok: false, error: 'acción inválida' });
     if (acc.write) { lock = LockService.getScriptLock(); lock.waitLock(30000); }
+
+    // Versión mínima: la app vieja no pierde nada (la Cola queda pendiente), se actualiza sola y reenvía
+    if (CONFIG.VERSION_MIN && cmpVer_(REQ_VER, CONFIG.VERSION_MIN) < 0) {
+      let pv = null;
+      try { pv = body.token ? auth_(body.token) : null; } catch (x) { }
+      aud_(pv || { usuario: String(body.usuario || '').trim().toLowerCase(), rol: '' }, 'RECHAZO_VERSION', '', '', '', 'ERROR',
+        { action: body.action, version: REQ_VER || 'desconocida', version_min: CONFIG.VERSION_MIN });
+      return out_({ ok: false, actualizar: true, version_min: CONFIG.VERSION_MIN,
+        error: `Actualizá la app: se necesita la versión ${CONFIG.VERSION_MIN} o superior (este equipo tiene la ${REQ_VER || 'anterior'}). Tus registros quedan guardados en la Cola.` });
+    }
 
     let perfil = null;
     if (!acc.pub) {
@@ -161,6 +183,7 @@ function doPost(e) {
       }
     }
     const r = acc.fn(perfil, body) || {};
+    if (acc.write) registrarUso_(body.action);
     return out_(Object.assign({ ok: true }, r));
   } catch (err) {
     return out_({ ok: false, error: String(err.message || err) });
@@ -171,6 +194,28 @@ function doPost(e) {
 }
 
 function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+
+/* Versión de la app: campo "version" (desde v2.4) o, en apps anteriores, el "v2.3 …" al inicio de "dispositivo" */
+function versionDe_(b) {
+  const v = String(b.version || '').trim() || ((String(b.dispositivo || '').match(/^v(\d+(?:\.\d+)*)/) || [])[1] || '');
+  return /^\d+(\.\d+)*$/.test(v) ? v : '';
+}
+function cmpVer_(a, b) {
+  const x = String(a || '0').split('.').map(Number), y = String(b || '0').split('.').map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d < 0 ? -1 : 1; }
+  return 0;
+}
+
+/* Última versión usada y última sincronización de cada usuario (columnas del panel Admin › Usuarios).
+   Solo escribe si cambió la versión o si fue una sincronización. Corre con el bloqueo tomado. */
+function registrarUso_(accion) {
+  if (!REQ_USR || !REQ_VER) return;
+  const sinc = accion === 'sync';
+  if (!sinc && String(REQ_USR.version_app) === REQ_VER) return;
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH.USR);
+  sh.getRange(REQ_USR.fila + 2, HDR.Usuarios.indexOf('version_app') + 1, 1, 2)
+    .setValues([[REQ_VER, sinc ? new Date() : REQ_USR.ultima_sync]]);
+}
 
 /* =================================================================== UTILIDADES */
 function hash_(s) {
@@ -250,7 +295,7 @@ function flush_(T) {
 function aud_(perfil, accion, tabla, id, finca, resultado, detalle) {
   let d = detalle == null ? '' : (typeof detalle === 'string' ? detalle : JSON.stringify(detalle));
   if (d.length > 45000) d = d.slice(0, 45000) + '…';
-  AUD_BUF.push([new Date(), perfil ? perfil.usuario : '', perfil ? perfil.rol : '', accion, tabla || '', id || '', finca || '', resultado || 'OK', d, REQ_DISP]);
+  AUD_BUF.push([new Date(), perfil ? perfil.usuario : '', perfil ? perfil.rol : '', accion, tabla || '', id || '', finca || '', resultado || 'OK', d, REQ_DISP, REQ_VER]);
 }
 function flushAud_() {
   if (!AUD_BUF.length) return;
@@ -286,6 +331,7 @@ function auth_(token) {
   if (j === undefined) return null;
   const u = obj_(U, j);
   if (u.activo !== 'SI') return null;
+  REQ_USR = { fila: j, version_app: u.version_app, ultima_sync: u.ultima_sync };
   return perfilDe_(u);
 }
 
@@ -309,6 +355,7 @@ function aLogin_(_, b) {
     throw new Error('Usuario o PIN incorrecto');
   }
   u.intentos_fallidos = 0; u.ultimo_acceso = new Date();
+  if (REQ_VER) u.version_app = REQ_VER;
   guardar_(U, u);
   const token = Utilities.getUuid() + Utilities.getUuid();
   const exp = new Date(Date.now() + CONFIG.SESION_DIAS * 864e5);
@@ -521,7 +568,8 @@ function aUsuariosListar_() {
   const T = tabla_(SH.USR);
   return { usuarios: T.vals.map((r, i) => obj_(T, i)).filter(o => o.usuario !== '').map(o => ({
     usuario: o.usuario, nombre: o.nombre, rol: o.rol, fincas: o.fincas, activo: o.activo,
-    bloqueado: Number(o.intentos_fallidos || 0) >= CONFIG.MAX_INTENTOS, ultimo_acceso: fmtOut_('ultimo_acceso', o.ultimo_acceso) })) };
+    bloqueado: Number(o.intentos_fallidos || 0) >= CONFIG.MAX_INTENTOS, ultimo_acceso: fmtOut_('ultimo_acceso', o.ultimo_acceso),
+    version_app: String(o.version_app || ''), ultima_sync: fmtOut_('ultima_sync', o.ultima_sync) })), version_min: CONFIG.VERSION_MIN };
 }
 
 function aUsuarioGuardar_(p, b) {

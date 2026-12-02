@@ -89,7 +89,9 @@
 
 ### 3.4 Deploy automático
 - Cada **push / commit a `main`** (incluidos los “Upload files” desde la web de GitHub) despliega solo.
-- Otras ramas generan *preview deployments*. Para desactivarlos: proyecto › **Settings › Builds › Branch control** › Preview branches: **None**.
+- La rama **`pruebas`** genera un *preview deployment* en `https://pruebas.relevamiento-vid.pages.dev` (copia de ensayo, usa la planilla de prueba y muestra la franja MODO PRUEBA). **No desactivar los previews.**
+- Configuración recomendada: proyecto › **Settings › Builds › Branch control** › Production branch `main` · Automatic deployments **activado** · Preview branches: **Custom branches** › Include: `pruebas` (así las ramas de trabajo de Claude, `claude/…`, no generan previews de más). Con *All non-Production branches* también funciona.
+- Cada deploy de preview tiene además una dirección propia (`<código>.relevamiento-vid.pages.dev`); también usa el servidor de prueba.
 - Historial y rollback: proyecto › **Deployments** › deploy anterior › **⋯ › Rollback to this deployment**.
 
 ---

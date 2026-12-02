@@ -9,16 +9,16 @@
 <link rel="apple-touch-icon" href="/icon-192.png">
 <title>Relevamiento Viñedo</title>
 <style>
-:root{--v:#5b2a3c;--v2:#efe6ea;--ok:#2e7d32;--warn:#e69500;--bad:#c62828;--tx:#1d1d1f;--mut:#666}
+:root{--pb:0px;--v:#5b2a3c;--v2:#efe6ea;--ok:#2e7d32;--warn:#e69500;--bad:#c62828;--tx:#1d1d1f;--mut:#666}
 *{box-sizing:border-box}
 body{margin:0;font:16px/1.35 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--tx);background:#fafafa}
-header{position:sticky;top:0;z-index:5;background:var(--v);color:#fff;padding:8px 12px}
+header{position:sticky;top:var(--pb);z-index:5;background:var(--v);color:#fff;padding:8px 12px}
 header h1{font-size:16px;margin:0 0 4px;display:flex;justify-content:space-between;gap:8px}
 header h1 small{color:#f3dce6;font-weight:400;font-size:12px}
 .bar{display:flex;gap:6px;flex-wrap:wrap;font-size:12px}
 .pill{padding:2px 8px;border-radius:10px;background:rgba(255,255,255,.18)}
 .pill.ok{background:var(--ok)}.pill.warn{background:var(--warn)}.pill.bad{background:var(--bad)}
-nav{display:flex;overflow-x:auto;background:#fff;border-bottom:1px solid #ddd;position:sticky;top:56px;z-index:4}
+nav{display:flex;overflow-x:auto;background:#fff;border-bottom:1px solid #ddd;position:sticky;top:calc(56px + var(--pb));z-index:4}
 nav button{flex:1 0 auto;padding:11px 10px;border:0;background:none;font-size:14px;color:var(--mut);border-bottom:3px solid transparent}
 nav button.on{color:var(--v);border-color:var(--v);font-weight:600}
 .tab{display:none;padding:12px;max-width:760px;margin:auto}.tab.on{display:block}
@@ -48,7 +48,7 @@ textarea{min-height:60px}
 .row label input{flex:0 0 auto;min-width:0}
 #tAud td:last-child{max-width:260px;word-break:break-word;font-size:12px}
 .edit{background:#fff4d6;border:1px solid var(--warn);border-radius:10px;padding:8px 10px;margin-bottom:10px;font-size:14px;display:flex;justify-content:space-between;align-items:center;gap:8px}
-#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;transition:.3s;pointer-events:none;max-width:92%;z-index:20}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;transition:.3s;pointer-events:none;width:max-content;max-width:92%;text-align:center;z-index:20}
 #toast.on{opacity:.95}
 .wa{display:flex;align-items:center;justify-content:center;gap:8px;padding:12px;margin-top:10px;border-radius:10px;background:#1f8f4e;color:#fff;font-weight:600;font-size:15px;text-decoration:none}
 .wa:active{opacity:.85}
@@ -65,15 +65,20 @@ tr.click{cursor:pointer}tr.click:hover{background:#faf3f6}
 details{background:#fff;border:1px solid #ddd;border-radius:10px;margin-bottom:10px}
 details>summary{padding:12px;font-weight:600;color:var(--v);cursor:pointer}
 details>div{padding:0 10px 10px}
-#login{position:fixed;inset:0;background:var(--v);z-index:30;display:flex;align-items:center;justify-content:center;padding:20px}
+#login{position:fixed;inset:0;top:var(--pb);background:var(--v);z-index:30;display:flex;align-items:center;justify-content:center;padding:20px}
 #login .box{background:#fff;border-radius:14px;padding:18px;width:100%;max-width:360px}
 #login h2{margin:0 0 4px;color:var(--v)}
 .kpi{display:grid;grid-template-columns:repeat(auto-fill,minmax(105px,1fr));gap:6px;margin:8px 0}
 .kpi div{background:#fff;border:1px solid #ddd;border-radius:8px;padding:6px;font-size:12px;color:var(--mut)}
 .kpi b{display:block;font-size:16px;color:var(--tx)}
+/* Franja MODO PRUEBA (solo con el servidor de prueba) */
+body.prueba{--pb:26px;padding-top:var(--pb)}
+#modoPrueba{position:fixed;top:0;left:0;right:0;height:26px;z-index:50;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;letter-spacing:.08em;color:#111;background:repeating-linear-gradient(-45deg,#ffd000 0 14px,#ffb000 14px 28px);border-bottom:2px solid #111}
+.vieja{color:var(--bad);font-weight:600}
 </style>
 </head>
 <body>
+<div id="modoPrueba" class="hide">MODO PRUEBA · datos de ensayo</div>
 
 <!-- ================= LOGIN ================= -->
 <div id="login" class="hide">
@@ -297,7 +302,7 @@ details>div{padding:0 10px 10px}
   <button class="btn sec" id="bCat">Actualizar fincas / lotes</button>
   <fieldset class="soporte"><legend>Soporte</legend><a class="wa" data-wa href="https://wa.me/5492615632844" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-5A8 8 0 1 1 21 12z"/><path d="M8.5 10.5h7M8.5 13.5h4.5"/></svg><span>Consultas y soporte por WhatsApp</span></a><small>Respuesta en horario laboral. Si podés, adjuntá captura del error.</small></fieldset>
   <button class="btn red" id="bLogout">Cerrar sesión</button>
-  <p><small>Versión 2.3</small></p>
+  <p><small id="verTxt">Versión 2.4</small></p>
 </section>
 
 <div id="toast"></div>
@@ -305,10 +310,25 @@ details>div{padding:0 10px 10px}
 <script>
 'use strict';
 /* =============================== CONFIGURACIÓN ===============================
-   Pegar aquí la URL /exec de la implementación de Apps Script antes de publicar. */
-const API_URL = 'https://script.google.com/macros/s/AKfycby_YqECsehNSvtDajOyG2VNiGk3L9gEYsJozzIhs7MHnMN3vjL4L-qFvHolC6JIlXyvjw/exec';
-const VERSION = '2.3';
+   El servidor se elige según la dirección desde la que se abre la app:
+   - HOSTS_PROD (app real)            → API_URL_PROD    (planilla real)
+   - cualquier otra (pruebas.relevamiento-vid.pages.dev y demás previews)
+                                      → API_URL_PRUEBAS (planilla Relevamiento_Vid_PRUEBA) + franja MODO PRUEBA */
+const API_URL_PROD = 'https://script.google.com/macros/s/AKfycby_YqECsehNSvtDajOyG2VNiGk3L9gEYsJozzIhs7MHnMN3vjL4L-qFvHolC6JIlXyvjw/exec';
+const API_URL_PRUEBAS = '';
+const HOSTS_PROD = ['campo.agricultural.ar', 'relevamiento-vid.pages.dev'];
+const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
+const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
+const VERSION = '2.4';
 const WHATSAPP = '5492615632844';
+
+if (MODO_PRUEBA) {
+  document.body.classList.add('prueba');
+  document.getElementById('modoPrueba').classList.remove('hide');
+  document.title = 'PRUEBA · Relevamiento Viñedo';
+  document.querySelector('meta[name=theme-color]').content = '#ffb000';
+}
+document.getElementById('verTxt').textContent = `Versión ${VERSION}${MODO_PRUEBA ? ' · servidor de PRUEBA' : ''}`;
 
 /* =============================== UTILIDADES =============================== */
 const $ = (s, el = document) => el.querySelector(s);
@@ -319,7 +339,14 @@ const uuid = () => (crypto.randomUUID ? crypto.randomUUID() :
 const hoy = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 const UP = s => String(s ?? '').trim().toUpperCase();
 const n_ = v => (v === '' || v == null || isNaN(Number(v))) ? '' : Number(v);
-function toast(m, ms = 2600) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), ms); }
+/* Aviso flotante. fijo = no lo tapa otro aviso común mientras dura (los demás esperan su turno). */
+let toastFijoHasta = 0;
+function toast(m, ms = 2600, fijo = false) {
+  const t = $('#toast'), ahora = Date.now();
+  if (!fijo && ahora < toastFijoHasta) { clearTimeout(toast._c); toast._c = setTimeout(() => toast(m, ms), toastFijoHasta - ahora + 100); return; }
+  if (fijo) toastFijoHasta = ahora + ms;
+  t.textContent = m; t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), ms);
+}
 const LS = {
   get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } },
   set(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
@@ -349,12 +376,13 @@ const puede = finca => ses && (esAdmin() || ses.perfil.fincas.includes('*') || s
 /* =============================== API =============================== */
 async function api(action, payload = {}, conToken = true) {
   const url = API_URL;
-  if (!url || url.startsWith('PEGAR')) throw new Error('Servidor no configurado: avisar al administrador');
+  if (!url || url.startsWith('PEGAR')) throw new Error(MODO_PRUEBA ? 'Servidor de PRUEBA no configurado todavía' : 'Servidor no configurado: avisar al administrador');
   if (!navigator.onLine) throw new Error('Sin conexión');
-  const body = Object.assign({ action, dispositivo: `v${VERSION} ` + navigator.userAgent.slice(0, 100) }, payload);
+  const body = Object.assign({ action, version: VERSION, dispositivo: `v${VERSION} ` + navigator.userAgent.slice(0, 100) }, payload);
   if (conToken) body.token = ses && ses.token;
   const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
   const j = await r.json();
+  if (j.actualizar) { pedirActualizacion(j.error); throw new Error(j.error || 'Actualizá la app'); }   // versión vieja: nada se pierde, la Cola queda pendiente
   if (j.relogin) { mostrarLogin('Sesión vencida: volvé a ingresar.'); throw new Error(j.error); }
   if (!j.ok) throw new Error(j.error || 'Error de servidor');
   return j;
@@ -377,7 +405,7 @@ $('#fLogin').onsubmit = async e => {
     ses = { token: j.token, perfil: j.perfil, expira: j.expira };
     LS.set('ses', ses);
     cat = j.catalogo; LS.set('cat', cat);
-    f.pin.value = '';
+    f.pin.value = ''; marcarLimpio(f);
     $('#login').classList.add('hide');
     iniciarSesion();
     toast('Bienvenido/a ' + j.perfil.nombre);
@@ -388,7 +416,7 @@ $('#fLogin').onsubmit = async e => {
 /* Soporte WhatsApp: mensaje precargado con usuario y versión */
 function linkSoporte() {
   const quien = ses && ses.perfil ? `${ses.perfil.nombre} (${ses.perfil.usuario})` : 'sin ingresar';
-  const txt = `Hola, consulta sobre la app Relevamiento Viñedo v${VERSION}. Usuario: ${quien}. Detalle: `;
+  const txt = `Hola, consulta sobre la app Relevamiento Viñedo v${VERSION}${MODO_PRUEBA ? ' (MODO PRUEBA)' : ''}. Usuario: ${quien}. Detalle: `;
   $$('[data-wa]').forEach(a => a.href = `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(txt)}`);
 }
 linkSoporte();
@@ -518,13 +546,17 @@ function encolar(op) {
   sync(true);
 }
 
-let syncing = false;
-async function sync(silencioso) {
-  if (syncing || !ses) return;
+let syncing = null;   // promesa de la sincronización en curso
+function sync(silencioso) {
+  if (syncing) return syncing;
+  syncing = sync_(silencioso).finally(() => { syncing = null; if ($('#cola').classList.contains('on')) renderCola(); if ($('#con').classList.contains('on')) renderConsulta(); });
+  return syncing;
+}
+async function sync_(silencioso) {
+  if (!ses || !ses.token) return;
   const pend = cola.filter(o => o.estado === 'pendiente' && o.usuario === ses.perfil.usuario);
   if (!pend.length) { if (!silencioso) toast('Nada pendiente'); return; }
   if (!navigator.onLine) { if (!silencioso) toast('Sin conexión: quedan en el equipo'); return; }
-  syncing = true;
   let ok = 0, mal = 0;
   try {
     for (let i = 0; i < pend.length; i += 100) {
@@ -541,7 +573,6 @@ async function sync(silencioso) {
     }
     if (!silencioso || ok || mal) toast(`Sincronizadas: ${ok}${mal ? ' · rechazadas: ' + mal + ' (ver Cola)' : ''}`, mal ? 5000 : 2600);
   } catch (e) { if (!silencioso) toast('Error al sincronizar: ' + e.message, 4000); }
-  finally { syncing = false; if ($('#cola').classList.contains('on')) renderCola(); if ($('#con').classList.contains('on')) renderConsulta(); }
 }
 $('#bSync').onclick = () => sync(false);
 
@@ -598,7 +629,7 @@ function setEdit(f, row) {
   if (row) $('span', b).innerHTML = `Editando registro <b>${esc(row.id.slice(0, 8))}</b> · ${esc(row.relevador || '')}`;
   $('button[type=submit]', f).textContent = row ? 'Guardar cambios' : 'Guardar registro';
 }
-$$('.cancelEdit').forEach(b => b.onclick = () => { const f = b.closest('form'); setEdit(f, null); f.reset(); valoresIniciales(); });
+$$('.cancelEdit').forEach(b => b.onclick = () => { const f = b.closest('form'); setEdit(f, null); f.reset(); valoresIniciales(); marcarLimpio(f); intentarActualizar(); });
 function valoresIniciales() {
   if (!fFen.fecha_inicio.value) fFen.fecha_inicio.value = hoy();
   if (!fEqu.fecha_medicion.value) fEqu.fecha_medicion.value = hoy();
@@ -637,7 +668,7 @@ fFen.onsubmit = async e => {
     if (d.fecha_fin && d.fecha_fin < d.fecha_inicio) { toast('Fecha fin anterior a inicio'); return false; }
     return true;
   });
-  if (ok) { limpiar(fFen, ['finca', 'lote', 'hilera', 'fase', 'fecha_inicio']); }
+  if (ok) { limpiar(fFen, ['finca', 'lote', 'hilera', 'fase', 'fecha_inicio']); marcarLimpio(fFen); intentarActualizar(); }
 };
 
 /* Equilibrio */
@@ -672,7 +703,7 @@ fEqu.onsubmit = async e => {
   if (ok) {
     const keep = ['finca', 'lote', 'hilera', 'fecha_medicion'];
     if (fEqu.unidad.value === 'Planta') keep.push('mts_totales');
-    limpiar(fEqu, keep); aplicarMomento();
+    limpiar(fEqu, keep); aplicarMomento(); marcarLimpio(fEqu); intentarActualizar();
   }
 };
 
@@ -792,22 +823,27 @@ $('#dLotes').addEventListener('toggle', e => { if (e.target.open && !lotesAdm.le
 $('#fLote').onsubmit = async e => {
   e.preventDefault();
   try { const j = await api('lote_guardar', { lote: formData(e.target) });
-    toast('Lote: ' + j.resultado); e.target.reset(); $('#bLotes').click(); actualizarCatalogo(true);
+    toast('Lote: ' + j.resultado); e.target.reset(); marcarLimpio(e.target); $('#bLotes').click(); actualizarCatalogo(true);
   } catch (err) { toast(err.message, 4000); }
 };
 
 /* Usuarios */
 $('#bUsr').onclick = async () => {
   try { const j = await api('usuarios_listar');
-    tablaHTML($('#tUsr'), j.usuarios.map(u => Object.assign({}, u, { bloqueado: u.bloqueado ? 'SI' : '' })),
-      ['usuario', 'nombre', 'rol', 'fincas', 'activo', 'bloqueado', 'ultimo_acceso'], o => { llenarForm($('#fUsr'), o); $('#fUsr').pin.value = ''; });
+    tablaHTML($('#tUsr'), j.usuarios.map(u => Object.assign({}, u, { bloqueado: u.bloqueado ? 'SI' : '',
+        'versión': u.version_app || '', 'última sincronización': u.ultima_sync || '' })),
+      ['usuario', 'nombre', 'versión', 'última sincronización', 'rol', 'fincas', 'activo', 'bloqueado', 'ultimo_acceso'],
+      o => { llenarForm($('#fUsr'), o); $('#fUsr').pin.value = ''; });
+    // versión más vieja que la de este equipo: en rojo
+    $$('#tUsr tr[data-i]').forEach(tr => { const v = j.usuarios[tr.dataset.i].version_app, td = tr.children[2];
+      if (v && cmpVer(v, VERSION) < 0) { td.classList.add('vieja'); td.title = 'Versión anterior a la ' + VERSION; } });
   } catch (e) { toast(e.message, 4000); }
 };
 $('#dUsr').addEventListener('toggle', e => { if (e.target.open) $('#bUsr').click(); });
 $('#fUsr').onsubmit = async e => {
   e.preventDefault();
   const d = formData(e.target); d.desbloquear = e.target.desbloquear.checked;
-  try { await api('usuario_guardar', { usuario: d }); toast('Usuario guardado'); e.target.reset(); $('#bUsr').click(); }
+  try { await api('usuario_guardar', { usuario: d }); toast('Usuario guardado'); e.target.reset(); marcarLimpio(e.target); $('#bUsr').click(); }
   catch (err) { toast(err.message, 4000); }
 };
 
@@ -836,7 +872,7 @@ function parseCSV(txt) {
   return rows.filter(r => r.some(x => x.trim() !== ''));
 }
 const normH = h => h.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase().replace(/[\s.\-/()]+/g, '_').replace(/_+$/, '');
-let impFilas = [], impArchivo = '';
+let impFilas = [], impArchivo = '', importando = false;
 $('#iFile').onchange = async e => {
   const file = e.target.files[0]; if (!file) return;
   impArchivo = file.name;
@@ -854,7 +890,7 @@ $('#iTabla').onchange = () => { $('#iFile').value = ''; $('#iPrev').innerHTML = 
 $('#bImportar').onclick = async () => {
   const tabla = $('#iTabla').value;
   if (!confirm(`Importar ${impFilas.length} filas a ${tabla}?`)) return;
-  $('#bImportar').disabled = true;
+  $('#bImportar').disabled = true; importando = true;
   const tot = { altas: 0, mods: 0, sinCambio: 0, errores: [] };
   try {
     for (let i = 0; i < impFilas.length; i += 400) {
@@ -865,6 +901,7 @@ $('#bImportar').onclick = async () => {
   } catch (e) { toast(e.message, 5000); }
   $('#iRes').innerHTML = `<p><b>Altas ${tot.altas} · Modificadas ${tot.mods} · Sin cambio ${tot.sinCambio} · Errores ${tot.errores.length}</b></p>` +
     (tot.errores.length ? '<div class="scroll"><table>' + '<tr><th>Fila</th><th>Error</th></tr>' + tot.errores.map(x => `<tr><td>${x.fila}</td><td>${esc(x.error)}</td></tr>`).join('') + '</table></div>' : '');
+  importando = false;
   if (tabla === 'Lotes') actualizarCatalogo(true);
   $('#bImportar').disabled = false;
 };
@@ -881,7 +918,7 @@ $('#accMax').value = pref.accMax;
 $('#accMax').onchange = e => { pref.accMax = Number(e.target.value) || 15; LS.set('pref', pref); };
 $('#fPin').onsubmit = async e => {
   e.preventDefault();
-  try { await api('cambiar_pin', formData(e.target)); e.target.reset(); toast('PIN actualizado'); }
+  try { await api('cambiar_pin', formData(e.target)); e.target.reset(); marcarLimpio(e.target); toast('PIN actualizado'); }
   catch (err) { toast(err.message, 4000); }
 };
 $('#bLogout').onclick = async () => {
@@ -893,16 +930,130 @@ $('#bLogout').onclick = async () => {
   mostrarLogin('Sesión cerrada.');
 };
 
+/* =============================== ACTUALIZACIÓN AUTOMÁTICA ===============================
+   1) Se busca versión nueva (service worker) al recuperar señal, al volver a la app y cada 30 min.
+   2) Cuando el service worker nuevo toma el control, se recarga la página SOLO si no hay un formulario
+      a medio completar, una edición o una importación en curso (si los hay, se espera a que se guarde).
+   3) Antes de recargar se sincroniza la Cola. Cola, sesión y datos descargados viven en localStorage /
+      IndexedDB: la recarga no los toca. Los valores fijos de los formularios y la pestaña se restauran. */
+function cmpVer(a, b) {
+  const x = String(a || '0').split('.').map(Number), y = String(b || '0').split('.').map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d < 0 ? -1 : 1; }
+  return 0;
+}
+// Formularios: "a medio completar" = algún campo distinto de como quedó al último guardado.
+// En Fenología/Equilibrio no cuentan los datos de contexto (se restauran después de recargar).
+const CONTEXTO = ['finca', 'lote', 'hilera', 'fase', 'fecha_inicio', 'momento', 'unidad', 'fecha_medicion'];
+function valoresForm(f, sinContexto) {
+  const o = {};
+  $$('input,select,textarea', f).forEach(el => {
+    if (!el.name || el.type === 'file' || (sinContexto && CONTEXTO.includes(el.name))) return;
+    if (el.type === 'radio') { if (el.checked) o[el.name] = el.value; }
+    else if (el.type === 'checkbox') o[el.name] = el.checked;
+    else o[el.name] = el.value;
+  });
+  return o;
+}
+const deCampo = f => f === fFen || f === fEqu;
+function marcarLimpio(f) { f._limpio = JSON.stringify(valoresForm(f, deCampo(f))); }
+const formSucio = f => f._limpio !== undefined && JSON.stringify(valoresForm(f, deCampo(f))) !== f._limpio;
+function trabajoEnCurso() {
+  if (edit.Fenologia || edit.Equilibrio) return 'edición';
+  if (importando) return 'importación';
+  const f = $$('form').find(formSucio);
+  return f ? 'formulario ' + f.id : '';
+}
+
+let actualizacionPendiente = false, recargando = false;
+// Versión del service worker que controla la página (null si no responde)
+function versionSW() {
+  return new Promise(res => {
+    const c = navigator.serviceWorker.controller; if (!c) return res(null);
+    const ch = new MessageChannel(), t = setTimeout(() => res(null), 3000);
+    ch.port1.onmessage = e => { clearTimeout(t); res(e.data && e.data.version); };
+    c.postMessage('version', [ch.port2]);
+  });
+}
+async function buscarActualizacion() {
+  if (!('serviceWorker' in navigator) || !navigator.onLine) return;
+  try { const reg = await navigator.serviceWorker.getRegistration('/'); if (reg) await reg.update(); } catch (e) { /* sin señal: se reintenta */ }
+}
+// El servidor rechazó el pedido por versión vieja: se busca la nueva (la Cola queda pendiente y se reenvía después)
+let avisoVersion = 0;
+async function pedirActualizacion(msg) {
+  if (Date.now() - avisoVersion > 60000) { avisoVersion = Date.now(); toast('Hay una versión nueva de la app: actualizando… Tus registros quedan guardados en la Cola.', 5000, true); }
+  await buscarActualizacion();
+  setTimeout(() => { if (!actualizacionPendiente && !recargando) toast(msg || 'Actualizá la app: cerrala y volvé a abrirla con señal.', 6000); }, 5000);
+}
+async function intentarActualizar() {
+  if (!actualizacionPendiente || recargando || trabajoEnCurso()) return;
+  recargando = true;
+  try { if (ses && ses.token && navigator.onLine) await sync(true); } catch (e) { }
+  if (trabajoEnCurso()) { recargando = false; return; }        // empezó a cargar algo mientras sincronizaba
+  guardarPantalla();
+  location.reload();
+}
+// Pantalla: pestaña, valores de Fenología/Equilibrio y filtros de Consulta (se restauran tras recargar)
+const FILTROS = ['cTabla', 'cFinca', 'cLote', 'cSub', 'cAbiertas', 'cBajas'];
+function guardarPantalla() {
+  try {
+    sessionStorage.setItem('pantalla', JSON.stringify({ ts: Date.now(), tab: ($('nav button.on') || {}).dataset.tab,
+      fFen: valoresForm(fFen), fEqu: valoresForm(fEqu),
+      filtros: Object.fromEntries(FILTROS.map(id => [id, $('#' + id).type === 'checkbox' ? $('#' + id).checked : $('#' + id).value])) }));
+  } catch (e) { }
+}
+function restaurarPantalla() {
+  let p = null;
+  try { p = JSON.parse(sessionStorage.getItem('pantalla')); sessionStorage.removeItem('pantalla'); } catch (e) { }
+  if (!p || Date.now() - p.ts > 120000) return;
+  [fFen, fEqu].forEach(f => {
+    const o = p[f.id] || {};
+    if (o.finca !== undefined) { f.finca.value = o.finca; llenarLotes(f, o.lote); f.lote.value = o.lote || ''; }
+    $$('input[type=radio]', f).forEach(r => r.checked = o[r.name] === r.value);
+    if (f === fEqu) aplicarMomento();
+    $$('input:not([type=radio]):not([type=checkbox]),select,textarea', f).forEach(el => {
+      if (!['finca', 'lote'].includes(el.name) && el.name in o) el.value = o[el.name];
+    });
+    if (f === fEqu) aplicarMomento();
+  });
+  const fl = p.filtros || {};
+  ['cTabla', 'cFinca', 'cLote', 'cSub'].forEach(id => { if (fl[id] !== undefined) { $('#' + id).value = fl[id]; renderConsulta(id === 'cTabla' ? '#cTabla' : undefined); $('#' + id).value = fl[id]; } });
+  ['cAbiertas', 'cBajas'].forEach(id => $('#' + id).checked = !!fl[id]);
+  if (p.tab && (p.tab !== 'adm' || esAdmin())) irTab(p.tab);
+}
+
+if ('serviceWorker' in navigator) {
+  let controlado = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', async () => {
+    if (!controlado) { controlado = true; return; }       // primera instalación: no es una versión nueva
+    if (await versionSW() === 'relev-vid-v' + VERSION) return;   // esta pantalla ya es la versión nueva
+    actualizacionPendiente = true;
+    intentarActualizar();
+  });
+  navigator.serviceWorker.register('/sw.js', { scope: '/' });
+  addEventListener('online', buscarActualizacion);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') buscarActualizacion();
+    intentarActualizar();                                 // en segundo plano también se puede aplicar
+  });
+  setInterval(() => { if (navigator.onLine && document.visibilityState === 'visible') buscarActualizacion(); }, 30 * 60e3);
+  setInterval(intentarActualizar, 5000);                  // si quedó esperando un formulario, reintenta
+}
+
 /* =============================== INICIO =============================== */
 (async () => {
   try { await idb.open(); espejo = (await idb.get('espejo')) || espejo; } catch (e) { console.warn(e); }
   renderStatus();
   fFen.fecha_inicio.value = hoy(); fEqu.fecha_medicion.value = hoy();
-  if (!ses || !ses.token || ses.expira < Date.now()) { mostrarLogin(); return; }
+  // Aviso después de actualizar
+  const verUlt = LS.get('verUlt', null);
+  if (verUlt !== VERSION) { if (verUlt || ses) toast(`App actualizada a la versión ${VERSION}`, 4000, true); LS.set('verUlt', VERSION); }
+  if (!ses || !ses.token || ses.expira < Date.now()) { try { sessionStorage.removeItem('pantalla'); } catch (e) { } mostrarLogin(); $$('form').forEach(marcarLimpio); return; }
   iniciarSesion(); aplicarMomento();
+  restaurarPantalla();
+  $$('form').forEach(marcarLimpio);
   if (navigator.onLine) { actualizarCatalogo(true); sync(true); }
 })();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register("/sw.js", { scope: "/" });
 </script>
 </body>
 </html>

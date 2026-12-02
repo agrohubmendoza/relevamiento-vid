@@ -1,0 +1,15 @@
+// Configuración de Cloudflare (Workers con archivos estáticos). Sin build: publica la raíz del repo.
+// Hace falta para que las ramas que no son main (ej. "pruebas") se publiquen como preview.
+{
+  "name": "relevamiento-vid",
+  "compatibility_date": "2025-09-01",
+  "assets": {
+    "directory": "./",
+    // rutas desconocidas -> index.html (la app no tiene rutas internas)
+    "not_found_handling": "single-page-application",
+    // /index.html redirige a /
+    "html_handling": "auto-trailing-slash"
+  },
+  // Direcciones de prueba: <rama>-relevamiento-vid.<subdominio>.workers.dev
+  "preview_urls": true
+}

@@ -1,0 +1,11 @@
+# Archivos del repo que NO se publican en la web
+.git
+.github
+.assetsignore
+wrangler.jsonc
+servidor
+tests
+docs
+*.md
+node_modules
+.gitignore

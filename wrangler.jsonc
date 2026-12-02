@@ -1,5 +1,6 @@
 // Configuración de Cloudflare (Workers con archivos estáticos). Sin build: publica la raíz del repo.
-// Hace falta para que las ramas que no son main (ej. "pruebas") se publiquen como preview.
+// Lo usan DOS Workers: "relevamiento-vid" (real, rama main) y "relevamiento-vid-pruebas" (rama pruebas,
+// que publica con "npx wrangler deploy --name relevamiento-vid-pruebas"). NO cambiar "name".
 {
   "name": "relevamiento-vid",
   "compatibility_date": "2025-09-01",

@@ -1,10 +1,16 @@
 # Deploy en Cloudflare — Relevamiento Viñedo
 
-> **Actualización (v2.4):** el proyecto quedó creado como **Worker** (Workers Builds), no como Pages.
-> - `main` se publica con `npx wrangler deploy`; las demás ramas con `npx wrangler versions upload` (versión de preview, no toca producción).
-> - El repo trae `wrangler.jsonc` (publica la raíz como archivos estáticos, rutas desconocidas → `index.html`, URLs de preview activadas) y `.assetsignore` (no publica `servidor/`, `tests/`, `docs/`, `*.md`, `.git`). Sin `wrangler.jsonc` el build de las ramas falla con *Missing entry-point*.
-> - Copia de ensayo: rama `pruebas` → `https://pruebas-relevamiento-vid.agrohub-mendoza.workers.dev`. Ver la dirección exacta en Workers & Pages › relevamiento-vid › **Deployments** (versión de la rama `pruebas` › *Preview URL*).
-> - Requisitos en Settings: **Build › Branch control**: builds para ramas que no son de producción activados. **Domains & Routes**: *Preview URLs* activado (y `workers.dev` activado).
+> **Actualización (v2.4):** el proyecto quedó creado como **Worker** (Workers Builds), no como Pages. Hay **dos Workers conectados al mismo repo** (espejos):
+>
+> | Worker | Rama de producción | Comando de implementación | Dirección |
+> |---|---|---|---|
+> | `relevamiento-vid` (REAL) | `main` | `npx wrangler deploy` | `campo.agricultural.ar` · `relevamiento-vid.agrohub-mendoza.workers.dev` |
+> | `relevamiento-vid-pruebas` (PRUEBA) | `pruebas` | `npx wrangler deploy --name relevamiento-vid-pruebas` | `relevamiento-vid-pruebas.agrohub-mendoza.workers.dev` |
+>
+> - El repo trae `wrangler.jsonc` (`name: relevamiento-vid`, publica la raíz como archivos estáticos, rutas desconocidas → `index.html`) y `.assetsignore` (no publica `servidor/`, `tests/`, `docs/`, `*.md`, `.git`).
+> - El `--name` del Worker de prueba es la seguridad para que nunca publique encima del real. Cloudflare muestra un aviso de "nombre distinto" y puede abrir una PR que cambia `name`: **no aceptarla**.
+> - La app elige planilla según la dirección (`HOSTS_PROD` en `index.html`): la dirección del Worker de prueba no está en esa lista → usa la planilla de prueba y muestra MODO PRUEBA.
+> - Pasar a producción = merge de `pruebas` en `main` (no se copia nada a mano).
 > Las secciones de abajo describen la puesta en marcha original como Pages; los datos de dominio y verificación siguen valiendo.
 
 > Guía de la puesta en marcha (v2.1, 2026-12-02). La configuración sigue vigente; las secciones 1 y 6 describen el estado de ese momento.

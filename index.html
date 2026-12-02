@@ -75,6 +75,16 @@ details>div{padding:0 10px 10px}
 body.prueba{--pb:26px;padding-top:var(--pb)}
 #modoPrueba{position:fixed;top:0;left:0;right:0;height:26px;z-index:50;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;letter-spacing:.08em;color:#111;background:repeating-linear-gradient(-45deg,#ffd000 0 14px,#ffb000 14px 28px);border-bottom:2px solid #111}
 .vieja{color:var(--bad);font-weight:600}
+.sw{position:relative;display:inline-block;width:42px;height:24px;flex:0 0 auto}
+.sw input{opacity:0;width:0;height:0;position:absolute}
+.sw span{position:absolute;inset:0;border-radius:12px;background:#bbb;transition:.2s;cursor:pointer}
+.sw span::before{content:"";position:absolute;width:18px;height:18px;left:3px;top:3px;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+.sw input:checked+span{background:var(--ok)}
+.sw input:checked+span::before{transform:translateX(18px)}
+.sw input:disabled+span{opacity:.4;cursor:not-allowed}
+.vig td{vertical-align:middle}.vig td small{display:block;color:var(--mut)}
+.vig tr.inact td{color:#999}
+@media (max-width:480px){.vig .c-ha,.vig .c-fin{display:none}}
 </style>
 </head>
 <body>
@@ -197,8 +207,13 @@ body.prueba{--pb:26px;padding-top:var(--pb)}
     <small id="espejoInfo"></small>
   </div></details>
   <details id="dVig"><summary>Lotes activos</summary><div>
-    <small>Plantación vigente de cada cuartel. Inactivar lo saca de las listas de carga (sus registros se conservan); requiere conexión y queda en Auditoría. Reactivar: administrador.</small>
-    <div id="vigLista"></div>
+    <div class="g2">
+      <div><label>Finca</label><select id="vFinca"></select></div>
+      <div><label>Variedad</label><select id="vVar"></select></div>
+    </div>
+    <div class="row"><label style="margin:0" id="vInacL" class="hide"><input type="checkbox" id="vInac"> Incluir inactivos</label><small id="vCant"></small></div>
+    <div class="scroll vig" style="margin-top:8px;max-height:60vh"><table id="vTabla"></table></div>
+    <small>Plantación vigente de cada cuartel. Apagar <b>Activo</b> lo saca de las listas de carga (sus registros se conservan); pide motivo, requiere conexión y queda en Auditoría. Volver a activarlo: administrador.</small>
   </div></details>
   <fieldset><legend>Filtros</legend>
     <div class="g2">
@@ -329,7 +344,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.7';
+const VERSION = '2.8';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -828,20 +843,37 @@ function renderConsulta(origen) {
 /* =============================== LOTES ACTIVOS (Consulta) =============================== */
 let vigentes = LS.get('vigentes', []);
 function renderVigentes() {
-  const act = vigentes.filter(l => l.activo !== 'NO');
-  $('#vigLista').innerHTML = !act.length ? '<p><small>Sin datos: abrí esta sección con señal.</small></p>' :
-    `<p><small>${act.length} lotes activos</small></p>` + act.map(l => `<div class="card">
-      <b>${esc(l.finca)} · ${esc(l.lote)}</b> ${esc(l.variedad)}${l.seleccion ? ' · ' + esc(l.seleccion) : ''}
-      <br><small>Plantación ${esc(l.anio_plantacion || 'sin año')}${l.superficie_ha !== '' && l.superficie_ha != null ? ' · ' + esc(l.superficie_ha) + ' ha' : ''}</small>
-      ${l.puede ? `<div class="row"><button class="btn sm sec" data-inact="${esc(l.finca)}|${esc(l.lote)}" style="color:var(--bad);border-color:var(--bad)">Inactivar</button></div>` : ''}
-    </div>`).join('');
-  $$('[data-inact]').forEach(b => b.onclick = async () => {
-    const [finca, lote] = b.dataset.inact.split('|');
-    const motivo = prompt(`Inactivar ${finca} · ${lote}: deja de aparecer al cargar registros (los registros se conservan).\n\nMotivo:`);
-    if (motivo === null) return;
-    if (!motivo.trim()) { toast('Indicá el motivo'); return; }
-    try { await api('lote_inactivar', { finca, lote, motivo }); toast(`${finca} · ${lote} inactivado`); await cargarVigentes(); actualizarCatalogo(true); }
-    catch (e) { toast(e.message, 4000); }
+  $('#vInacL').classList.toggle('hide', !esAdmin());
+  const conInac = esAdmin() && $('#vInac').checked;
+  let ls = vigentes.filter(l => conInac || l.activo !== 'NO');
+  const lista = (rs, k) => [...new Set(rs.map(r => String(r[k] ?? '')).filter(Boolean))].sort();
+  opciones($('#vFinca'), lista(ls, 'finca'));
+  const f = $('#vFinca').value; ls = ls.filter(l => !f || l.finca === f);
+  opciones($('#vVar'), lista(ls, 'variedad'));
+  const v = $('#vVar').value; ls = ls.filter(l => !v || l.variedad === v);
+  const n = ls.filter(l => l.activo !== 'NO').length;
+  $('#vCant').textContent = vigentes.length ? `${n} activos${conInac ? ' · ' + (ls.length - n) + ' inactivos' : ''}` : 'Sin datos: abrí esta sección con señal.';
+  const ha = x => x === '' || x == null || isNaN(Number(x)) ? '' : Number(x).toFixed(2);
+  $('#vTabla').innerHTML = '<tr><th class="c-fin">Finca</th><th>Lote</th><th>Variedad</th><th>Año</th><th class="c-ha">ha</th><th>Activo</th></tr>' +
+    ls.map(l => {
+      const on = l.activo !== 'NO', habil = on ? l.puede : esAdmin();
+      return `<tr class="${on ? '' : 'inact'}"><td class="c-fin">${esc(l.finca)}</td><td><b>${esc(l.lote)}</b></td>
+        <td>${esc(l.variedad)}${l.seleccion ? `<small>${esc(l.seleccion)}</small>` : ''}</td><td>${esc(l.anio_plantacion || '—')}</td>
+        <td class="c-ha">${ha(l.superficie_ha)}</td>
+        <td><label class="sw" title="${habil ? '' : on ? 'Sin permiso sobre esta finca' : 'Reactivar: administrador'}"><input type="checkbox" data-lote="${esc(l.finca)}|${esc(l.lote)}" ${on ? 'checked' : ''} ${habil ? '' : 'disabled'}><span></span></label></td></tr>`;
+    }).join('');
+  $$('#vTabla input[data-lote]').forEach(c => c.onchange = async () => {
+    const [finca, lote] = c.dataset.lote.split('|'), activar = c.checked;
+    let motivo = '';
+    if (!activar) {
+      motivo = prompt(`Inactivar ${finca} · ${lote}: deja de aparecer al cargar registros (los registros se conservan).\n\nMotivo:`);
+      if (motivo === null || !motivo.trim()) { c.checked = true; if (motivo !== null) toast('Indicá el motivo'); return; }
+    }
+    c.disabled = true;
+    try {
+      await api(activar ? 'lote_activar' : 'lote_inactivar', { finca, lote, motivo });
+      toast(`${finca} · ${lote} ${activar ? 'reactivado' : 'inactivado'}`); await cargarVigentes(); actualizarCatalogo(true);
+    } catch (e) { c.checked = !activar; c.disabled = false; toast(e.message, 4000); }
   });
 }
 async function cargarVigentes() {
@@ -850,6 +882,7 @@ async function cargarVigentes() {
   renderVigentes();
 }
 $('#dVig').addEventListener('toggle', e => { if (e.target.open) { renderVigentes(); cargarVigentes(); } });
+['#vFinca', '#vVar', '#vInac'].forEach(x => $(x).addEventListener('change', renderVigentes));
 
 /* =============================== ADMIN =============================== */
 function tablaHTML(el, rows, cols, onClick) {

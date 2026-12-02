@@ -143,6 +143,7 @@ const ACCIONES = {
   lotes_listar: { admin: true, fn: aLotesListar_ },
   lotes_vigentes: { fn: aLotesVigentes_ },
   lote_inactivar: { write: true, fn: aLoteInactivar_ },
+  lote_activar: { admin: true, write: true, fn: aLoteActivar_ },
   lote_guardar: { admin: true, write: true, fn: aLoteGuardar_ },
   usuarios_listar: { admin: true, fn: aUsuariosListar_ },
   usuario_guardar: { admin: true, write: true, fn: aUsuarioGuardar_ },
@@ -680,6 +681,19 @@ function aLoteInactivar_(p, b) {
   const row = fila_(T, o); T.vals[i] = row; T.sh.getRange(i + 2, 1, 1, row.length).setValues([row]);
   aud_(p, 'LOTE_INACTIVAR', SH.LOT, k, o.finca, 'OK', { motivo, plantacion: o.anio_plantacion || 'sin año', variedad: o.variedad });
   return { resultado: 'inactivado' };
+}
+
+/* Reactivar un cuartel (plantación vigente): solo admin */
+function aLoteActivar_(p, b) {
+  const arr = lotesHist_().get(key_(b.finca, b.lote));
+  if (!arr) throw new Error(`Lote inexistente: ${b.finca} / ${b.lote}`);
+  const o = Object.assign({}, arr[arr.length - 1]);
+  if (up_(o.activo) !== 'NO') return { resultado: 'sin cambios' };
+  const T = tabla_(SH.LOT), k = keyLote_(o.finca, o.lote, o.anio_plantacion), i = T.idx.get(k);
+  o.activo = 'SI'; o.actualizado_por = p.usuario; o.fecha_actualizacion = new Date();
+  const row = fila_(T, o); T.vals[i] = row; T.sh.getRange(i + 2, 1, 1, row.length).setValues([row]);
+  aud_(p, 'LOTE_REACTIVAR', SH.LOT, k, o.finca, 'OK', { plantacion: o.anio_plantacion || 'sin año', variedad: o.variedad });
+  return { resultado: 'reactivado' };
 }
 
 function aLoteGuardar_(p, b) {

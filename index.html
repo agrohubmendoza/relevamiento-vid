@@ -315,7 +315,7 @@ body.prueba{--pb:26px;padding-top:var(--pb)}
    - cualquier otra (pruebas.relevamiento-vid.pages.dev y demás previews)
                                       → API_URL_PRUEBAS (planilla Relevamiento_Vid_PRUEBA) + franja MODO PRUEBA */
 const API_URL_PROD = 'https://script.google.com/macros/s/AKfycby_YqECsehNSvtDajOyG2VNiGk3L9gEYsJozzIhs7MHnMN3vjL4L-qFvHolC6JIlXyvjw/exec';
-const API_URL_PRUEBAS = '';
+const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNxdc1kt5fDenfax_tr-8gTKtkOWCK2vAkWjKHulsGzVJ6BmmaSTET5aQ/exec';
 const HOSTS_PROD = ['campo.agricultural.ar', 'relevamiento-vid.pages.dev'];
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;

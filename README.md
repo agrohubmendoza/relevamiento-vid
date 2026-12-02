@@ -8,7 +8,7 @@ App offline de relevamiento fenológico y de equilibrio de viñedo (Tarija, Boli
 
 | Carpeta / archivo | Contenido |
 |---|---|
-| raíz (`index.html`, `sw.js`, …) | La app (PWA, sin build) publicada por Cloudflare Pages |
+| raíz (`index.html`, `sw.js`, …) | La app (PWA, sin build). Cloudflare Workers la publica: rama `main` → app real, rama `pruebas` → app de prueba |
 | `servidor/Code.gs` | Backend Google Apps Script (se pega en la planilla; no se despliega desde aquí) |
 | `docs/` | Guía del sistema y de despliegue |
 | `tests/` | Simulador local y pruebas de punta a punta |

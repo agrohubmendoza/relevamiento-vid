@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#5b2a3c">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icon.svg">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon.svg">
 <title>Relevamiento Viñedo</title>
 <style>
 :root{--v:#5b2a3c;--v2:#efe6ea;--ok:#2e7d32;--warn:#e69500;--bad:#c62828;--tx:#1d1d1f;--mut:#666}
@@ -291,7 +291,7 @@ details>div{padding:0 10px 10px}
   </fieldset>
   <button class="btn sec" id="bCat">Actualizar fincas / lotes</button>
   <button class="btn red" id="bLogout">Cerrar sesión</button>
-  <p><small>Versión 2.0</small></p>
+  <p><small>Versión 2.1</small></p>
 </section>
 
 <div id="toast"></div>
@@ -300,8 +300,8 @@ details>div{padding:0 10px 10px}
 'use strict';
 /* =============================== CONFIGURACIÓN ===============================
    Pegar aquí la URL /exec de la implementación de Apps Script antes de publicar. */
-const API_URL = 'PEGAR_AQUI_URL_EXEC';
-const VERSION = '2.0';
+const API_URL = 'https://script.google.com/macros/s/AKfycby_YqECsehNSvtDajOyG2VNiGk3L9gEYsJozzIhs7MHnMN3vjL4L-qFvHolC6JIlXyvjw/exec';
+const VERSION = '2.1';
 
 /* =============================== UTILIDADES =============================== */
 const $ = (s, el = document) => el.querySelector(s);
@@ -887,7 +887,7 @@ $('#bLogout').onclick = async () => {
   iniciarSesion(); aplicarMomento();
   if (navigator.onLine) { actualizarCatalogo(true); sync(true); }
 })();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+if ('serviceWorker' in navigator) navigator.serviceWorker.register("/sw.js", { scope: "/" });
 </script>
 </body>
 </html>

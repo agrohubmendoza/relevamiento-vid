@@ -54,13 +54,22 @@ r = api({'action': 'login', 'usuario': 'admin', 'pin': ADMIN_PIN})
 check(r.get('ok'), 'login admin por API')
 T = r['token']
 api({'action': 'importar', 'token': T, 'tabla': 'Lotes', 'filas': [
-    {'finca': 'Santa Ana', 'lote': 'L01', 'variedad': 'Malbec'},
+    {'finca': 'Santa Ana', 'lote': 'L01', 'variedad': 'Malbec', 'seleccion': 'Clon 595'},
     {'finca': 'Santa Ana', 'lote': 'L02', 'variedad': 'Syrah'},
-    {'finca': 'Chaguaya', 'lote': 'L01', 'variedad': 'Tannat'}]})
+    {'finca': 'Chaguaya', 'lote': 'L01', 'variedad': 'Tannat', 'seleccion': 'Masal Chaguaya'}]})
 api({'action': 'usuario_guardar', 'token': T, 'usuario': {
     'usuario': 'juan', 'nombre': 'Juan Pérez', 'rol': 'USUARIO', 'fincas': 'Santa Ana', 'pin': '1234'}})
 api({'action': 'importar', 'token': T, 'tabla': 'Fenologia', 'filas': [
     {'id': 'f-ch', 'finca': 'Chaguaya', 'lote': 'L01', 'fase': 'Floración', 'fecha_inicio': '2026-10-20'}]})
+
+# ---------- selección del lote ----------
+r = api({'action': 'catalogo', 'token': T})
+check(any(c['seleccion'] == 'Clon 595' for c in r['catalogo']), 'selección: el catálogo trae la selección del lote')
+api({'action': 'lote_guardar', 'token': T, 'dispositivo': 'v2.3 Mozilla', 'lote': {'finca': 'Chaguaya', 'lote': 'L01', 'variedad': 'Tannat', 'superficie_ha': '3'}}, version=False)
+lt = {(l['finca'], l['lote']): l for l in api({'action': 'lotes_listar', 'token': T})['lotes']}
+check(lt[('Chaguaya', 'L01')]['seleccion'] == 'Masal Chaguaya', 'selección: la app 2.3 (sin el campo) no la borra al editar un lote')
+f = api({'action': 'consulta', 'token': T, 'filtros': {}})['datos']['Fenologia']
+check(f and f[0]['seleccion'] == 'Masal Chaguaya', 'selección: la consulta la devuelve en cada registro')
 
 # ---------- permisos en el servidor ----------
 U = api({'action': 'login', 'usuario': 'juan', 'pin': '1234'})['token']
@@ -114,6 +123,18 @@ with sync_playwright() as p:
     pg.click('#cLista [data-baja]'); pg.wait_for_timeout(1200)
     check(pg.locator('#cLista .card').count() == 0, 'baja aplicada (no se muestra sin "Incluir bajas")')
 
+    # filtros Variedad y Selección
+    pg.select_option('#cTabla', 'Fenologia'); pg.wait_for_timeout(200)
+    vals = lambda s: pg.eval_on_selector_all(s + ' option', 'o => o.map(x => x.value).filter(Boolean)')
+    check('Tannat' in vals('#cVar'), 'consulta: filtro Variedad')
+    pg.select_option('#cVar', 'Tannat'); pg.wait_for_timeout(200)
+    check(vals('#cSel') == ['Masal Chaguaya'], 'consulta: filtro Selección (según la variedad elegida)')
+    pg.select_option('#cSel', 'Masal Chaguaya'); pg.wait_for_timeout(200)
+    check(pg.locator('#cLista .card').count() == 1 and 'Masal Chaguaya' in pg.inner_text('#cLista'), 'consulta: filtra por variedad y selección')
+    pg.select_option('#cVar', ''); pg.wait_for_timeout(100); pg.select_option('#cSel', ''); pg.wait_for_timeout(100)
+    pg.click('nav button[data-tab=fen]')
+    check('Clon 595' in pg.inner_text('#fFen [name=lote]'), 'formulario: la lista de lotes muestra la selección')
+
     # rutas tipo Cloudflare y recursos
     pg.goto(BASE + '/index.html'); check(pg.url.rstrip('/') == BASE, '/index.html redirige a /')
     pg.goto(BASE + '/una/subruta'); check(pg.title() == 'Relevamiento Viñedo', 'subruta carga la app')
@@ -129,7 +150,7 @@ with sync_playwright() as p:
     pg.select_option(f + '[name=fase]', 'Envero')
     pg.fill(f + '[name=observaciones]', 'a medio completar')       # formulario a medio completar
     pg.evaluate('window.__marca = 1')
-    sim('/__version?v=2.5')                                         # se publica la 2.5
+    sim('/__version?v=9.1')                                         # se publica la 9.1
     pg.evaluate("dispatchEvent(new Event('online'))")               # vuelve la señal -> busca versión nueva
     pg.wait_for_function('actualizacionPendiente === true', timeout=10000)
     pg.wait_for_timeout(6000)                                       # más que el reintento de 5 s
@@ -138,9 +159,9 @@ with sync_playwright() as p:
     with pg.expect_navigation(timeout=20000):
         pg.click(f + 'button[type=submit]')                         # al guardar: sincroniza y recarga
     pg.wait_for_load_state()
-    pg.wait_for_function("document.querySelector('#toast').textContent.includes('App actualizada a la versión 2.5')", timeout=5000)
-    check(True, 'actualización: aviso "App actualizada a la versión 2.5"')
-    check(pg.evaluate('window.__marca') is None and pg.evaluate('VERSION') == '2.5', 'actualización: recargó con la versión nueva')
+    pg.wait_for_function("document.querySelector('#toast').textContent.includes('App actualizada a la versión 9.1')", timeout=5000)
+    check(True, 'actualización: aviso "App actualizada a la versión 9.1"')
+    check(pg.evaluate('window.__marca') is None and pg.evaluate('VERSION') == '9.1', 'actualización: recargó con la versión nueva')
     check(pg.is_hidden('#login'), 'actualización: conserva la sesión')
     check(pg.input_value(f + '[name=lote]') == 'L01' and pg.input_value(f + '[name=hilera]') == '7'
           and pg.input_value(f + '[name=fase]') == 'Envero', 'actualización: conserva finca/lote/hilera/fase')
@@ -153,20 +174,20 @@ with sync_playwright() as p:
     c.set_offline(True); pg.evaluate("dispatchEvent(new Event('offline'))")
     pg.fill(f + '[name=observaciones]', 'cargado con version vieja'); pg.click(f + 'button[type=submit]'); pg.wait_for_timeout(600)
     check('1 pendiente' in pg.inner_text('#pend'), 'versión mínima: registro sin señal queda pendiente')
-    sim('/__min?v=2.6')                                             # el servidor ahora exige 2.6 (la app tiene 2.5)
+    sim('/__min?v=9.2')                                             # el servidor ahora exige 9.2 (la app tiene 9.1)
     c.set_offline(False); pg.evaluate("dispatchEvent(new Event('online'))"); pg.wait_for_timeout(2500)
     check('1 pendiente' in pg.inner_text('#pend') and pg.evaluate("cola.every(o => o.estado === 'pendiente')"),
           'versión mínima: rechazo sin perder nada (sigue pendiente en la Cola, no "rechazada")')
-    aud = [a for a in api({'action': 'auditoria', 'token': T, 'version': '2.6'}, version=False)['auditoria'] if a['accion'] == 'RECHAZO_VERSION']
-    check(aud and aud[0]['usuario'] == 'juan' and '2.5' in aud[0]['detalle'], 'versión mínima: rechazo registrado en Auditoría')
-    sim('/__version?v=2.6')                                         # se publica la 2.6
+    aud = [a for a in api({'action': 'auditoria', 'token': T, 'version': '9.2'}, version=False)['auditoria'] if a['accion'] == 'RECHAZO_VERSION']
+    check(aud and aud[0]['usuario'] == 'juan' and '9.1' in aud[0]['detalle'], 'versión mínima: rechazo registrado en Auditoría')
+    sim('/__version?v=9.2')                                         # se publica la 9.2
     pg.evaluate('window.__marca = 2')
     pg.click('nav button[data-tab=cola]')
     with pg.expect_navigation(timeout=20000):
         pg.click('#bSync')                                          # rechazo -> se actualiza sola
     pg.wait_for_load_state()
-    pg.wait_for_function("document.querySelector('#toast').textContent.includes('App actualizada a la versión 2.6')", timeout=5000)
-    check(pg.evaluate('window.__marca') is None and pg.evaluate('VERSION') == '2.6', 'versión mínima: la app se actualizó sola a 2.6')
+    pg.wait_for_function("document.querySelector('#toast').textContent.includes('App actualizada a la versión 9.2')", timeout=5000)
+    check(pg.evaluate('window.__marca') is None and pg.evaluate('VERSION') == '9.2', 'versión mínima: la app se actualizó sola a 9.2')
     pg.wait_for_function("document.querySelector('#pend').textContent.startsWith('0 pendientes')", timeout=8000)
     check(contiene(dump()['Fenologia'], 'cargado con version vieja'), 'versión mínima: después de actualizar reenvió el registro')
     check(pg.locator('#cola.tab.on').count() == 1, 'actualización: vuelve a la misma pestaña (Cola)')
@@ -189,10 +210,12 @@ with sync_playwright() as p:
         hb, bb = pp.locator('header').bounding_box(), pp.locator('#modoPrueba').bounding_box()
         check(pp.is_visible('#modoPrueba') and bb['y'] == 0 and hb['y'] >= bb['height'] - 1, f'preview: franja visible y sin tapar el encabezado ({tab})')
     check('servidor de PRUEBA' in pp.inner_text('#verTxt'), 'preview: Cuenta indica servidor de PRUEBA')
-    pp.click('nav button[data-tab=adm]'); pp.click('#dUsr summary'); pp.wait_for_timeout(1000)
+    pp.click('nav button[data-tab=adm]'); pp.click('#dLotes summary'); pp.wait_for_timeout(1000)
+    check('seleccion' in pp.inner_text('#tLotes tr:first-child') and pp.locator('#fLote [name=seleccion]').count() == 1, 'Admin › Lotes: campo Selección')
+    pp.click('#dUsr summary'); pp.wait_for_timeout(1000)
     th = pp.inner_text('#tUsr tr:first-child')
     check('versión' in th and 'última sincronización' in th, 'Admin › Usuarios: columnas versión y última sincronización')
-    check(pp.inner_text('#tUsr tr[data-i] td:nth-child(3)') == '2.6', 'Admin › Usuarios: muestra la versión usada')
+    check(pp.inner_text('#tUsr tr[data-i] td:nth-child(3)') == '9.2', 'Admin › Usuarios: muestra la versión usada')
     check(not errores, 'sin errores de JavaScript (preview)')
     b.close()
 
@@ -205,7 +228,7 @@ for a in ['ALTA', 'MODIFICACION', 'BAJA', 'RECHAZO_ALTA', 'DENEGADO', 'LOGIN', '
 
 # ---------- versión por usuario y compatibilidad hacia atrás ----------
 us = {u['usuario']: u for u in api({'action': 'usuarios_listar', 'token': T})['usuarios']}
-check(us['juan']['version_app'] == '2.6' and us['juan']['ultima_sync'] != '', 'servidor: guarda versión y última sincronización de cada usuario')
+check(us['juan']['version_app'] == '9.2' and us['juan']['ultima_sync'] != '', 'servidor: guarda versión y última sincronización de cada usuario')
 r = api({'action': 'login', 'usuario': 'juan', 'pin': '1234', 'dispositivo': 'v2.3 Mozilla/5.0'}, version=False)
 check(r.get('ok') is True, 'compatibilidad: la app 2.3 (sin campo version) sigue funcionando')
 r = api({'action': 'login', 'usuario': 'juan', 'pin': '1234', 'version': '2.2'}, version=False)

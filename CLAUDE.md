@@ -50,7 +50,8 @@ No hay despliegue automático. Al modificar `servidor/Code.gs`:
 - Formularios nuevos: llamar `marcarLimpio(form)` después de guardar/resetear, o la app nunca se va a recargar sola mientras exista ese formulario.
 
 ## Modelo de datos (resumen)
-- Comunes: `id` (UUID), `fecha_hora_registro`, `relevador`, `finca`, `lote`, `variedad` (desde `Lotes`), `hilera`, `planta`, GPS (`lat`, `lon`, `error_h_m`, `altitud_m`, `fecha_hora_gps`), `observaciones`, `dispositivo`, `recibido_servidor`, `estado` (ACTIVO/BAJA), `origen` (APP/IMPORTACION), `creado_por`, `modificado_por`, `fecha_modificacion`.
+- Lotes (finca + cuartel): `finca`, `lote`, `variedad`, `seleccion` (clon / selección masal; columna al final, desde v2.5), `portainjerto`, superficie, distancias, `activo`. Si un pedido no trae `seleccion` (app ≤ 2.4 o CSV sin la columna) se conserva la existente.
+- Comunes: `id` (UUID), `fecha_hora_registro`, `relevador`, `finca`, `lote`, `variedad` y `seleccion` (copiados del lote al guardar; `seleccion` es la última columna; la consulta completa la de registros viejos desde `Lotes`), `hilera`, `planta`, GPS (`lat`, `lon`, `error_h_m`, `altitud_m`, `fecha_hora_gps`), `observaciones`, `dispositivo`, `recibido_servidor`, `estado` (ACTIVO/BAJA), `origen` (APP/IMPORTACION), `creado_por`, `modificado_por`, `fecha_modificacion`.
 - Fenologia: `fase` (Brotación, Floración, Cuaje, Envero, Cosecha, Caída de hojas), `fecha_inicio`, `fecha_fin`, `duracion_dias`.
 - Equilibrio: `momento` (Invierno: mts_totales*, mts_cubiertos, pitones, yemas · Prefloración: brotes_totales, chupones, brotes_pitones, brotes_racimos, racimos_totales · Cosecha: racimos_totales, racimos_cosechados opc., peso_cosecha_kg), `unidad` (Claro = largo del claro; Planta = distancia entre plantas) + derivados calculados en servidor.
 - Roles: `ADMIN` (todo) y `USUARIO` (alta/mod/baja solo en sus fincas; consulta de todas). Permisos validados **en el servidor**; toda gestión queda en `Auditoria`.

@@ -40,9 +40,9 @@ const META = ['estado', 'origen', 'creado_por', 'modificado_por', 'fecha_modific
 const BASE = ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'variedad', 'hilera', 'planta'];
 
 const HDR = {
-  Fenologia: [...BASE, 'fase', 'fecha_inicio', 'fecha_fin', 'duracion_dias', ...GPS, 'observaciones', 'dispositivo', 'recibido_servidor', ...META],
-  Equilibrio: [...BASE, 'momento', 'unidad', 'fecha_medicion', ...NUM_EQU, ...DER_EQU, ...GPS, 'observaciones', 'dispositivo', 'recibido_servidor', ...META],
-  Lotes: ['finca', 'lote', 'variedad', 'portainjerto', 'superficie_ha', 'dist_hileras_m', 'dist_plantas_m', 'activo', 'actualizado_por', 'fecha_actualizacion'],
+  Fenologia: [...BASE, 'fase', 'fecha_inicio', 'fecha_fin', 'duracion_dias', ...GPS, 'observaciones', 'dispositivo', 'recibido_servidor', ...META, 'seleccion'],
+  Equilibrio: [...BASE, 'momento', 'unidad', 'fecha_medicion', ...NUM_EQU, ...DER_EQU, ...GPS, 'observaciones', 'dispositivo', 'recibido_servidor', ...META, 'seleccion'],
+  Lotes: ['finca', 'lote', 'variedad', 'portainjerto', 'superficie_ha', 'dist_hileras_m', 'dist_plantas_m', 'activo', 'actualizado_por', 'fecha_actualizacion', 'seleccion'],
   Usuarios: ['usuario', 'nombre', 'rol', 'fincas', 'pin_hash', 'sal', 'activo', 'intentos_fallidos', 'ultimo_acceso', 'actualizado_por', 'fecha_actualizacion',
     'version_app', 'ultima_sync'],
   Sesiones: ['token_hash', 'usuario', 'creada', 'expira', 'dispositivo', 'activa'],
@@ -53,7 +53,7 @@ const HDR = {
 const INPUT = {
   Fenologia: ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'hilera', 'planta', 'fase', 'fecha_inicio', 'fecha_fin', ...GPS, 'observaciones', 'dispositivo'],
   Equilibrio: ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'hilera', 'planta', 'momento', 'unidad', 'fecha_medicion', ...NUM_EQU, ...GPS, 'observaciones', 'dispositivo'],
-  Lotes: ['finca', 'lote', 'variedad', 'portainjerto', 'superficie_ha', 'dist_hileras_m', 'dist_plantas_m', 'activo']
+  Lotes: ['finca', 'lote', 'variedad', 'seleccion', 'portainjerto', 'superficie_ha', 'dist_hileras_m', 'dist_plantas_m', 'activo']
 };
 const F_DATE = ['fecha_inicio', 'fecha_fin', 'fecha_medicion'];
 const F_DATETIME = ['fecha_hora_registro', 'fecha_hora_gps', 'recibido_servidor', 'fecha_modificacion', 'fecha_actualizacion', 'ultimo_acceso', 'creada', 'expira', 'fecha_hora_servidor', 'ultima_sync'];
@@ -72,7 +72,7 @@ function setup() {
       if (F_DATE.includes(c)) r.setNumberFormat('yyyy-mm-dd');
       else if (F_DATETIME.includes(c)) r.setNumberFormat('yyyy-mm-dd hh:mm:ss');
       else if (c === 'lat' || c === 'lon') r.setNumberFormat('0.0000000');
-      else if (['id', 'hilera', 'planta', 'lote', 'usuario', 'fincas', 'version_app'].includes(c)) r.setNumberFormat('@');
+      else if (['id', 'hilera', 'planta', 'lote', 'usuario', 'fincas', 'version_app', 'seleccion'].includes(c)) r.setNumberFormat('@');
     });
   });
 
@@ -391,7 +391,7 @@ function catalogoPara_(p) {
   const T = tabla_(SH.LOT);
   return T.vals.map((r, i) => obj_(T, i))
     .filter(o => o.finca !== '' && up_(o.activo) !== 'NO' && puede_(p, o.finca))
-    .map(o => ({ finca: String(o.finca), lote: String(o.lote), variedad: String(o.variedad) }));
+    .map(o => ({ finca: String(o.finca), lote: String(o.lote), variedad: String(o.variedad), seleccion: String(o.seleccion || '') }));
 }
 function aCatalogo_(p) { return { catalogo: catalogoPara_(p) }; }
 
@@ -402,7 +402,7 @@ function normRec_(tabla, d, lotes) {
   if (!r.finca || !r.lote) throw new Error('Finca y lote obligatorios');
   const lt = lotes.get(key_(r.finca, r.lote));
   if (!lt) throw new Error(`Lote inexistente: ${r.finca} / ${r.lote}`);
-  r.finca = lt.finca; r.lote = lt.lote; r.variedad = lt.variedad;
+  r.finca = lt.finca; r.lote = lt.lote; r.variedad = lt.variedad; r.seleccion = String(lt.seleccion || '');
   ['fecha_hora_registro', 'fecha_hora_gps', ...F_DATE].forEach(k => { if (k in r) r[k] = fecha_(r[k]); });
   ['lat', 'lon', 'error_h_m', 'altitud_m'].forEach(k => { if (k in r) { r[k] = num_(r[k]); if (Number.isNaN(r[k])) throw new Error('Número inválido en ' + k); } });
 
@@ -504,7 +504,7 @@ function aSync_(p, b) {
 function aConsulta_(p, b) {
   const f = b.filtros || {};
   const desde = f.desde ? fecha_(f.desde) : null;
-  const out = {};
+  const out = {}, lotes = lotesMap_();
   [SH.FEN, SH.EQU].forEach(n => {
     if (f.tabla && f.tabla !== n) return;
     const t = tabla_(n), campoF = n === SH.FEN ? 'fecha_inicio' : 'fecha_medicion';
@@ -518,6 +518,8 @@ function aConsulta_(p, b) {
       if (desde && isDate_(o[campoF]) && o[campoF] < desde) continue;
       const r = {};
       t.h.forEach(c => { if (c !== 'dispositivo') r[c] = fmtOut_(c, o[c]); });
+      const lt = lotes.get(key_(o.finca, o.lote));            // registros anteriores a la columna "seleccion"
+      if (lt) { if (r.seleccion === '' || r.seleccion == null) r.seleccion = String(lt.seleccion || ''); if (r.variedad === '') r.variedad = lt.variedad; }
       rows.push(r);
     }
     out[n] = rows;
@@ -538,7 +540,7 @@ function loteNorm_(d) {
   if (!o.finca || !o.lote) throw new Error('Finca y lote obligatorios');
   ['superficie_ha', 'dist_hileras_m', 'dist_plantas_m'].forEach(k => { o[k] = num_(o[k]); if (Number.isNaN(o[k])) throw new Error('Número inválido en ' + k); });
   o.activo = up_(o.activo) === 'NO' ? 'NO' : 'SI';
-  o.lote = String(o.lote);
+  o.lote = String(o.lote); o.seleccion = String(o.seleccion);
   return o;
 }
 
@@ -547,6 +549,7 @@ function upsertLote_(p, T, d, accion) {
   const k = key_(o.finca, o.lote);
   const prev = T.idx.has(k) ? obj_(T, T.idx.get(k)) : null;
   if (prev) { o.finca = prev.finca; o.lote = prev.lote; }   // clave inmutable (evita huérfanos)
+  if (d.seleccion === undefined) o.seleccion = prev ? prev.seleccion : '';   // app vieja / CSV sin la columna: se conserva
   o.actualizado_por = p.usuario; o.fecha_actualizacion = new Date();
   if (prev) {
     const d2 = diff_(prev, o, INPUT.Lotes);

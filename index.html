@@ -200,6 +200,8 @@ body.prueba{--pb:26px;padding-top:var(--pb)}
     <div class="g2">
       <div><label>Tabla</label><select id="cTabla"><option value="Fenologia">Fenología</option><option value="Equilibrio">Equilibrio</option></select></div>
       <div><label>Finca</label><select id="cFinca"></select></div>
+      <div><label>Variedad</label><select id="cVar"></select></div>
+      <div><label>Selección</label><select id="cSel"></select></div>
       <div><label>Lote</label><select id="cLote"></select></div>
       <div><label id="lblCSub">Fase</label><select id="cSub"></select></div>
     </div>
@@ -233,6 +235,7 @@ body.prueba{--pb:26px;padding-top:var(--pb)}
         <div><label class="req">Finca</label><input name="finca" required></div>
         <div><label class="req">Lote</label><input name="lote" required></div>
         <div><label>Variedad</label><input name="variedad"></div>
+        <div><label>Selección</label><input name="seleccion" placeholder="clon / selección masal"></div>
         <div><label>Portainjerto</label><input name="portainjerto"></div>
         <div><label>Superficie (ha)</label><input name="superficie_ha" inputmode="decimal"></div>
         <div><label>Dist. hileras (m)</label><input name="dist_hileras_m" inputmode="decimal"></div>
@@ -319,7 +322,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.4';
+const VERSION = '2.5';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -488,7 +491,7 @@ function llenarLotes(f, extra) {
   const v = f.lote.value;
   const ls = cat.filter(c => UP(c.finca) === UP(f.finca.value));
   if (extra && !ls.some(c => UP(c.lote) === UP(extra))) ls.push({ lote: extra, variedad: '(inactivo)' });
-  f.lote.innerHTML = '<option value="">—</option>' + ls.map(c => `<option value="${esc(c.lote)}">${esc(c.lote)} · ${esc(c.variedad)}</option>`).join('');
+  f.lote.innerHTML = '<option value="">—</option>' + ls.map(c => `<option value="${esc(c.lote)}">${esc(c.lote)} · ${esc(c.variedad)}${c.seleccion ? ' · ' + esc(c.seleccion) : ''}</option>`).join('');
   if (ls.some(c => c.lote === v)) f.lote.value = v;
 }
 $$('#fFen, #fEqu').forEach(f => f.finca.addEventListener('change', () => llenarLotes(f)));
@@ -516,7 +519,8 @@ function derivar(tabla, r) {
   });
   return r;
 }
-const variedadDe = (f, l) => (cat.find(c => UP(c.finca) === UP(f) && UP(c.lote) === UP(l)) || {}).variedad || '';
+const loteCat = (f, l) => cat.find(c => UP(c.finca) === UP(f) && UP(c.lote) === UP(l)) || {};
+const variedadDe = (f, l) => loteCat(f, l).variedad || '';
 
 /* Aplica una operación sobre un conjunto de filas (espejo o vista) */
 function aplicarOp(filas, op) {
@@ -524,11 +528,14 @@ function aplicarOp(filas, op) {
   if (op.op === 'baja') { if (i >= 0) filas[i] = Object.assign({}, filas[i], { estado: 'BAJA' }); return; }
   const base = i >= 0 ? filas[i] : { id: op.id, estado: 'ACTIVO', relevador: ses.perfil.nombre, creado_por: ses.perfil.usuario };
   const r = derivar(op.tabla, Object.assign({}, base, op.data, { id: op.id }));
-  if (!r.variedad || (i >= 0 && (UP(base.lote) !== UP(r.lote)))) r.variedad = variedadDe(r.finca, r.lote) || r.variedad;
+  const cambioLote = i >= 0 && UP(base.lote) !== UP(r.lote);
+  if (!r.variedad || cambioLote) r.variedad = variedadDe(r.finca, r.lote) || r.variedad;
+  if (!r.seleccion || cambioLote) r.seleccion = loteCat(r.finca, r.lote).seleccion || r.seleccion || '';
   if (i >= 0) filas[i] = r; else filas.unshift(r);
 }
 function vista(tabla) {
-  const filas = espejo[tabla].slice();
+  // datos descargados antes de que existiera "seleccion": se completa con el catálogo cuando se puede
+  const filas = espejo[tabla].map(r => r.seleccion == null && loteCat(r.finca, r.lote).seleccion ? Object.assign({}, r, { seleccion: loteCat(r.finca, r.lote).seleccion }) : r);
   cola.filter(o => o.tabla === tabla && o.estado === 'pendiente').forEach(o => aplicarOp(filas, o));
   const pend = new Set(cola.filter(o => o.tabla === tabla && o.estado === 'pendiente').map(o => o.id));
   return filas.map(r => pend.has(r.id) ? Object.assign({}, r, { _pend: true }) : r);
@@ -577,7 +584,7 @@ async function sync_(silencioso) {
 $('#bSync').onclick = () => sync(false);
 
 function resumen(tabla, d) {
-  const ub = `${esc(d.finca)} · ${esc(d.lote)}${d.variedad ? ' (' + esc(d.variedad) + ')' : ''}${d.hilera ? ' · H' + esc(d.hilera) : ''}${d.planta ? ' · P' + esc(d.planta) : ''}`;
+  const ub = `${esc(d.finca)} · ${esc(d.lote)}${d.variedad ? ' (' + esc(d.variedad) + (d.seleccion ? ' · ' + esc(d.seleccion) : '') + ')' : ''}${d.hilera ? ' · H' + esc(d.hilera) : ''}${d.planta ? ' · P' + esc(d.planta) : ''}`;
   const gp = d.error_h_m !== '' && d.error_h_m != null ? `±${esc(d.error_h_m)} m` : '';
   if (tabla === 'Fenologia') return `<b>${esc(d.fase)}</b> ${ub}<br><small>${esc(d.fecha_inicio)} → ${esc(d.fecha_fin || '…')} ${gp} · ${esc(d.relevador || '')}</small>`;
   const vals = ['mts_totales', 'mts_cubiertos', 'pitones', 'yemas', 'brotes_totales', 'chupones', 'brotes_pitones', 'brotes_racimos', 'racimos_totales', 'racimos_cosechados', 'peso_cosecha_kg']
@@ -734,7 +741,7 @@ $('#bDescargar').onclick = async () => {
     renderConsulta();
   } catch (e) { toast(e.message, 4000); }
 };
-['#cTabla', '#cFinca', '#cLote', '#cSub', '#cAbiertas', '#cBajas'].forEach(s => $(s).addEventListener('change', () => renderConsulta(s)));
+['#cTabla', '#cFinca', '#cVar', '#cSel', '#cLote', '#cSub', '#cAbiertas', '#cBajas'].forEach(s => $(s).addEventListener('change', () => renderConsulta(s)));
 
 function opciones(sel, vals, todos = 'Todas') {
   const v = sel.value;
@@ -748,15 +755,21 @@ function renderConsulta(origen) {
   $('#cAbiertas').closest('label').classList.toggle('hide', !fen);
   $('#lblCSub').textContent = fen ? 'Fase' : 'Momento';
   let rows = vista(tabla);
-  opciones($('#cFinca'), [...new Set(rows.map(r => r.finca))].sort());
-  const f = $('#cFinca').value;
-  opciones($('#cLote'), [...new Set(rows.filter(r => !f || r.finca === f).map(r => r.lote))].sort(), 'Todos');
+  // Filtros encadenados: finca → variedad → selección → lote
+  const lista = (rs, k) => [...new Set(rs.map(r => String(r[k] ?? '')).filter(Boolean))].sort();
+  opciones($('#cFinca'), lista(rows, 'finca'));
+  const f = $('#cFinca').value, r1 = rows.filter(r => !f || r.finca === f);
+  opciones($('#cVar'), lista(r1, 'variedad'));
+  const va = $('#cVar').value, r2 = r1.filter(r => !va || r.variedad === va);
+  opciones($('#cSel'), lista(r2, 'seleccion'));
+  const se = $('#cSel').value, r3 = r2.filter(r => !se || String(r.seleccion ?? '') === se);
+  opciones($('#cLote'), lista(r3, 'lote'), 'Todos');
   if (origen === '#cTabla' || !$('#cSub').options.length || $('#cSub').dataset.t !== tabla) {
     opciones($('#cSub'), fen ? ['Brotación', 'Floración', 'Cuaje', 'Envero', 'Cosecha', 'Caída de hojas'] : ['Invierno', 'Prefloración', 'Cosecha'], 'Todos');
     $('#cSub').dataset.t = tabla;
   }
   const l = $('#cLote').value, s = $('#cSub').value;
-  rows = rows.filter(r => (!f || r.finca === f) && (!l || r.lote === l) && (!s || (fen ? r.fase : r.momento) === s)
+  rows = r3.filter(r => (!l || r.lote === l) && (!s || (fen ? r.fase : r.momento) === s)
     && ($('#cBajas').checked || r.estado !== 'BAJA') && (!fen || !$('#cAbiertas').checked || !r.fecha_fin));
 
   // Resumen (tendencia central)
@@ -816,7 +829,7 @@ function llenarForm(f, o) { $$('input,select', f).forEach(el => { if (el.type ==
 let lotesAdm = [];
 $('#bLotes').onclick = async () => {
   try { const j = await api('lotes_listar'); lotesAdm = j.lotes;
-    tablaHTML($('#tLotes'), lotesAdm, ['finca', 'lote', 'variedad', 'portainjerto', 'superficie_ha', 'activo'], o => llenarForm($('#fLote'), o));
+    tablaHTML($('#tLotes'), lotesAdm, ['finca', 'lote', 'variedad', 'seleccion', 'portainjerto', 'superficie_ha', 'activo'], o => llenarForm($('#fLote'), o));
   } catch (e) { toast(e.message, 4000); }
 };
 $('#dLotes').addEventListener('toggle', e => { if (e.target.open && !lotesAdm.length) $('#bLotes').click(); });
@@ -849,7 +862,7 @@ $('#fUsr').onsubmit = async e => {
 
 /* Importación */
 const PLANTILLAS = {
-  Lotes: ['finca', 'lote', 'variedad', 'portainjerto', 'superficie_ha', 'dist_hileras_m', 'dist_plantas_m', 'activo'],
+  Lotes: ['finca', 'lote', 'variedad', 'seleccion', 'portainjerto', 'superficie_ha', 'dist_hileras_m', 'dist_plantas_m', 'activo'],
   Fenologia: ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'hilera', 'planta', 'fase', 'fecha_inicio', 'fecha_fin', 'lat', 'lon', 'error_h_m', 'altitud_m', 'observaciones'],
   Equilibrio: ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'hilera', 'planta', 'momento', 'unidad', 'fecha_medicion', ...NUMS, 'lat', 'lon', 'error_h_m', 'altitud_m', 'observaciones']
 };
@@ -994,7 +1007,7 @@ async function intentarActualizar() {
   location.reload();
 }
 // Pantalla: pestaña, valores de Fenología/Equilibrio y filtros de Consulta (se restauran tras recargar)
-const FILTROS = ['cTabla', 'cFinca', 'cLote', 'cSub', 'cAbiertas', 'cBajas'];
+const FILTROS = ['cTabla', 'cFinca', 'cVar', 'cSel', 'cLote', 'cSub', 'cAbiertas', 'cBajas'];
 function guardarPantalla() {
   try {
     sessionStorage.setItem('pantalla', JSON.stringify({ ts: Date.now(), tab: ($('nav button.on') || {}).dataset.tab,
@@ -1017,7 +1030,7 @@ function restaurarPantalla() {
     if (f === fEqu) aplicarMomento();
   });
   const fl = p.filtros || {};
-  ['cTabla', 'cFinca', 'cLote', 'cSub'].forEach(id => { if (fl[id] !== undefined) { $('#' + id).value = fl[id]; renderConsulta(id === 'cTabla' ? '#cTabla' : undefined); $('#' + id).value = fl[id]; } });
+  ['cTabla', 'cFinca', 'cVar', 'cSel', 'cLote', 'cSub'].forEach(id => { if (fl[id] !== undefined) { $('#' + id).value = fl[id]; renderConsulta(id === 'cTabla' ? '#cTabla' : undefined); $('#' + id).value = fl[id]; } });
   ['cAbiertas', 'cBajas'].forEach(id => $('#' + id).checked = !!fl[id]);
   if (p.tab && (p.tab !== 'adm' || esAdmin())) irTab(p.tab);
 }

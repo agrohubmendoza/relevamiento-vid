@@ -64,6 +64,15 @@ No hay despliegue automático. Al modificar `servidor/Code.gs`:
 3. Cambios de servidor: se pegan primero en la planilla de prueba (con la preview), y con el "publicalo" en la planilla real. Orden al publicar: primero el servidor real (es compatible con la app anterior), después `main`.
 4. `main` = producción. Nunca hacer push directo a `main` sin el "publicalo".
 
+## Forma de trabajo (sesiones)
+- **Una sesión de Claude Code por versión o tema.** Al empezar: leer este archivo y `docs/PENDIENTES.md`. Al terminar (versión publicada en `pruebas`): actualizar `docs/PENDIENTES.md` y este archivo si cambió algo, y sugerir a Pablo **cerrar la sesión**.
+- Sugerir sesión nueva también al cambiar de tema, después de una pausa de más de 1 hora o pasados ~15–20 pedidos (el contexto releído en cada llamada es lo que más consume).
+- Pedidos: agrupar en una sola versión todo lo del mismo tema (un solo `Code.gs` para pegar). Si un pedido llega suelto y hay pendientes del mismo tema, proponer sumarlos.
+- **Verificar antes de afirmar** datos de infraestructura (direcciones, dominios, configuración de Cloudflare o Google): pedir una captura o comprobarlo; no dar nada por supuesto desde documentación vieja.
+- Lecturas: buscar con `grep` y leer por partes; no leer `index.html` o `Code.gs` enteros salvo que haga falta.
+- Entregables para Pablo (manuales, informes): preguntar el formato al principio. Plantilla Word de Pablo: `PabloMinatellli__Eucalyptus.dotx` (la pasa él; no está en el repo).
+- Consultas agronómicas, análisis de datos e informes van en el chat de claude.ai (proyecto "Tarija"), no en Claude Code.
+
 ## Pruebas
 - `tests/simulador.js`: ejecuta `servidor/Code.gs` con un SpreadsheetApp en memoria (dos instancias: real en `/exec`, prueba en `/exec-pruebas`) y sirve la app imitando Cloudflare Pages (308 de `/index.html`, fallback de subrutas). `http://localhost:8790` hace de app real y `http://127.0.0.1:8790` de preview (MODO PRUEBA). Controles: `/__version?v=X` (publica una versión nueva), `/__min?v=X` (VERSION_MIN del servidor real), `/__dump`. Admin = `admin` / PIN de `ADMIN_PIN_INICIAL`.
 - Pestaña "Sincronización" = id interno `cola` (antes se llamaba Cola). GPS: error horizontal máximo por defecto 2 m (`pref.accMax`, por equipo; quien tenía 15 pasa a 2).
@@ -73,4 +82,5 @@ No hay despliegue automático. Al modificar `servidor/Code.gs`:
 
 ## Documentación
 - `docs/SISTEMA.md`: instalación desde cero y operación (para Pablo).
+- `docs/PENDIENTES.md`: lista única de pedidos e ideas, agrupados por versión.
 - `docs/DEPLOY_CLOUDFLARE.md`: configuración de Cloudflare (el recuadro inicial es lo vigente; el resto es la guía original como Pages, con un dominio que nunca se conectó).

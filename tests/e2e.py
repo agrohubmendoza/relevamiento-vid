@@ -217,6 +217,18 @@ with sync_playwright() as p:
     check(rv['faltaF'] == ['brotes_totales'] and rv['sinBm'] == 1, 'Consulta: marca la variable que falta y cuántos registros quedan afuera del índice')
     check(rv['atipX'] == ['mts_totales'] and 'Brotes/m' in rv['kpisX'] and ['x', ['mts_totales']] in rv['causa'],
           'Consulta: identifica el registro atípico y la variable que lo causa')
+    ah = pg.evaluate('''(() => {
+      const bak = espejo.Equilibrio, reg = (id, lote, mts, bt) => derivar('Equilibrio', { id, estado: 'ACTIVO', finca: 'Santa Ana', lote, momento: 'Prefloración',
+        unidad: 'Claro', mts_totales: mts, brotes_totales: bt, chupones: 8, brotes_pitones: 50, brotes_racimos: 55, racimos_totales: 100 });
+      espejo.Equilibrio = [reg('h1', 'L01', 5, 70), reg('h2', 'L01', 5.5, 72), reg('h3', 'L01', 6, 68), reg('h4', 'L01', 5.2, 75), reg('h5', 'L01', 5.8, 71),
+        reg('o1', 'L02', 120, 70), reg('o2', 'L02', 121, 70), reg('o3', 'L02', 119, 70), reg('o4', 'L02', 122, 70), reg('o5', 'L02', 118, 70)];
+      const d = { finca: 'Santa Ana', momento: 'Prefloración', unidad: 'Claro', mts_totales: '120', brotes_totales: '70', chupones: '8', brotes_pitones: '50', brotes_racimos: '55', racimos_totales: '100' };
+      const r = { mismo: atipicosHistoricos(Object.assign({ lote: 'L01' }, d)).map(a => a.msg), otro: atipicosHistoricos(Object.assign({ lote: 'L02' }, d)).map(a => a.msg),
+        sinHist: atipicosHistoricos(Object.assign({ lote: 'L03' }, d)).length };
+      espejo.Equilibrio = bak; return r;
+    })()''')
+    check(any('Brotes/m' in m and 'cuartel L01' in m for m in ah['mismo']) and ah['otro'] == [] and ah['sinHist'] == 0,
+          'carga: atípico comparado solo con el historial del mismo cuartel')
     pg.click('nav button[data-tab=fen]')
     check('Clon 595' in pg.inner_text('#fFen [name=lote]'), 'formulario: la lista de lotes muestra la selección')
 

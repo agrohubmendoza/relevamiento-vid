@@ -82,9 +82,9 @@ details>div{padding:0 10px 10px}
 body.prueba{--pb:26px;padding-top:var(--pb)}
 #modoPrueba{position:fixed;top:0;left:0;right:0;height:26px;z-index:50;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;letter-spacing:.08em;color:#111;background:repeating-linear-gradient(-45deg,#ffd000 0 14px,#ffb000 14px 28px);border-bottom:2px solid #111}
 .vieja{color:var(--bad);font-weight:600}
-.m-falta input,.m-falta select,.m-falta textarea,.m-falta .seg span{border-color:var(--bad);box-shadow:0 0 0 1px var(--bad)}
+.m-falta input,.m-falta select,.m-falta textarea,.seg.m-falta span{border-color:var(--bad);box-shadow:0 0 0 1px var(--bad)}
 .m-atip input,.m-atip select{border-color:var(--warn);box-shadow:0 0 0 1px var(--warn);background:#fff8e6}
-small.m-msg{display:block;font-size:12px;margin-top:2px}.m-falta>small.m-msg{color:var(--bad)}.m-atip>small.m-msg{color:#9a5b00}
+small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:var(--bad)}small.m-msg.atip{color:#9a5b00}
 @media (max-width:480px){.seg span{font-size:13px;padding:10px 2px}}
 .sw{position:relative;display:inline-block;width:42px;height:24px;flex:0 0 auto}
 .sw input{opacity:0;width:0;height:0;position:absolute}
@@ -695,7 +695,9 @@ function marcar(f, nombre, tipo, msg) {
   const e1 = el.length && !el.tagName ? el[0] : el, cont = e1.type === 'radio' ? e1.closest('.seg').parentElement : e1.closest('div');
   const box = e1.type === 'radio' ? e1.closest('.seg') : cont;
   if (tipo === 'falta' || !box.classList.contains('m-falta')) box.classList.add('m-' + tipo);
-  if (msg && !box.querySelector(':scope > small.m-msg')) box.insertAdjacentHTML('beforeend', `<small class="m-msg">${esc(msg)}</small>`);
+  // botones (Momento / Unidad): el mensaje va debajo de la fila, no dentro (si no, aprieta los botones)
+  const ya = e1.type === 'radio' ? (box.nextElementSibling && box.nextElementSibling.matches('small.m-msg')) : box.querySelector(':scope > small.m-msg');
+  if (msg && !ya) box.insertAdjacentHTML(e1.type === 'radio' ? 'afterend' : 'beforeend', `<small class="m-msg ${tipo}">${esc(msg)}</small>`);
 }
 // Devuelve los nombres de campos obligatorios vacíos (visibles) y los marca en rojo
 function validarObligatorios(f) {
@@ -713,26 +715,24 @@ function validarObligatorios(f) {
 $$('#fFen, #fEqu').forEach(f => {
   f.noValidate = true;
   f.addEventListener('input', e => { const b = e.target.closest('.m-falta,.m-atip'); if (b) { b.classList.remove('m-falta', 'm-atip'); const m = b.querySelector(':scope > small.m-msg'); if (m) m.remove(); } });
-  f.addEventListener('change', e => { if (e.target.type === 'radio') { const b = e.target.closest('.seg'); b.classList.remove('m-falta'); const m = b.querySelector(':scope > small.m-msg'); if (m) m.remove(); } });
+  f.addEventListener('change', e => { if (e.target.type === 'radio') { const b = e.target.closest('.seg'); b.classList.remove('m-falta'); const m = b.nextElementSibling; if (m && m.matches('small.m-msg')) m.remove(); } });
 });
 
-// Compara los índices del registro con los datos descargados del mismo momento (misma finca y variedad si hay suficientes)
+// Compara los índices del registro con los datos presentes e históricos DEL MISMO CUARTEL (plantación vigente),
+// mismo momento y misma unidad (descargados + pendientes de este equipo). Con menos de MIN_HIST datos no avisa.
+const MIN_HIST = 5;
 function atipicosHistoricos(d, idExcluir) {
-  const base = vista('Equilibrio').filter(r => r.estado !== 'BAJA' && r.momento === d.momento && r.unidad === d.unidad && r.id !== idExcluir);
-  const variedad = variedadDe(d.finca, d.lote);
-  const mismo = base.filter(r => r.finca === d.finca && r.variedad === variedad);
+  const hist = vista('Equilibrio').filter(r => r.estado !== 'BAJA' && r.id !== idExcluir && UP(r.finca) === UP(d.finca) && UP(r.lote) === UP(d.lote)
+    && r.plantacion_actual !== false && r.momento === d.momento && r.unidad === d.unidad);
   const nuevo = derivar('Equilibrio', Object.assign({}, d)), out = [];
   KPIS.forEach(([k, t, campos]) => {
     const x = n_(nuevo[k]); if (x === '') return;
-    let v = mismo.map(r => n_(r[k])).filter(y => y !== '');
-    let ambito = `${d.finca} · ${variedad}`;
-    if (v.length < 8) { v = base.map(r => n_(r[k])).filter(y => y !== ''); ambito = 'todas las fincas'; }
-    if (v.length < 8) return;
-    v.sort((a, b) => a - b);
-    const c = caja(v), ric = c.q3 - c.q1;
-    if (x < c.q1 - 1.5 * ric || x > c.q3 + 1.5 * ric) {
+    const v = hist.map(r => n_(r[k])).filter(y => y !== '').sort((a, b) => a - b);
+    if (v.length < MIN_HIST) return;
+    const c = caja(v);
+    if (x < c.lo || x > c.hi) {
       const usados = campos.filter(n => d[n] !== undefined && d[n] !== '');
-      out.push({ msg: `${t} ${fmtN(x)} es atípico (habitual ${fmtN(c.q1)}–${fmtN(c.q3)}, ${d.momento}, ${ambito}, n ${v.length}): revisá ${usados.map(n => etiqueta(fEqu.elements[n])).join(' / ')}`, campos: usados });
+      out.push({ msg: `${t} ${fmtN(x)} es atípico para el cuartel ${d.lote} (habitual ${fmtN(c.q1)}–${fmtN(c.q3)}, ${d.momento}/${d.unidad}, n ${v.length}): revisá ${usados.map(n => etiqueta(fEqu.elements[n])).join(' / ')}`, campos: usados });
     }
   });
   return out;

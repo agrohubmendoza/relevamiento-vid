@@ -207,6 +207,16 @@ with sync_playwright() as p:
     cj = pg.evaluate("caja([1, 2, 2, 3, 3, 4, 20])")
     check(cj['med'] == 3 and cj['q1'] == 2 and cj['q3'] == 3.5 and cj['out'] == [20] and cj['bSup'] == 4,
           'Consulta: diagrama de cajas (cuartiles, bigotes 1,5·RIC y atípicos)')
+    rv = pg.evaluate('''(() => {
+      const base = (id, mts, bt) => derivar('Equilibrio', { id, estado: 'ACTIVO', momento: 'Prefloración', unidad: 'Claro', lote: '001', fecha_medicion: '2026-11-20',
+        mts_totales: mts, brotes_totales: bt, chupones: 8, brotes_pitones: 50, brotes_racimos: 55, racimos_totales: 100 });
+      const rows = [base('a', 5, 70), base('b', 5.5, 72), base('c', 6, 68), base('d', 5.2, 75), base('e', 5.8, 71), base('x', 120, 70), base('f', 5.4, '')];
+      const r = revisarEquilibrio(rows), i = r.info, bm = r.kpis.find(k => k.k === 'brotes_m');
+      return { faltaF: i.get('f').faltan, atipX: [...i.get('x').atip.keys()], kpisX: i.get('x').kpis, sinBm: bm.sin, causa: bm.outs.map(o => [o.r.id, o.causa]) };
+    })()''')
+    check(rv['faltaF'] == ['brotes_totales'] and rv['sinBm'] == 1, 'Consulta: marca la variable que falta y cuántos registros quedan afuera del índice')
+    check(rv['atipX'] == ['mts_totales'] and 'Brotes/m' in rv['kpisX'] and ['x', ['mts_totales']] in rv['causa'],
+          'Consulta: identifica el registro atípico y la variable que lo causa')
     pg.click('nav button[data-tab=fen]')
     check('Clon 595' in pg.inner_text('#fFen [name=lote]'), 'formulario: la lista de lotes muestra la selección')
 

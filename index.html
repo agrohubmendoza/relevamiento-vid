@@ -73,11 +73,18 @@ details>div{padding:0 10px 10px}
 .kpi.cajas{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}
 .kpi svg{display:block;width:100%;height:auto;margin:4px 0 2px}
 .kpi .qs{font-size:11px;line-height:1.3}.kpi .qs i{font-style:normal;color:var(--tx)}
+.kpi .qs .fal{color:#9a6200}.kpi .qs .atp{color:var(--bad)}
+.alerta{margin-top:5px;padding:5px 8px;border-radius:8px;font-size:12px;line-height:1.35}
+.alerta.fal{background:#fff4d6;border:1px solid var(--warn);color:#6b4500}
+.alerta.atp{background:#fdecec;border:1px solid var(--bad);color:#8a1c1c}
 .kpi b{display:block;font-size:16px;color:var(--tx)}
 /* Franja MODO PRUEBA (solo con el servidor de prueba) */
 body.prueba{--pb:26px;padding-top:var(--pb)}
 #modoPrueba{position:fixed;top:0;left:0;right:0;height:26px;z-index:50;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;letter-spacing:.08em;color:#111;background:repeating-linear-gradient(-45deg,#ffd000 0 14px,#ffb000 14px 28px);border-bottom:2px solid #111}
 .vieja{color:var(--bad);font-weight:600}
+.m-falta input,.m-falta select,.m-falta textarea,.m-falta .seg span{border-color:var(--bad);box-shadow:0 0 0 1px var(--bad)}
+.m-atip input,.m-atip select{border-color:var(--warn);box-shadow:0 0 0 1px var(--warn);background:#fff8e6}
+small.m-msg{display:block;font-size:12px;margin-top:2px}.m-falta>small.m-msg{color:var(--bad)}.m-atip>small.m-msg{color:#9a5b00}
 @media (max-width:480px){.seg span{font-size:13px;padding:10px 2px}}
 .sw{position:relative;display:inline-block;width:42px;height:24px;flex:0 0 auto}
 .sw input{opacity:0;width:0;height:0;position:absolute}
@@ -232,6 +239,7 @@ body.prueba{--pb:26px;padding-top:var(--pb)}
     <div class="row">
       <label style="margin:0"><input type="checkbox" id="cAbiertas"> Solo fases abiertas</label>
       <label style="margin:0"><input type="checkbox" id="cBajas"> Incluir bajas</label>
+      <label style="margin:0"><input type="checkbox" id="cAlertas"> Solo con alertas</label>
     </div>
   </fieldset>
   <div id="cResumen"></div>
@@ -349,7 +357,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.11';
+const VERSION = '2.12';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -664,16 +672,82 @@ function setEdit(f, row) {
   if (row) $('span', b).innerHTML = `Editando registro <b>${esc(row.id.slice(0, 8))}</b> · ${esc(row.relevador || '')}`;
   $('button[type=submit]', f).textContent = row ? 'Guardar cambios' : 'Guardar registro';
 }
-$$('.cancelEdit').forEach(b => b.onclick = () => { const f = b.closest('form'); setEdit(f, null); f.reset(); valoresIniciales(); marcarLimpio(f); intentarActualizar(); });
+$$('.cancelEdit').forEach(b => b.onclick = () => { const f = b.closest('form'); limpiarMarcas(f); setEdit(f, null); f.reset(); valoresIniciales(); marcarLimpio(f); intentarActualizar(); });
 function valoresIniciales() {
   if (!fFen.fecha_inicio.value) fFen.fecha_inicio.value = hoy();
   if (!fEqu.fecha_medicion.value) fEqu.fecha_medicion.value = hoy();
   llenarFincas(); aplicarMomento();
 }
 
+/* =============================== VALIDACIÓN EN PANTALLA ===============================
+   Rojo = falta un dato obligatorio · Naranja = dato incoherente, fuera de rango o atípico frente a lo histórico */
+const caja_ = el => el.type === 'radio' ? el.closest('.seg').parentElement.querySelector('.seg') : el.closest('div');
+const etiqueta = el => {
+  if (el.type === 'radio') { const l = el.closest('.seg').previousElementSibling; return l ? l.textContent.trim() : el.name; }
+  const l = el.closest('div') && el.closest('div').querySelector('label'); return l ? l.textContent.replace(/\s*\*$/, '').trim() : el.name;
+};
+function limpiarMarcas(f) {
+  $$('.m-falta,.m-atip', f).forEach(x => x.classList.remove('m-falta', 'm-atip'));
+  $$('small.m-msg', f).forEach(x => x.remove());
+}
+function marcar(f, nombre, tipo, msg) {
+  const el = f.elements[nombre]; if (!el) return;
+  const e1 = el.length && !el.tagName ? el[0] : el, cont = e1.type === 'radio' ? e1.closest('.seg').parentElement : e1.closest('div');
+  const box = e1.type === 'radio' ? e1.closest('.seg') : cont;
+  if (tipo === 'falta' || !box.classList.contains('m-falta')) box.classList.add('m-' + tipo);
+  if (msg && !box.querySelector(':scope > small.m-msg')) box.insertAdjacentHTML('beforeend', `<small class="m-msg">${esc(msg)}</small>`);
+}
+// Devuelve los nombres de campos obligatorios vacíos (visibles) y los marca en rojo
+function validarObligatorios(f) {
+  const faltan = [], vistos = new Set();
+  $$('input[required],select[required],textarea[required]', f).forEach(el => {
+    if (el.disabled || vistos.has(el.name)) return;
+    const visible = el.type === 'radio' ? el.closest('.seg').offsetParent !== null : el.offsetParent !== null;
+    if (!visible) return;
+    vistos.add(el.name);
+    const vacio = el.type === 'radio' ? !$$(`input[name="${el.name}"]`, f).some(r => r.checked) : !String(el.value).trim();
+    if (vacio) { faltan.push(etiqueta(el)); marcar(f, el.name, 'falta', 'Falta completar'); }
+  });
+  return faltan;
+}
+$$('#fFen, #fEqu').forEach(f => {
+  f.noValidate = true;
+  f.addEventListener('input', e => { const b = e.target.closest('.m-falta,.m-atip'); if (b) { b.classList.remove('m-falta', 'm-atip'); const m = b.querySelector(':scope > small.m-msg'); if (m) m.remove(); } });
+  f.addEventListener('change', e => { if (e.target.type === 'radio') { const b = e.target.closest('.seg'); b.classList.remove('m-falta'); const m = b.querySelector(':scope > small.m-msg'); if (m) m.remove(); } });
+});
+
+// Compara los índices del registro con los datos descargados del mismo momento (misma finca y variedad si hay suficientes)
+function atipicosHistoricos(d, idExcluir) {
+  const base = vista('Equilibrio').filter(r => r.estado !== 'BAJA' && r.momento === d.momento && r.unidad === d.unidad && r.id !== idExcluir);
+  const variedad = variedadDe(d.finca, d.lote);
+  const mismo = base.filter(r => r.finca === d.finca && r.variedad === variedad);
+  const nuevo = derivar('Equilibrio', Object.assign({}, d)), out = [];
+  KPIS.forEach(([k, t, campos]) => {
+    const x = n_(nuevo[k]); if (x === '') return;
+    let v = mismo.map(r => n_(r[k])).filter(y => y !== '');
+    let ambito = `${d.finca} · ${variedad}`;
+    if (v.length < 8) { v = base.map(r => n_(r[k])).filter(y => y !== ''); ambito = 'todas las fincas'; }
+    if (v.length < 8) return;
+    v.sort((a, b) => a - b);
+    const c = caja(v), ric = c.q3 - c.q1;
+    if (x < c.q1 - 1.5 * ric || x > c.q3 + 1.5 * ric) {
+      const usados = campos.filter(n => d[n] !== undefined && d[n] !== '');
+      out.push({ msg: `${t} ${fmtN(x)} es atípico (habitual ${fmtN(c.q1)}–${fmtN(c.q3)}, ${d.momento}, ${ambito}, n ${v.length}): revisá ${usados.map(n => etiqueta(fEqu.elements[n])).join(' / ')}`, campos: usados });
+    }
+  });
+  return out;
+}
+
 async function guardar(f, check) {
   if (!ses) { mostrarLogin(); return false; }
   const tabla = f.dataset.tabla, d = formData(f), ed = edit[tabla];
+  limpiarMarcas(f);
+  const faltan = validarObligatorios(f);
+  if (faltan.length) {
+    toast('Falta completar: ' + faltan.join(', '), 5000);
+    const primero = $('.m-falta', f); if (primero) primero.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return false;
+  }
   if (!puede(d.finca)) { toast('Sin permiso de edición sobre esa finca'); return false; }
   if (check && !(await check(d))) return false;
   if (ed) {
@@ -700,7 +774,7 @@ const fFen = $('#fFen');
 fFen.onsubmit = async e => {
   e.preventDefault();
   const ok = await guardar(fFen, async d => {
-    if (d.fecha_fin && d.fecha_fin < d.fecha_inicio) { toast('Fecha fin anterior a inicio'); return false; }
+    if (d.fecha_fin && d.fecha_fin < d.fecha_inicio) { marcar(fFen, 'fecha_fin', 'falta', 'Anterior a la fecha de inicio'); toast('Fecha fin anterior a inicio'); return false; }
     return true;
   });
   if (ok) { limpiar(fFen, ['finca', 'lote', 'hilera', 'fase', 'fecha_inicio']); marcarLimpio(fFen); intentarActualizar(); }
@@ -733,15 +807,20 @@ fEqu.onsubmit = async e => {
   e.preventDefault();
   const ok = await guardar(fEqu, async d => {
     const n = k => d[k] === undefined || d[k] === '' ? null : Number(d[k]), w = [];
-    const gt = (a, b, t) => { if (n(a) != null && n(b) != null && n(a) > n(b)) w.push(t); };
+    const gt = (a, b, t) => { if (n(a) != null && n(b) != null && n(a) > n(b)) { w.push(t); marcar(fEqu, a, 'atip', t); marcar(fEqu, b, 'atip', t); } };
     gt('mts_cubiertos', 'mts_totales', 'mts cubiertos > mts totales');
     gt('brotes_racimos', 'brotes_totales', 'brotes con racimos > brotes totales');
     gt('brotes_pitones', 'brotes_totales', 'brotes en pitones > brotes totales');
     gt('chupones', 'brotes_totales', 'chupones > brotes totales');
     gt('racimos_cosechados', 'racimos_totales', 'racimos cosechados > racimos totales');
     gt('pitones', 'yemas', 'yemas < pitones');
-    const r = rangoMts(d.unidad, d.mts_totales); if (r) w.push(r);
-    return !w.length || confirm('Revisar:\n• ' + w.join('\n• ') + '\n\n¿Guardar igual?');
+    const r = rangoMts(d.unidad, d.mts_totales); if (r) { w.push(r); marcar(fEqu, 'mts_totales', 'atip', 'Fuera de rango'); }
+    atipicosHistoricos(d, edit.Equilibrio && edit.Equilibrio.id).forEach(a => { w.push(a.msg); a.campos.forEach(c => marcar(fEqu, c, 'atip', 'Revisar: valor atípico')); });
+    if (!w.length) return true;
+    const primero = $('.m-atip', fEqu); if (primero) primero.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const ok = confirm('Revisar:\n• ' + w.join('\n• ') + '\n\n¿Guardar igual?');
+    if (ok) limpiarMarcas(fEqu);
+    return ok;
   });
   if (ok) {
     const keep = ['finca', 'lote', 'hilera', 'fecha_medicion'];
@@ -777,7 +856,7 @@ $('#bDescargar').onclick = async () => {
     renderConsulta();
   } catch (e) { toast(e.message, 4000); }
 };
-['#cTabla', '#cFinca', '#cVar', '#cSel', '#cLote', '#cSub', '#cAbiertas', '#cBajas'].forEach(s => $(s).addEventListener('change', () => renderConsulta(s)));
+['#cTabla', '#cFinca', '#cVar', '#cSel', '#cLote', '#cSub', '#cAbiertas', '#cBajas', '#cAlertas'].forEach(s => $(s).addEventListener('change', () => renderConsulta(s)));
 
 function opciones(sel, vals, todos = 'Todas') {
   const v = sel.value;
@@ -790,7 +869,7 @@ function cuantil(v, p) { const i = (v.length - 1) * p, lo = Math.floor(i), hi = 
 function caja(v) {                              // v ordenado de menor a mayor
   const q1 = cuantil(v, .25), med = cuantil(v, .5), q3 = cuantil(v, .75), ric = q3 - q1;
   const lo = q1 - 1.5 * ric, hi = q3 + 1.5 * ric, dentro = v.filter(x => x >= lo && x <= hi);
-  return { q1, med, q3, min: v[0], max: v[v.length - 1], bInf: dentro[0], bSup: dentro[dentro.length - 1], out: v.filter(x => x < lo || x > hi) };
+  return { q1, med, q3, lo, hi, min: v[0], max: v[v.length - 1], bInf: dentro[0], bSup: dentro[dentro.length - 1], out: v.filter(x => x < lo || x > hi) };
 }
 function cajaSVG(c, titulo) {
   const W = 200, H = 34, pad = 6, span = (c.max - c.min) || 1, X = x => pad + (x - c.min) / span * (W - 2 * pad), y = 15;
@@ -807,11 +886,71 @@ function cajaSVG(c, titulo) {
     <text x="${W - pad}" y="${H - 1}" font-size="9" fill="#888" text-anchor="end">${fmtN(c.max)}</text>
   </svg>`;
 }
+/* Revisión de datos de Equilibrio: variables importantes vacías y valores atípicos con su causa */
+const VAR_MOM = {                                   // variables importantes de cada momento (racimos cosechados es opcional)
+  Invierno: ['mts_totales', 'mts_cubiertos', 'pitones', 'yemas'],
+  Prefloración: ['mts_totales', 'brotes_totales', 'chupones', 'brotes_pitones', 'brotes_racimos', 'racimos_totales'],
+  Posfloración: ['mts_totales', 'brotes_totales', 'chupones', 'brotes_pitones', 'brotes_racimos', 'racimos_totales'],
+  Cosecha: ['mts_totales', 'racimos_totales', 'peso_cosecha_kg']
+};
+const KPIS = [                                      // [índice, título, variables de las que depende]
+  ['yemas_m', 'Yemas/m', ['yemas', 'mts_totales']], ['yemas_piton', 'Yemas/pitón', ['yemas', 'pitones']],
+  ['cobertura_pct', '% cobertura', ['mts_cubiertos', 'mts_totales']], ['brotes_m', 'Brotes/m', ['brotes_totales', 'mts_totales']],
+  ['fertilidad_rac_brote', 'Racimos/brote', ['racimos_totales', 'brotes_totales']], ['chupones_pct', '% chupones', ['chupones', 'brotes_totales']],
+  ['racimos_m', 'Racimos/m', ['racimos_totales', 'mts_totales']], ['peso_racimo_kg', 'kg/racimo', ['peso_cosecha_kg', 'racimos_totales']],
+  ['kg_m', 'kg/m', ['peso_cosecha_kg', 'mts_totales']]
+];
+const nomVar = k => k.replace(/_/g, ' ').replace('kg', '(kg)').replace('pct', '%');
+function revisarEquilibrio(rows) {
+  const info = new Map(), act = rows.filter(r => r.estado !== 'BAJA');
+  const get = r => { if (!info.has(r.id)) info.set(r.id, { faltan: [], atip: new Map() }); return info.get(r.id); };
+  // 1) faltantes según el momento
+  act.forEach(r => (VAR_MOM[r.momento] || []).forEach(k => { if (n_(r[k]) === '') get(r).faltan.push(k); }));
+  // 2) variables atípicas dentro del mismo momento + unidad (claro y planta no se comparan) y mts fuera de rango
+  const grupos = {};
+  act.forEach(r => (grupos[r.momento + '|' + r.unidad] = grupos[r.momento + '|' + r.unidad] || []).push(r));
+  Object.values(grupos).forEach(g => (VAR_MOM[g[0].momento] || []).forEach(k => {
+    const v = g.map(r => n_(r[k])).filter(x => x !== '').sort((a, b) => a - b);
+    if (v.length < 4) return;                      // con menos de 4 datos no se marcan atípicos
+    const c = caja(v);
+    g.forEach(r => { const x = n_(r[k]); if (x !== '' && (x < c.lo || x > c.hi)) get(r).atip.set(k, `${fmtN(x)} (${x > c.hi ? 'muy alto' : 'muy bajo'} para ${r.momento}/${r.unidad})`); });
+  }));
+  act.forEach(r => { const m = rangoMts(r.unidad, r.mts_totales); if (m) get(r).atip.set('mts_totales', `${fmtN(n_(r.mts_totales))} (fuera de rango ${r.unidad} ${RANGO_MTS[r.unidad].join('–')} m)`); });
+  // 3) índices atípicos: se atribuyen a la variable atípica que los forma
+  const kpis = KPIS.map(([k, t, comp]) => {
+    const aplica = act.filter(r => comp.every(c => (VAR_MOM[r.momento] || []).includes(c)));
+    const con = aplica.filter(r => n_(r[k]) !== ''), sin = aplica.filter(r => n_(r[k]) === '');
+    const faltas = {};
+    sin.forEach(r => comp.forEach(c => { if (n_(r[c]) === '') faltas[c] = (faltas[c] || 0) + 1; }));
+    const v = con.map(r => n_(r[k])).sort((a, b) => a - b);
+    const c = v.length >= 2 ? caja(v) : null, outs = [];
+    if (c && v.length >= 4) con.forEach(r => {
+      const x = n_(r[k]); if (x >= c.lo && x <= c.hi) return;
+      const i = get(r), causa = comp.filter(cc => i.atip.has(cc));
+      (i.kpis = i.kpis || []).push(t);
+      outs.push({ r, x, causa });
+    });
+    return { k, t, v, c, sin: sin.length, faltas, outs };
+  });
+  return { info, kpis };
+}
+const refReg = r => `${r.lote}${r.hilera ? ' H' + r.hilera : ''}${r.planta ? ' P' + r.planta : ''} · ${String(r.fecha_medicion || '').slice(5).split('-').reverse().join('/')}`;
+function alertasHTML(i) {
+  if (!i) return '';
+  let h = '';
+  if (i.faltan.length) h += `<div class="alerta fal">⚠ Falta: ${i.faltan.map(nomVar).join(', ')}</div>`;
+  if (i.atip.size || (i.kpis && i.kpis.length)) {
+    const vs = [...i.atip].map(([k, d]) => `${nomVar(k)} ${d}`);
+    h += `<div class="alerta atp">⚠ Atípico: ${vs.length ? vs.join(' · ') : 'combinación de valores'}${i.kpis && i.kpis.length ? ` → afecta ${i.kpis.join(', ')}` : ''}</div>`;
+  }
+  return h;
+}
 function renderConsulta(origen) {
   if (!ses) return;
   const tabla = $('#cTabla').value, fen = tabla === 'Fenologia';
   $('#espejoInfo').textContent = espejo.fecha ? `Última descarga: ${new Date(espejo.fecha).toLocaleString()}` : 'Sin datos descargados.';
   $('#cAbiertas').closest('label').classList.toggle('hide', !fen);
+  $('#cAlertas').closest('label').classList.toggle('hide', fen);
   $('#lblCSub').textContent = fen ? 'Fase' : 'Momento';
   let rows = vista(tabla);
   // Filtros encadenados: finca → variedad → selección → lote
@@ -831,21 +970,23 @@ function renderConsulta(origen) {
   rows = r3.filter(r => (!l || (r.lote === l && r.plantacion_actual !== false)) && (!s || (fen ? r.fase : r.momento) === s)
     && ($('#cBajas').checked || r.estado !== 'BAJA') && (!fen || !$('#cAbiertas').checked || !r.fecha_fin));
 
-  // Resumen (tendencia central)
-  let res = `<small>${rows.length} registros</small>`;
-  if (!fen && rows.length) {
-    const act = rows.filter(r => r.estado !== 'BAJA');
-    const kp = [['yemas_m', 'Yemas/m'], ['yemas_piton', 'Yemas/pitón'], ['cobertura_pct', '% cobertura'], ['brotes_m', 'Brotes/m'],
-      ['fertilidad_rac_brote', 'Racimos/brote'], ['chupones_pct', '% chupones'], ['racimos_m', 'Racimos/m'], ['peso_racimo_kg', 'kg/racimo'], ['kg_m', 'kg/m']];
-    const conCaja = kp.some(([k]) => act.filter(r => n_(r[k]) !== '').length >= 2);
-    res += `<div class="kpi${conCaja ? ' cajas' : ''}">` + kp.map(([k, t]) => {
-      const v = act.map(r => n_(r[k])).filter(x => x !== '').sort((a, b) => a - b);
-      if (!v.length) return '';
+  // Revisión (faltantes / atípicos) y resumen
+  const rev = fen ? null : revisarEquilibrio(rows);
+  const conAlerta = r => { const i = rev && rev.info.get(r.id); return !!i && (i.faltan.length > 0 || i.atip.size > 0 || !!(i.kpis && i.kpis.length)); };
+  const nAlertas = rev ? rows.filter(conAlerta).length : 0;
+  if (rev && $('#cAlertas').checked) rows = rows.filter(conAlerta);
+  let res = `<small>${rows.length} registros${nAlertas ? ` · <span style="color:var(--bad)">⚠ ${nAlertas} con alertas</span>` : ''}</small>`;
+  if (rev && rows.length) {
+    const ks = rev.kpis.filter(x => x.v.length || x.sin);
+    const conCaja = ks.some(x => x.v.length >= 2);
+    res += `<div class="kpi${conCaja ? ' cajas' : ''}">` + ks.map(({ t, v, c, sin, faltas, outs }) => {
+      const falt = sin ? `<br><span class="fal">⚠ sin dato: ${sin} (falta ${Object.entries(faltas).map(([k, n]) => nomVar(k) + (n > 1 ? ' ×' + n : '')).join(', ')})</span>` : '';
+      if (!v.length) return `<div>${t}<b>—</b><div class="qs">${falt.slice(4)}</div></div>`;
       const m = v.reduce((a, b) => a + b, 0) / v.length;
-      if (v.length < 2) return `<div>${t}<b>${m.toFixed(2)}</b>n 1</div>`;
-      const c = caja(v);
+      if (v.length < 2) return `<div>${t}<b>${m.toFixed(2)}</b><div class="qs">n 1${falt}</div></div>`;
+      const atp = outs.length ? `<br><span class="atp">⚠ atípicos: ${outs.slice(0, 3).map(o => `<i>${fmtN(o.x)}</i> (${esc(refReg(o.r))}${o.causa.length ? ' ← ' + o.causa.map(nomVar).join(', ') : ''})`).join('; ')}${outs.length > 3 ? '…' : ''}</span>` : '';
       return `<div>${t}<b>${m.toFixed(2)} <small style="font-weight:400;font-size:11px;color:var(--mut)">media</small></b>${cajaSVG(c, t)}
-        <div class="qs">Q1 <i>${fmtN(c.q1)}</i> · med <i>${fmtN(c.med)}</i> · Q3 <i>${fmtN(c.q3)}</i> · n ${v.length}${c.out.length ? `<br>atípicos: <i>${c.out.slice(0, 4).map(fmtN).join(', ')}${c.out.length > 4 ? '…' : ''}</i>` : ''}</div></div>`;
+        <div class="qs">Q1 <i>${fmtN(c.q1)}</i> · med <i>${fmtN(c.med)}</i> · Q3 <i>${fmtN(c.q3)}</i> · n ${v.length}${atp}${falt}</div></div>`;
     }).join('') + '</div>';
   }
   $('#cResumen').innerHTML = res;
@@ -855,6 +996,7 @@ function renderConsulta(origen) {
     return `<div class="card">
       ${r._pend ? '<span class="st">pendiente</span> ' : ''}${r.plantacion_actual === false ? '<span class="st gray" title="Anterior al replante: cuenta para su variedad, no para el lote actual">plantación anterior</span> ' : ''}${r.estado === 'BAJA' ? '<span class="st bad">BAJA</span> ' : ''}${resumen(tabla, r)}
       ${r.observaciones ? `<br><small>Obs: ${esc(r.observaciones)}</small>` : ''}
+      ${rev && r.estado !== 'BAJA' ? alertasHTML(rev.info.get(r.id)) : ''}
       ${ed ? `<div class="row">
         ${fen && !r.fecha_fin ? `<input type="date" value="${hoy()}" data-ff="${esc(r.id)}"><button class="btn sm" data-cerrar="${esc(r.id)}">Cerrar fase</button>` : ''}
         <button class="btn sm sec" data-editar="${esc(r.id)}">Editar</button>
@@ -1122,7 +1264,7 @@ async function intentarActualizar() {
   location.reload();
 }
 // Pantalla: pestaña, valores de Fenología/Equilibrio y filtros de Consulta (se restauran tras recargar)
-const FILTROS = ['cTabla', 'cFinca', 'cVar', 'cSel', 'cLote', 'cSub', 'cAbiertas', 'cBajas'];
+const FILTROS = ['cTabla', 'cFinca', 'cVar', 'cSel', 'cLote', 'cSub', 'cAbiertas', 'cBajas', 'cAlertas'];
 function guardarPantalla() {
   try {
     sessionStorage.setItem('pantalla', JSON.stringify({ ts: Date.now(), tab: ($('nav button.on') || {}).dataset.tab,
@@ -1146,7 +1288,7 @@ function restaurarPantalla() {
   });
   const fl = p.filtros || {};
   ['cTabla', 'cFinca', 'cVar', 'cSel', 'cLote', 'cSub'].forEach(id => { if (fl[id] !== undefined) { $('#' + id).value = fl[id]; renderConsulta(id === 'cTabla' ? '#cTabla' : undefined); $('#' + id).value = fl[id]; } });
-  ['cAbiertas', 'cBajas'].forEach(id => $('#' + id).checked = !!fl[id]);
+  ['cAbiertas', 'cBajas', 'cAlertas'].forEach(id => $('#' + id).checked = !!fl[id]);
   if (p.tab && (p.tab !== 'adm' || esAdmin())) irTab(p.tab);
 }
 

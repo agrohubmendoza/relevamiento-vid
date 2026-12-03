@@ -220,6 +220,16 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
     <button class="btn" id="bDescargar">Descargar</button>
     <button class="btn sec sm" id="bCosecha" style="margin-top:8px">Volver a la cosecha en curso</button>
   </div></details>
+  <details id="dExp"><summary>Exportar a Excel</summary><div>
+    <small>Baja un archivo Excel (.xlsx) con Fenología y Equilibrio del período elegido, de las fincas que tenés habilitadas. Con señal trae los datos del servidor; sin señal, lo descargado en el equipo.</small>
+    <div class="g2">
+      <div><label>Desde (fecha de evento)</label><input type="date" id="xDesde"></div>
+      <div><label>Hasta</label><input type="date" id="xHasta"></div>
+      <div class="solo-adm hide"><label>Empresa</label><select id="xEmp"></select></div>
+      <div><label>Finca</label><select id="xFinca"></select></div>
+    </div>
+    <button class="btn" id="bExcel">Descargar Excel</button>
+  </div></details>
   <details id="dVig"><summary>Lotes activos</summary><div>
     <div class="g2">
       <div class="solo-adm hide"><label>Empresa</label><select id="vEmp"></select></div>
@@ -391,7 +401,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.14';
+const VERSION = '2.15';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -882,13 +892,134 @@ function cargarEnFormulario(tabla, row) {
 }
 const NUMS = ['mts_totales', 'mts_cubiertos', 'pitones', 'yemas', 'brotes_totales', 'chupones', 'brotes_pitones', 'brotes_racimos', 'racimos_totales', 'racimos_cosechados', 'peso_cosecha_kg'];
 
+/* =============================== EXCEL (.xlsx) =============================== */
+/* Escritor mínimo de .xlsx (ZIP sin compresión + XML), sin dependencias. hojas: [{nombre, cols, filas}] */
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(b) { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function zip(archivos) {                         // archivos: [[nombre, texto]]
+  const enc = new TextEncoder(), partes = [], central = []; let off = 0;
+  for (const [nombre, texto] of archivos) {
+    const n = enc.encode(nombre), d = enc.encode(texto), crc = crc32(d);
+    const h = new DataView(new ArrayBuffer(30));
+    [[0, 0x04034b50, 4], [4, 20, 2], [6, 0x0800, 2], [8, 0, 2], [10, 0, 2], [12, 0x21, 2], [14, crc, 4], [18, d.length, 4], [22, d.length, 4], [26, n.length, 2], [28, 0, 2]]
+      .forEach(([o, v, l]) => l === 4 ? h.setUint32(o, v, true) : h.setUint16(o, v, true));
+    const c = new DataView(new ArrayBuffer(46));
+    [[0, 0x02014b50, 4], [4, 20, 2], [6, 20, 2], [8, 0x0800, 2], [10, 0, 2], [12, 0, 2], [14, 0x21, 2], [16, crc, 4], [20, d.length, 4], [24, d.length, 4],
+     [28, n.length, 2], [30, 0, 2], [32, 0, 2], [34, 0, 2], [36, 0, 2], [38, 0, 4], [42, off, 4]]
+      .forEach(([o, v, l]) => l === 4 ? c.setUint32(o, v, true) : c.setUint16(o, v, true));
+    partes.push(h, n, d); central.push(c, n); off += 30 + n.length + d.length;
+  }
+  const tam = central.reduce((a, x) => a + x.byteLength, 0), e = new DataView(new ArrayBuffer(22));
+  [[0, 0x06054b50, 4], [8, archivos.length, 2], [10, archivos.length, 2], [12, tam, 4], [16, off, 4]]
+    .forEach(([o, v, l]) => l === 4 ? e.setUint32(o, v, true) : e.setUint16(o, v, true));
+  return new Blob([...partes, ...central, e], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+const xmlEsc = v => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');
+const colXL = n => { let s = ''; n++; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+const EPOCA = Date.UTC(1899, 11, 30);
+function celdaXL(ref, v, col) {
+  if (v === '' || v == null) return '';
+  const s = String(v);
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?$/);
+  if (m && /^(fecha|ultim|creada|expira|recibido)/.test(col)) {
+    const ser = (Date.UTC(+m[1], m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)) - EPOCA) / 864e5;
+    return `<c r="${ref}" s="${m[4] ? 3 : 2}"><v>${ser}</v></c>`;
+  }
+  if (typeof v === 'number' || (/^-?\d+(\.\d+)?$/.test(s) && !['id', 'lote', 'hilera', 'planta', 'seleccion'].includes(col) && s.length < 16))
+    return `<c r="${ref}"><v>${Number(v)}</v></c>`;
+  if (typeof v === 'boolean') return `<c r="${ref}" t="b"><v>${v ? 1 : 0}</v></c>`;
+  return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xmlEsc(s)}</t></is></c>`;
+}
+function hojaXL({ cols, filas }) {
+  const fila = (r, i, est) => `<row r="${i + 1}">` + cols.map((c, j) => est ? `<c r="${colXL(j)}${i + 1}" t="inlineStr" s="1"><is><t>${xmlEsc(c)}</t></is></c>` : celdaXL(colXL(j) + (i + 1), r[c], c)).join('') + '</row>';
+  const ult = colXL(Math.max(cols.length - 1, 0)) + Math.max(filas.length + 1, 1);
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+    + '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
+    + `<cols><col min="1" max="${Math.max(cols.length, 1)}" width="14" customWidth="1"/></cols><sheetData>`
+    + fila(null, 0, true) + filas.map((r, i) => fila(r, i + 1)).join('') + '</sheetData>'
+    + (cols.length ? `<autoFilter ref="A1:${ult}"/>` : '') + '</worksheet>';
+}
+function libroXL(hojas) {
+  const ns = 'http://schemas.openxmlformats.org/', R = ns + 'officeDocument/2006/relationships';
+  const x = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  return zip([
+    ['[Content_Types].xml', x + `<Types xmlns="${ns}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>`
+      + hojas.map((h, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('') + '</Types>'],
+    ['_rels/.rels', x + `<Relationships xmlns="${ns}package/2006/relationships"><Relationship Id="rId1" Type="${R}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ['xl/workbook.xml', x + `<workbook xmlns="${ns}spreadsheetml/2006/main" xmlns:r="${R}"><sheets>` + hojas.map((h, i) => `<sheet name="${xmlEsc(h.nombre)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('') + '</sheets>'
+      + '<definedNames>' + hojas.map((h, i) => h.cols.length ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${xmlEsc(h.nombre)}'!$A$1:$${colXL(h.cols.length - 1)}$${h.filas.length + 1}</definedName>` : '').join('') + '</definedNames></workbook>'],
+    ['xl/_rels/workbook.xml.rels', x + `<Relationships xmlns="${ns}package/2006/relationships">` + hojas.map((h, i) => `<Relationship Id="rId${i + 1}" Type="${R}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')
+      + `<Relationship Id="rId${hojas.length + 1}" Type="${R}/styles" Target="styles.xml"/></Relationships>`],
+    ['xl/styles.xml', x + `<styleSheet xmlns="${ns}spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy hh:mm"/></numFmts>`
+      + '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
+      + '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEFE6EA"/></patternFill></fill></fills>'
+      + '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+      + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+      + '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+      + '<xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'],
+    ...hojas.map((h, i) => [`xl/worksheets/sheet${i + 1}.xml`, hojaXL(h)])
+  ]);
+}
+function bajarArchivo(nombre, blob) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60e3);
+}
+
+/* Exportar a Excel: período (fecha de evento), empresa (admin) y finca; solo las fincas habilitadas del usuario (el servidor lo controla) */
+const OCULTAS_XL = ['plantacion_actual', '_pend'];
+function opcionesExp() {
+  const rs = [...espejo.Fenologia, ...espejo.Equilibrio], vs = Array.isArray(vigentes) ? vigentes : [];
+  if (esAdmin()) opciones($('#xEmp'), [...new Set([...rs, ...vs, ...cat].map(r => r.empresa).filter(Boolean))].sort());
+  const em = esAdmin() ? $('#xEmp').value : '';
+  opciones($('#xFinca'), [...new Set([...rs, ...vs, ...cat].filter(r => r.finca && puede(r.finca) && (!em || r.empresa === em)).map(r => String(r.finca)))].sort());
+}
+$('#dExp').addEventListener('toggle', e => { if (e.target.open) opcionesExp(); });
+$('#xEmp').addEventListener('change', opcionesExp);
+$('#bExcel').onclick = async () => {
+  const desde = $('#xDesde').value, hasta = $('#xHasta').value, finca = $('#xFinca').value, empresa = esAdmin() ? $('#xEmp').value : '';
+  if (desde && hasta && hasta < desde) return toast('"Hasta" es anterior a "Desde"', 3000);
+  const b = $('#bExcel'); b.disabled = true; b.textContent = 'Preparando…';
+  let datos, origen = 'servidor', truncado = false;
+  try {
+    if (navigator.onLine) {
+      try {
+        const j = await api('consulta', { filtros: { desde, hasta, finca, empresa, exportar: true } });
+        datos = j.datos; truncado = j.truncado;
+      } catch (e) { if (!/conex|fetch|network/i.test(e.message)) throw e; }
+    }
+    if (!datos) {
+      origen = 'equipo';
+      const campo = t => t === 'Fenologia' ? 'fecha_inicio' : 'fecha_medicion';
+      datos = Object.fromEntries(['Fenologia', 'Equilibrio'].map(t => [t, vista(t).filter(r => r.estado !== 'BAJA' && puede(r.finca) && (!finca || r.finca === finca) && (!empresa || r.empresa === empresa)
+        && (!desde || !r[campo(t)] || r[campo(t)] >= desde) && (!hasta || !r[campo(t)] || r[campo(t)] <= hasta))]));
+    }
+    const hoja = (nombre, filas) => {
+      const cols = []; filas.forEach(r => Object.keys(r).forEach(k => { if (!cols.includes(k) && !OCULTAS_XL.includes(k)) cols.push(k); }));
+      return { nombre, cols, filas };
+    };
+    const fen = datos.Fenologia || [], equ = datos.Equilibrio || [];
+    const info = [['Usuario', `${ses.perfil.nombre} (${ses.perfil.usuario})`], ['Empresa', esAdmin() ? (empresa || 'todas') : ses.perfil.empresa || ''],
+      ['Finca', finca || 'todas'], ['Desde', desde || 'sin límite'], ['Hasta', hasta || 'sin límite'],
+      ['Origen de los datos', origen === 'servidor' ? 'servidor (planilla)' : 'descargados en el equipo (sin señal)'],
+      ['Registros', `Fenología ${fen.length} · Equilibrio ${equ.length}`], ['Generado', new Date().toLocaleString()], ['App', 'Relevamiento Viñedo ' + VERSION]];
+    if (truncado) info.push(['Atención', 'Se alcanzó el máximo de filas: acotá el período']);
+    const libro = libroXL([hoja('Fenologia', fen), hoja('Equilibrio', equ),
+      { nombre: 'Info', cols: ['dato', 'valor'], filas: info.map(([dato, valor]) => ({ dato, valor })) }]);
+    bajarArchivo(`relevamiento_${(finca || empresa || 'todas').replace(/[^\w-]+/g, '_')}_${desde || 'inicio'}_${hasta || hoy()}.xlsx`, libro);
+    toast(`Excel: ${fen.length} fenología · ${equ.length} equilibrio${origen === 'equipo' ? ' (sin señal: lo descargado en el equipo)' : ''}${truncado ? ' · truncado' : ''}`, 4000);
+  } catch (e) { toast('No se pudo exportar: ' + e.message, 4000); }
+  finally { b.disabled = false; b.textContent = 'Descargar Excel'; }
+};
+
 /* =============================== CONSULTA =============================== */
 $('#dDesde').value = (() => { const d = new Date(); const y = d.getMonth() >= 6 ? d.getFullYear() : d.getFullYear() - 1; return `${y}-07-01`; })();
+$('#xDesde').value = $('#dDesde').value; $('#xHasta').value = hoy();
 /* Descarga. Automática (modo 'cosecha'): la cosecha en curso de cada cuartel según el inicio de su finca + cultivo
    (lo calcula el servidor); se hace al entrar a Consulta con señal. Manual: desde la fecha elegida (temporadas anteriores). */
 const AUTO_MIN = 10 * 60e3, MANUAL_MAX = 12 * 3600e3;
 let descargando = null;
-async function descargar_(modo) {
+async function bajarDatos_(modo) {
   const manual = modo === 'manual';
   // "desde" de respaldo un año atrás: con un servidor anterior (sin filtro de cosecha) no baja toda la historia
   const filtros = manual ? { desde: $('#dDesde').value, finca: $('#dFinca').value.trim() }
@@ -899,9 +1030,9 @@ async function descargar_(modo) {
   await idb.set('espejo', espejo);
   return j;
 }
-function descargar(modo, silencioso) {
+function bajarDatos(modo, silencioso) {
   if (descargando) return descargando;
-  descargando = descargar_(modo).then(j => {
+  descargando = bajarDatos_(modo).then(j => {
     if (!silencioso || j.truncado) toast(`Descargados: ${espejo.Fenologia.length} fenología · ${espejo.Equilibrio.length} equilibrio${j.truncado ? ' (truncado: acotar fechas)' : ''}`, 4000);
   }).catch(e => { if (!silencioso || navigator.onLine) toast('No se pudo descargar: ' + e.message, 4000); })
     .finally(() => { descargando = null; if ($('#con').classList.contains('on')) renderConsulta(); });
@@ -911,10 +1042,10 @@ function descargar(modo, silencioso) {
 function autoDescarga() {
   if (!ses || !ses.token || !navigator.onLine || descargando) return;
   const edad = Date.now() - (espejo.fecha || 0);
-  if (!espejo.fecha || (espejo.modo === 'manual' ? edad > MANUAL_MAX : edad > AUTO_MIN)) descargar('cosecha', true);
+  if (!espejo.fecha || (espejo.modo === 'manual' ? edad > MANUAL_MAX : edad > AUTO_MIN)) bajarDatos('cosecha', true);
 }
-$('#bDescargar').onclick = () => descargar('manual');
-$('#bCosecha').onclick = () => descargar('cosecha');
+$('#bDescargar').onclick = () => bajarDatos('manual');
+$('#bCosecha').onclick = () => bajarDatos('cosecha');
 addEventListener('online', () => { if ($('#con').classList.contains('on')) autoDescarga(); });
 ['#cEmp', '#cTabla', '#cFinca', '#cVar', '#cSel', '#cLote', '#cSub', '#cAbiertas', '#cBajas', '#cAlertas'].forEach(s => $(s).addEventListener('change', () => renderConsulta(s)));
 

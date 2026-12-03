@@ -1,5 +1,5 @@
 /**
- * Relevamiento Viñedo — Backend Apps Script (vinculado a la planilla de Drive) · servidor para la app v2.14
+ * Relevamiento Viñedo — Backend Apps Script (vinculado a la planilla de Drive) · servidor para la app v2.15
  * (si cambia el servidor, actualizar este número para saber qué versión está pegada en cada planilla)
  * Roles: ADMIN / USUARIO · Sesiones por usuario+PIN · Auditoría de todas las gestiones
  *
@@ -20,6 +20,7 @@ const CONFIG = {
   SESION_DIAS: 120,              // duración de la sesión en el equipo (permite trabajar offline)
   MAX_INTENTOS: 5,               // PIN erróneos antes de bloquear el usuario
   MAX_CONSULTA: 2500,            // filas máximas por tabla en una consulta
+  MAX_EXPORTAR: 20000,           // filas máximas por tabla al exportar a Excel
   // Versión mínima de la app que se acepta. Una app más vieja recibe "Actualizá la app" (no pierde nada:
   // los registros quedan en su Cola), se actualiza sola y reenvía. Subirla SOLO cuando la versión nueva
   // ya está publicada en la app. Vacío = acepta cualquier versión.
@@ -170,7 +171,7 @@ let REQ_DISP = '';
 let REQ_VER = '';     // versión de la app que hizo el pedido
 let REQ_USR = null;   // {fila, version_app, ultima_sync} del usuario autenticado (para registrar versión / última sync)
 
-function doGet() { return out_({ ok: true, app: 'Relevamiento Viñedo', servidor: '2.14' }); }
+function doGet() { return out_({ ok: true, app: 'Relevamiento Viñedo', servidor: '2.15' }); }
 
 function doPost(e) {
   AUD_BUF = []; REQ_USR = null; FIN_CACHE = undefined; COS_CACHE = undefined;
@@ -619,21 +620,23 @@ function aSync_(p, b) {
 /** Consulta de todos los registros (lectura para todos los roles) */
 function aConsulta_(p, b) {
   const f = b.filtros || {};
-  const desde = f.desde ? fecha_(f.desde) : null;
+  const desde = f.desde ? fecha_(f.desde) : null, hasta = f.hasta ? fecha_(f.hasta) : null;
+  const max = f.exportar ? CONFIG.MAX_EXPORTAR : CONFIG.MAX_CONSULTA;
   const out = {}, lotes = lotesHist_();
   [SH.FEN, SH.EQU].forEach(n => {
     if (f.tabla && f.tabla !== n) return;
     const t = tabla_(n), campoF = n === SH.FEN ? 'fecha_inicio' : 'fecha_medicion';
     const rows = [];
-    for (let i = t.vals.length - 1; i >= 0 && rows.length < CONFIG.MAX_CONSULTA; i--) {
+    for (let i = t.vals.length - 1; i >= 0 && rows.length < max; i--) {
       const o = obj_(t, i);
       if (o.id === '') continue;
       if (!f.incluirBajas && o.estado === 'BAJA') continue;
       if (f.finca && up_(o.finca) !== up_(f.finca)) continue;
       if (f.lote && up_(o.lote) !== up_(f.lote)) continue;
-      if (!ve_(p, o.finca)) continue;                                   // otra empresa
+      if (f.exportar ? !puede_(p, o.finca) : !ve_(p, o.finca)) continue;   // exportar: solo sus fincas habilitadas · consulta: su empresa
       if (f.empresa && p.rol === 'ADMIN' && empresaDe_(o.finca) !== f.empresa) continue;
       if (desde && isDate_(o[campoF]) && o[campoF] < desde) continue;
+      if (hasta && isDate_(o[campoF]) && o[campoF] > hasta) continue;
       const arr0 = lotes.get(key_(o.finca, o.lote));
       if (f.cosecha === 'actual' && isDate_(o[campoF]) && o[campoF] < inicioCosechaActual_(o.finca, arr0 ? cultivoDe_(arr0[arr0.length - 1]) : '')) continue;
       const r = {};
@@ -648,8 +651,8 @@ function aConsulta_(p, b) {
     }
     out[n] = rows;
   });
-  aud_(p, 'CONSULTA', f.tabla || 'todas', '', f.finca || '', 'OK', f);
-  return { datos: out, truncado: Object.values(out).some(r => r.length >= CONFIG.MAX_CONSULTA) };
+  aud_(p, f.exportar ? 'EXPORTAR' : 'CONSULTA', f.tabla || 'todas', '', f.finca || '', 'OK', f);
+  return { datos: out, truncado: Object.values(out).some(r => r.length >= max) };
 }
 
 /* =================================================================== ADMIN: LOTES */

@@ -8,9 +8,10 @@ Cuando algo se publica en la app real, se mueve a "Hecho".
 - [ ] **Nota de zona horaria en la planilla**: en `setup()`, nota "Hora de Bolivia (UTC−4)" en los encabezados de las columnas con fecha y hora (`fecha_hora_registro`, `fecha_hora_gps`, `recibido_servidor`, `fecha_modificacion`, auditoría). Regla acordada: la app muestra horas en la hora del celular; las fechas de evento nunca se convierten. *Propuesto, falta confirmación de Pablo.* Cambia el servidor.
 - [ ] **Revisar el umbral de GPS de 2 m** con la experiencia de campo (casi todos los registros preguntan "¿Guardar igual?"). Opción: subirlo o dejarlo solo como aviso de color.
 
-## En prueba (v2.14)
+## En prueba (v2.14 + v2.15, se publican juntas)
+- [x] **Exportar a Excel** (.xlsx) del período elegido, solo de las fincas habilitadas del usuario (v2.15). Arregla además la exportación de pendientes a CSV y la plantilla CSV, rotas en la v2.14 de prueba.
 - [x] **Descarga automática de la cosecha en curso** en Consulta, con inicio de cosecha por finca + cultivo (hoja Cosechas, columna cultivo en Lotes). *En `pruebas`, falta que Pablo lo pruebe y diga "publicalo". Cambia el servidor: pegar Code.gs, `setup()` y nueva versión.*
-- [ ] Manual de uso: actualizar la sección **Consulta › Descargar** (ahora es automática) y la fila "No veo datos en Consulta" de Problemas frecuentes.
+- [ ] Manual de uso: actualizar la sección **Consulta › Descargar** (ahora es automática), agregar **Consulta › Exportar a Excel** y corregir la fila "No veo datos en Consulta" de Problemas frecuentes.
 
 ## Documentación
 - [ ] `docs/SISTEMA.md`: actualizar el encabezado (dice versión 2.4) y revisar contra la v2.13 (empresas, plantaciones, lotes activos).

@@ -1,5 +1,5 @@
 /**
- * Relevamiento Viñedo — Backend Apps Script (vinculado a la planilla de Drive) · servidor para la app v2.15
+ * Relevamiento Viñedo — Backend Apps Script (vinculado a la planilla de Drive) · servidor para la app v2.16
  * (si cambia el servidor, actualizar este número para saber qué versión está pegada en cada planilla)
  * Roles: ADMIN / USUARIO · Sesiones por usuario+PIN · Auditoría de todas las gestiones
  *
@@ -171,7 +171,7 @@ let REQ_DISP = '';
 let REQ_VER = '';     // versión de la app que hizo el pedido
 let REQ_USR = null;   // {fila, version_app, ultima_sync} del usuario autenticado (para registrar versión / última sync)
 
-function doGet() { return out_({ ok: true, app: 'Relevamiento Viñedo', servidor: '2.15' }); }
+function doGet() { return out_({ ok: true, app: 'Relevamiento Viñedo', servidor: '2.16' }); }
 
 function doPost(e) {
   AUD_BUF = []; REQ_USR = null; FIN_CACHE = undefined; COS_CACHE = undefined;
@@ -291,7 +291,7 @@ function tabla_(nombre) {
   const vals = n > 0 ? sh.getRange(2, 1, n, h.length).getValues() : [];
   const idx = new Map();
   const kf = nombre === SH.LOT ? r => keyLote_(r[0], r[1], r[HDR.Lotes.indexOf('anio_plantacion')]) : nombre === SH.USR ? r => String(r[0]).toLowerCase()
-    : nombre === SH.FIN ? r => up_(r[0]) : nombre === SH.COS ? r => key_(r[0], r[1]) : r => String(r[0]);
+    : nombre === SH.FIN ? r => up_(r[0]) : nombre === SH.COS ? r => keyCos_(r[0], r[1]) : r => String(r[0]);
   vals.forEach((r, i) => { if (r[0] !== '') idx.set(kf(r), i); });
   return { sh, h, vals, idx, kf, nuevos: [] };
 }
@@ -849,7 +849,9 @@ function aFincaGuardar_(p, b) {
    La cosecha va desde el inicio (día/mes) hasta el día anterior del año siguiente. El inicio se define por
    finca + cultivo en la hoja Cosechas; sin fila → CONFIG.INICIO_COSECHA. Cultivo del cuartel: columna cultivo de
    Lotes (vacío = CONFIG.CULTIVO_DEFECTO). Sin hoja Cosechas (setup sin correr) todo usa el inicio por defecto. */
-const cultivoNorm_ = c => { const s = String(c == null ? '' : c).trim().replace(/\s+/g, ' '); return s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : ''; };
+const cultivoNorm_ = c => String(c == null ? '' : c).trim().replace(/\s+/g, ' ');   // se guarda como lo escribe el administrador
+/* Clave finca + cultivo: sin distinguir mayúsculas ni acentos ('Maíz' = 'maiz') */
+const keyCos_ = (f, c) => up_(f) + '|' + sinAcento_(cultivoNorm_(c) || CONFIG.CULTIVO_DEFECTO);
 const cultivoDe_ = lote => cultivoNorm_(lote && lote.cultivo) || CONFIG.CULTIVO_DEFECTO;
 /* '1/7', '01/07' o una fecha de la planilla → 'DD/MM' (null si no es válido) */
 function diaMes_(v) {
@@ -865,10 +867,10 @@ function cosechas_() {
   if (COS_CACHE !== undefined) return COS_CACHE;
   if (!SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH.COS)) return (COS_CACHE = new Map());
   const T = tabla_(SH.COS), m = new Map();
-  T.vals.forEach((r, i) => { const o = obj_(T, i), dm = diaMes_(o.inicio); if (o.finca !== '' && dm) m.set(key_(o.finca, cultivoNorm_(o.cultivo) || CONFIG.CULTIVO_DEFECTO), dm); });
+  T.vals.forEach((r, i) => { const o = obj_(T, i), dm = diaMes_(o.inicio); if (o.finca !== '' && dm) m.set(keyCos_(o.finca, o.cultivo), dm); });
   return (COS_CACHE = m);
 }
-const inicioCosecha_ = (finca, cultivo) => cosechas_().get(key_(finca, cultivoNorm_(cultivo) || CONFIG.CULTIVO_DEFECTO)) || CONFIG.INICIO_COSECHA;
+const inicioCosecha_ = (finca, cultivo) => cosechas_().get(keyCos_(finca, cultivo)) || CONFIG.INICIO_COSECHA;
 /* Fecha de inicio de la cosecha en curso (hoy) para una finca + cultivo */
 const INI_COS = {};
 function inicioCosechaActual_(finca, cultivo) {
@@ -888,7 +890,7 @@ function cosechasListar_() {
   }
   // combinaciones finca + cultivo que existen en Lotes y no tienen fila: usan el inicio por defecto
   lotesHist_().forEach(arr => {
-    const o = arr[arr.length - 1], c = cultivoDe_(o), k = key_(o.finca, c);
+    const o = arr[arr.length - 1], c = cultivoDe_(o), k = keyCos_(o.finca, c);
     if (!vistos.has(k)) { vistos.add(k); out.push({ finca: String(o.finca), cultivo: c, inicio: CONFIG.INICIO_COSECHA, definido: 'NO (por defecto)' }); }
   });
   return out.sort((a, b) => up_(a.finca).localeCompare(up_(b.finca)) || up_(a.cultivo).localeCompare(up_(b.cultivo)));
@@ -898,11 +900,11 @@ function aCosechaGuardar_(p, b) {
   const d = b.cosecha || {}, finca = String(d.finca || '').trim(), cultivo = cultivoNorm_(d.cultivo) || CONFIG.CULTIVO_DEFECTO, inicio = diaMes_(d.inicio);
   if (!finca) throw new Error('Finca obligatoria');
   if (!inicio) throw new Error('Inicio inválido: escribilo como día/mes, por ejemplo 01/07');
-  const T = tabla_(SH.COS), k = key_(finca, cultivo);
+  const T = tabla_(SH.COS), k = keyCos_(finca, cultivo);
   const prev = T.idx.has(k) ? obj_(T, T.idx.get(k)) : null;
   const o = { finca: prev ? prev.finca : finca, cultivo, inicio, actualizado_por: p.usuario, fecha_actualizacion: new Date() };
   if (prev) {
-    if (diaMes_(prev.inicio) === inicio && cultivoNorm_(prev.cultivo) === cultivo) return { resultado: 'sin cambios' };
+    if (diaMes_(prev.inicio) === inicio && String(prev.cultivo) === cultivo) return { resultado: 'sin cambios' };
     guardar_(T, o); aud_(p, 'COSECHA_MOD', SH.COS, k, o.finca, 'OK', { cultivo, inicio: [diaMes_(prev.inicio) || String(prev.inicio), inicio] });
   } else { guardar_(T, o); aud_(p, 'COSECHA_ALTA', SH.COS, k, o.finca, 'OK', { cultivo, inicio }); }
   flush_(T); COS_CACHE = undefined;

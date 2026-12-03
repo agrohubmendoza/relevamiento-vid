@@ -135,16 +135,16 @@ check({c['finca'] for c in api({'action': 'catalogo', 'token': A})['catalogo']} 
 # ---------- cosecha en curso (inicio por finca + cultivo) ----------
 api({'action': 'lote_guardar', 'token': T, 'lote': {'finca': 'OTR', 'lote': 'L2', 'variedad': 'Arbequina', 'cultivo': 'olivo'}})
 lt = {(l['finca'], l['lote']): l for l in api({'action': 'lotes_listar', 'token': T})['lotes']}
-check(lt[('OTR', 'L2')]['cultivo'] == 'Olivo' and lt[('OTR', 'L1')]['cultivo'] == 'Vid', 'cosecha: cultivo del cuartel (vacío = Vid)')
+check(lt[('OTR', 'L2')]['cultivo'] == 'olivo' and lt[('OTR', 'L1')]['cultivo'] == 'Vid', 'cosecha: cultivo como lo escribe el administrador (vacío = Vid)')
 api({'action': 'lote_guardar', 'token': T, 'dispositivo': 'v2.3 Mozilla', 'lote': {'finca': 'OTR', 'lote': 'L2', 'variedad': 'Arbequina'}}, version=False)
 lt = {(l['finca'], l['lote']): l for l in api({'action': 'lotes_listar', 'token': T})['lotes']}
-check(lt[('OTR', 'L2')]['cultivo'] == 'Olivo', 'cosecha: la app anterior (sin el campo) no borra el cultivo')
+check(lt[('OTR', 'L2')]['cultivo'] == 'olivo', 'cosecha: la app anterior (sin el campo) no borra el cultivo')
 r = api({'action': 'cosecha_guardar', 'token': T, 'cosecha': {'finca': 'OTR', 'cultivo': 'Olivo', 'inicio': '31/02'}})
 check(r.get('ok') is False, 'cosecha: rechaza un inicio inválido')
-r = api({'action': 'cosecha_guardar', 'token': T, 'cosecha': {'finca': 'OTR', 'cultivo': 'olivo', 'inicio': '1/3'}})
+r = api({'action': 'cosecha_guardar', 'token': T, 'cosecha': {'finca': 'OTR', 'cultivo': 'Olivo', 'inicio': '1/3'}})
 check(r.get('resultado') == 'alta', 'cosecha: alta del inicio de finca + cultivo')
 cs = {(x['finca'], x['cultivo']): x for x in api({'action': 'fincas_listar', 'token': T})['cosechas']}
-check(cs[('OTR', 'Olivo')]['inicio'] == '01/03' and cs[('OTR', 'Vid')]['inicio'] == '01/07', 'cosecha: listado con el inicio propio y el de defecto')
+check(cs[('OTR', 'Olivo')]['inicio'] == '01/03' and cs[('OTR', 'Vid')]['inicio'] == '01/07' and ('OTR', 'olivo') not in cs, 'cosecha: listado con el inicio propio y el de defecto (sin duplicar por mayúsculas)')
 api({'action': 'importar', 'token': T, 'tabla': 'Fenologia', 'filas': [
     {'id': 'cos-vid', 'finca': 'OTR', 'lote': 'L1', 'fase': 'Cosecha', 'fecha_inicio': '2026-05-10'},
     {'id': 'cos-oli', 'finca': 'OTR', 'lote': 'L2', 'fase': 'Cosecha', 'fecha_inicio': '2026-05-10'}]})
@@ -226,6 +226,7 @@ with sync_playwright() as p:
     # filtros Variedad y Selección
     pg.select_option('#cTabla', 'Fenologia'); pg.wait_for_timeout(200)
     vals = lambda s: pg.eval_on_selector_all(s + ' option', 'o => o.map(x => x.value).filter(Boolean)')
+    check(vals('#cCul') == ['Vid'], 'consulta: filtro Cultivo (solo los cultivos de los datos)')
     check('Tannat' in vals('#cVar'), 'consulta: filtro Variedad')
     pg.select_option('#cVar', 'Tannat'); pg.wait_for_timeout(200)
     check(vals('#cSel') == ['Masal Chaguaya'], 'consulta: filtro Selección (según la variedad elegida)')
@@ -397,6 +398,8 @@ with sync_playwright() as p:
     with pp.expect_download() as dl:
         pp.click('#bPlantilla')
     check('cultivo' in Path(dl.value.path()).read_text(encoding='utf-8-sig'), 'Admin › Importar: plantilla CSV (con cultivo)')
+    pp.fill('#fLote [name=finca]', 'zzz'); pp.wait_for_timeout(100)
+    check(pp.locator('#dlCulL option').count() == 0, 'cultivo: sin lista fija (finca sin cultivos cargados = sin sugerencias)')
     pp.click('#dUsr summary'); pp.wait_for_timeout(1000)
     th = pp.inner_text('#tUsr tr:first-child')
     check('versión' in th and 'última sincronización' in th, 'Admin › Usuarios: columnas versión y última sincronización')

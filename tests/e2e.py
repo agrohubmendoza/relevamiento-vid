@@ -132,6 +132,30 @@ check(r['resultados'][0]['ok'] is False, 'empresas: no puede cargar en una finca
 check({l['finca'] for l in api({'action': 'lotes_vigentes', 'token': A})['lotes']} == {'OTR'}, 'empresas: lotes activos solo de su empresa')
 check({c['finca'] for c in api({'action': 'catalogo', 'token': A})['catalogo']} == {'OTR'}, 'empresas: para cargar solo aparecen sus fincas')
 
+# ---------- cosecha en curso (inicio por finca + cultivo) ----------
+api({'action': 'lote_guardar', 'token': T, 'lote': {'finca': 'OTR', 'lote': 'L2', 'variedad': 'Arbequina', 'cultivo': 'olivo'}})
+lt = {(l['finca'], l['lote']): l for l in api({'action': 'lotes_listar', 'token': T})['lotes']}
+check(lt[('OTR', 'L2')]['cultivo'] == 'Olivo' and lt[('OTR', 'L1')]['cultivo'] == 'Vid', 'cosecha: cultivo del cuartel (vacío = Vid)')
+api({'action': 'lote_guardar', 'token': T, 'dispositivo': 'v2.3 Mozilla', 'lote': {'finca': 'OTR', 'lote': 'L2', 'variedad': 'Arbequina'}}, version=False)
+lt = {(l['finca'], l['lote']): l for l in api({'action': 'lotes_listar', 'token': T})['lotes']}
+check(lt[('OTR', 'L2')]['cultivo'] == 'Olivo', 'cosecha: la app anterior (sin el campo) no borra el cultivo')
+r = api({'action': 'cosecha_guardar', 'token': T, 'cosecha': {'finca': 'OTR', 'cultivo': 'Olivo', 'inicio': '31/02'}})
+check(r.get('ok') is False, 'cosecha: rechaza un inicio inválido')
+r = api({'action': 'cosecha_guardar', 'token': T, 'cosecha': {'finca': 'OTR', 'cultivo': 'olivo', 'inicio': '1/3'}})
+check(r.get('resultado') == 'alta', 'cosecha: alta del inicio de finca + cultivo')
+cs = {(x['finca'], x['cultivo']): x for x in api({'action': 'fincas_listar', 'token': T})['cosechas']}
+check(cs[('OTR', 'Olivo')]['inicio'] == '01/03' and cs[('OTR', 'Vid')]['inicio'] == '01/07', 'cosecha: listado con el inicio propio y el de defecto')
+api({'action': 'importar', 'token': T, 'tabla': 'Fenologia', 'filas': [
+    {'id': 'cos-vid', 'finca': 'OTR', 'lote': 'L1', 'fase': 'Cosecha', 'fecha_inicio': '2026-05-10'},
+    {'id': 'cos-oli', 'finca': 'OTR', 'lote': 'L2', 'fase': 'Cosecha', 'fecha_inicio': '2026-05-10'}]})
+ids = lambda filtros: {x['id'] for x in api({'action': 'consulta', 'token': T, 'filtros': filtros})['datos']['Fenologia']}
+act = ids({'cosecha': 'actual'})
+check('cos-oli' in act and 'cos-vid' not in act and 'otr-1' in act, 'cosecha: la cosecha en curso depende del inicio de la finca + cultivo')
+check({'cos-vid', 'cos-oli'} <= ids({'desde': '2026-01-01'}), 'cosecha: la descarga por fecha trae temporadas anteriores')
+r = api({'action': 'cosecha_guardar', 'token': T, 'cosecha': {'finca': 'OTR', 'cultivo': 'Olivo', 'inicio': '01/06'}})
+check(r.get('resultado') == 'mod' and 'cos-oli' not in ids({'cosecha': 'actual'}), 'cosecha: al cambiar el inicio cambia lo que se descarga')
+api({'action': 'sync', 'token': T, 'ops': [{'qid': n, 'op': 'baja', 'tabla': 'Fenologia', 'id': i, 'data': {'motivo': 'prueba'}} for n, i in enumerate(['cos-vid', 'cos-oli'])]})
+
 # ---------- permisos en el servidor ----------
 U = api({'action': 'login', 'usuario': 'juan', 'pin': '1234'})['token']
 r = api({'action': 'sync', 'token': U, 'ops': [{'qid': 1, 'op': 'alta', 'tabla': 'Equilibrio', 'id': 'x1', 'data': {
@@ -176,7 +200,10 @@ with sync_playwright() as p:
     check('0 pendientes' in pg.inner_text('#pend'), 'se sincroniza al volver la señal')
 
     # consulta, edición y baja
-    pg.click('nav button[data-tab=con]'); pg.click('#dDesc summary'); pg.fill('#dDesde', '2026-01-01')
+    pg.click('nav button[data-tab=con]'); pg.wait_for_timeout(1200)
+    check('Cosecha en curso' in pg.inner_text('#espejoInfo') and pg.locator('#cLista .card').count() >= 1,
+          'consulta: al entrar descarga sola la cosecha en curso')
+    pg.click('#dDesc summary'); pg.fill('#dDesde', '2026-01-01')
     pg.click('#bDescargar'); pg.wait_for_timeout(1000)
     check(pg.locator('#cLista .card').count() >= 1, 'consulta muestra registros de otras fincas')
     check(pg.locator('#cLista [data-editar]').count() == 0, 'sin botones de edición en finca ajena')

@@ -1,5 +1,5 @@
 /**
- * Relevamiento Viñedo — Backend Apps Script (vinculado a la planilla de Drive) · servidor para la app v2.13
+ * Relevamiento Viñedo — Backend Apps Script (vinculado a la planilla de Drive) · servidor para la app v2.14
  * (si cambia el servidor, actualizar este número para saber qué versión está pegada en cada planilla)
  * Roles: ADMIN / USUARIO · Sesiones por usuario+PIN · Auditoría de todas las gestiones
  *
@@ -26,10 +26,14 @@ const CONFIG = {
   VERSION_MIN: '2.3',
   // Empresa a la que se asignan las fincas y usuarios existentes al migrar (setup) y las fincas nuevas
   // cuando todavía no hay ninguna empresa cargada.
-  EMPRESA_INICIAL: 'Bodega Aranjuez'
+  EMPRESA_INICIAL: 'Bodega Aranjuez',
+  // Cosecha (temporada): del día/mes de inicio hasta el día anterior del año siguiente. Se define por finca + cultivo
+  // en la hoja Cosechas; sin fila, este inicio. Cuartel sin cultivo = CULTIVO_DEFECTO.
+  INICIO_COSECHA: '01/07',
+  CULTIVO_DEFECTO: 'Vid'
 };
 
-const SH = { FEN: 'Fenologia', EQU: 'Equilibrio', LOT: 'Lotes', USR: 'Usuarios', SES: 'Sesiones', AUD: 'Auditoria', FIN: 'Fincas',
+const SH = { FEN: 'Fenologia', EQU: 'Equilibrio', LOT: 'Lotes', USR: 'Usuarios', SES: 'Sesiones', AUD: 'Auditoria', FIN: 'Fincas', COS: 'Cosechas',
   RFEN: 'Resumen_Fenologia', REQU: 'Resumen_Equilibrio' };
 
 const FASES = ['Brotación', 'Floración', 'Cuaje', 'Envero', 'Cosecha', 'Caída de hojas'];
@@ -46,10 +50,11 @@ const BASE = ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'varied
 const HDR = {
   Fenologia: [...BASE, 'fase', 'fecha_inicio', 'fecha_fin', 'duracion_dias', ...GPS, 'observaciones', 'dispositivo', 'recibido_servidor', ...META, 'seleccion', 'anio_plantacion'],
   Equilibrio: [...BASE, 'momento', 'unidad', 'fecha_medicion', ...NUM_EQU, ...DER_EQU, ...GPS, 'observaciones', 'dispositivo', 'recibido_servidor', ...META, 'seleccion', 'anio_plantacion'],
-  Lotes: ['finca', 'lote', 'variedad', 'portainjerto', 'superficie_ha', 'dist_hileras_m', 'dist_plantas_m', 'activo', 'actualizado_por', 'fecha_actualizacion', 'seleccion', 'anio_plantacion'],
+  Lotes: ['finca', 'lote', 'variedad', 'portainjerto', 'superficie_ha', 'dist_hileras_m', 'dist_plantas_m', 'activo', 'actualizado_por', 'fecha_actualizacion', 'seleccion', 'anio_plantacion', 'cultivo'],
   Usuarios: ['usuario', 'nombre', 'rol', 'fincas', 'pin_hash', 'sal', 'activo', 'intentos_fallidos', 'ultimo_acceso', 'actualizado_por', 'fecha_actualizacion',
     'version_app', 'ultima_sync', 'empresa'],
   Fincas: ['finca', 'empresa', 'nombre', 'activo', 'actualizado_por', 'fecha_actualizacion'],
+  Cosechas: ['finca', 'cultivo', 'inicio', 'actualizado_por', 'fecha_actualizacion'],
   Sesiones: ['token_hash', 'usuario', 'creada', 'expira', 'dispositivo', 'activa'],
   Auditoria: ['fecha_hora_servidor', 'usuario', 'rol', 'accion', 'tabla', 'id_registro', 'finca', 'resultado', 'detalle', 'dispositivo', 'version_app']
 };
@@ -58,7 +63,7 @@ const HDR = {
 const INPUT = {
   Fenologia: ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'hilera', 'planta', 'fase', 'fecha_inicio', 'fecha_fin', ...GPS, 'observaciones', 'dispositivo'],
   Equilibrio: ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'hilera', 'planta', 'momento', 'unidad', 'fecha_medicion', ...NUM_EQU, ...GPS, 'observaciones', 'dispositivo'],
-  Lotes: ['finca', 'lote', 'variedad', 'seleccion', 'anio_plantacion', 'portainjerto', 'superficie_ha', 'dist_hileras_m', 'dist_plantas_m', 'activo']
+  Lotes: ['finca', 'lote', 'variedad', 'seleccion', 'anio_plantacion', 'portainjerto', 'superficie_ha', 'dist_hileras_m', 'dist_plantas_m', 'activo', 'cultivo']
 };
 const F_DATE = ['fecha_inicio', 'fecha_fin', 'fecha_medicion'];
 // Plantaciones: cada fila de Lotes es una plantación (finca + lote + año). La nueva rige desde el 1° de octubre de su año.
@@ -72,14 +77,14 @@ function setup() {
   Object.keys(HDR).forEach(n => ensureSheet_(ss, n, HDR[n]));
 
   // Formatos
-  [SH.FEN, SH.EQU, SH.LOT, SH.USR, SH.SES, SH.AUD, SH.FIN].forEach(n => {
+  [SH.FEN, SH.EQU, SH.LOT, SH.USR, SH.SES, SH.AUD, SH.FIN, SH.COS].forEach(n => {
     const sh = ss.getSheetByName(n), h = HDR[n];
     h.forEach((c, i) => {
       const r = sh.getRange(2, i + 1, sh.getMaxRows() - 1, 1);
       if (F_DATE.includes(c)) r.setNumberFormat('yyyy-mm-dd');
       else if (F_DATETIME.includes(c)) r.setNumberFormat('yyyy-mm-dd hh:mm:ss');
       else if (c === 'lat' || c === 'lon') r.setNumberFormat('0.0000000');
-      else if (['id', 'hilera', 'planta', 'lote', 'usuario', 'fincas', 'version_app', 'seleccion'].includes(c)) r.setNumberFormat('@');
+      else if (['id', 'hilera', 'planta', 'lote', 'usuario', 'fincas', 'version_app', 'seleccion', 'inicio'].includes(c)) r.setNumberFormat('@');
     });
   });
 
@@ -156,7 +161,8 @@ const ACCIONES = {
   importar: { admin: true, write: true, fn: aImportar_ },
   auditoria: { admin: true, fn: aAuditoria_ },
   fincas_listar: { admin: true, fn: aFincasListar_ },
-  finca_guardar: { admin: true, write: true, fn: aFincaGuardar_ }
+  finca_guardar: { admin: true, write: true, fn: aFincaGuardar_ },
+  cosecha_guardar: { admin: true, write: true, fn: aCosechaGuardar_ }
 };
 
 let AUD_BUF = [];
@@ -164,10 +170,10 @@ let REQ_DISP = '';
 let REQ_VER = '';     // versión de la app que hizo el pedido
 let REQ_USR = null;   // {fila, version_app, ultima_sync} del usuario autenticado (para registrar versión / última sync)
 
-function doGet() { return out_({ ok: true, app: 'Relevamiento Viñedo', servidor: '2.13' }); }
+function doGet() { return out_({ ok: true, app: 'Relevamiento Viñedo', servidor: '2.14' }); }
 
 function doPost(e) {
-  AUD_BUF = []; REQ_USR = null; FIN_CACHE = undefined;
+  AUD_BUF = []; REQ_USR = null; FIN_CACHE = undefined; COS_CACHE = undefined;
   let lock = null;
   try {
     const body = JSON.parse(e.postData.contents);
@@ -284,7 +290,7 @@ function tabla_(nombre) {
   const vals = n > 0 ? sh.getRange(2, 1, n, h.length).getValues() : [];
   const idx = new Map();
   const kf = nombre === SH.LOT ? r => keyLote_(r[0], r[1], r[HDR.Lotes.indexOf('anio_plantacion')]) : nombre === SH.USR ? r => String(r[0]).toLowerCase()
-    : nombre === SH.FIN ? r => up_(r[0]) : r => String(r[0]);
+    : nombre === SH.FIN ? r => up_(r[0]) : nombre === SH.COS ? r => key_(r[0], r[1]) : r => String(r[0]);
   vals.forEach((r, i) => { if (r[0] !== '') idx.set(kf(r), i); });
   return { sh, h, vals, idx, kf, nuevos: [] };
 }
@@ -451,7 +457,7 @@ function catalogoPara_(p) {
     const o = arr[arr.length - 1];                                  // plantación vigente
     if (up_(o.activo) !== 'NO' && puede_(p, o.finca))
       out.push({ finca: String(o.finca), lote: String(o.lote), variedad: String(o.variedad), seleccion: String(o.seleccion || ''),
-        anio_plantacion: String(o.anio_plantacion || ''), empresa: empresaDe_(o.finca) });
+        anio_plantacion: String(o.anio_plantacion || ''), empresa: empresaDe_(o.finca), cultivo: cultivoDe_(o) });
   });
   return out;
 }
@@ -628,6 +634,8 @@ function aConsulta_(p, b) {
       if (!ve_(p, o.finca)) continue;                                   // otra empresa
       if (f.empresa && p.rol === 'ADMIN' && empresaDe_(o.finca) !== f.empresa) continue;
       if (desde && isDate_(o[campoF]) && o[campoF] < desde) continue;
+      const arr0 = lotes.get(key_(o.finca, o.lote));
+      if (f.cosecha === 'actual' && isDate_(o[campoF]) && o[campoF] < inicioCosechaActual_(o.finca, arr0 ? cultivoDe_(arr0[arr0.length - 1]) : '')) continue;
       const r = {};
       t.h.forEach(c => { if (c !== 'dispositivo') r[c] = fmtOut_(c, o[c]); });
       // plantación según la fecha: variedad/selección de esa plantación; las anteriores no cuentan para el lote actual
@@ -635,6 +643,7 @@ function aConsulta_(p, b) {
       if (pl) Object.assign(r, datosPlantacion_(pl));
       r.plantacion_actual = !arr || pl === arr[arr.length - 1];
       r.empresa = empresaDe_(o.finca);
+      r.cultivo = arr ? cultivoDe_(pl || arr[arr.length - 1]) : CONFIG.CULTIVO_DEFECTO;
       rows.push(r);
     }
     out[n] = rows;
@@ -646,7 +655,7 @@ function aConsulta_(p, b) {
 /* =================================================================== ADMIN: LOTES */
 function aLotesListar_() {
   const T = tabla_(SH.LOT);
-  return { lotes: T.vals.map((r, i) => obj_(T, i)).filter(o => o.finca !== '').map(o => { const r = {}; T.h.forEach(c => r[c] = fmtOut_(c, o[c])); r.empresa = empresaDe_(o.finca); return r; })
+  return { lotes: T.vals.map((r, i) => obj_(T, i)).filter(o => o.finca !== '').map(o => { const r = {}; T.h.forEach(c => r[c] = fmtOut_(c, o[c])); r.empresa = empresaDe_(o.finca); r.cultivo = cultivoDe_(o); return r; })
     .sort((a, b) => key_(a.finca, a.lote).localeCompare(key_(b.finca, b.lote)) || (Number(a.anio_plantacion) || 0) - (Number(b.anio_plantacion) || 0)) };
 }
 
@@ -656,7 +665,7 @@ function loteNorm_(d) {
   if (!o.finca || !o.lote) throw new Error('Finca y lote obligatorios');
   ['superficie_ha', 'dist_hileras_m', 'dist_plantas_m'].forEach(k => { o[k] = num_(o[k]); if (Number.isNaN(o[k])) throw new Error('Número inválido en ' + k); });
   o.activo = up_(o.activo) === 'NO' ? 'NO' : 'SI';
-  o.lote = String(o.lote); o.seleccion = String(o.seleccion);
+  o.lote = String(o.lote); o.seleccion = String(o.seleccion); o.cultivo = cultivoNorm_(o.cultivo);
   if (o.anio_plantacion !== '') {
     const a = Number(String(o.anio_plantacion).trim());
     if (!Number.isInteger(a) || a < 1900 || a > 2100) throw new Error('Año de plantación inválido: ' + o.anio_plantacion);
@@ -695,6 +704,7 @@ function upsertLote_(p, T, d, accion) {
   const prev = i === undefined ? null : obj_(T, i);
   if (prev) { o.finca = prev.finca; o.lote = prev.lote; }   // finca y lote no se renombran (evita huérfanos)
   if (d.seleccion === undefined) o.seleccion = prev ? prev.seleccion : '';   // app vieja / CSV sin la columna: se conserva
+  if (d.cultivo === undefined) o.cultivo = prev ? cultivoNorm_(prev.cultivo) : '';   // app vieja / CSV sin la columna: se conserva
   o.actualizado_por = p.usuario; o.fecha_actualizacion = new Date();
   const k = keyLote_(o.finca, o.lote, o.anio_plantacion);
   if (prev) {
@@ -717,7 +727,7 @@ function aLotesVigentes_(p) {
     if (!ve_(p, o.finca)) return;
     out.push({ finca: String(o.finca), lote: String(o.lote), variedad: String(o.variedad), seleccion: String(o.seleccion || ''),
       anio_plantacion: String(o.anio_plantacion || ''), superficie_ha: o.superficie_ha, activo: up_(o.activo) === 'NO' ? 'NO' : 'SI',
-      puede: puede_(p, o.finca), empresa: empresaDe_(o.finca) });
+      puede: puede_(p, o.finca), empresa: empresaDe_(o.finca), cultivo: cultivoDe_(o) });
   });
   out.sort((a, b) => key_(a.finca, a.lote).localeCompare(key_(b.finca, b.lote)));
   return { lotes: out };
@@ -811,7 +821,8 @@ function aFincasListar_() {
   if (!fincas_()) throw new Error('Falta la hoja Fincas: ejecutá setup() en Apps Script');
   const T = tabla_(SH.FIN);
   return { fincas: T.vals.map((r, i) => obj_(T, i)).filter(o => o.finca !== '').map(o => { const r = {}; T.h.forEach(c => r[c] = fmtOut_(c, o[c])); return r; })
-    .sort((a, b) => String(a.empresa).localeCompare(String(b.empresa)) || up_(a.finca).localeCompare(up_(b.finca))), empresas: empresas_() };
+    .sort((a, b) => String(a.empresa).localeCompare(String(b.empresa)) || up_(a.finca).localeCompare(up_(b.finca))), empresas: empresas_(),
+    cosechas: cosechasListar_(), inicio_defecto: CONFIG.INICIO_COSECHA, cultivo_defecto: CONFIG.CULTIVO_DEFECTO };
 }
 function aFincaGuardar_(p, b) {
   if (!fincas_()) throw new Error('Falta la hoja Fincas: ejecutá setup() en Apps Script');
@@ -828,6 +839,70 @@ function aFincaGuardar_(p, b) {
     guardar_(T, o); aud_(p, 'FINCA_MOD', SH.FIN, o.finca, o.finca, 'OK', det);
   } else { guardar_(T, o); aud_(p, 'FINCA_ALTA', SH.FIN, o.finca, o.finca, 'OK', { empresa, nombre: o.nombre }); }
   flush_(T); FIN_CACHE = undefined;
+  return { resultado: prev ? 'mod' : 'alta' };
+}
+
+/* =================================================================== COSECHAS (temporadas)
+   La cosecha va desde el inicio (día/mes) hasta el día anterior del año siguiente. El inicio se define por
+   finca + cultivo en la hoja Cosechas; sin fila → CONFIG.INICIO_COSECHA. Cultivo del cuartel: columna cultivo de
+   Lotes (vacío = CONFIG.CULTIVO_DEFECTO). Sin hoja Cosechas (setup sin correr) todo usa el inicio por defecto. */
+const cultivoNorm_ = c => { const s = String(c == null ? '' : c).trim().replace(/\s+/g, ' '); return s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : ''; };
+const cultivoDe_ = lote => cultivoNorm_(lote && lote.cultivo) || CONFIG.CULTIVO_DEFECTO;
+/* '1/7', '01/07' o una fecha de la planilla → 'DD/MM' (null si no es válido) */
+function diaMes_(v) {
+  if (isDate_(v)) return Utilities.formatDate(v, CONFIG.TZ, 'dd/MM');
+  const m = String(v == null ? '' : v).trim().match(/^(\d{1,2})[\/\-.](\d{1,2})$/);
+  if (!m) return null;
+  const d = Number(m[1]), mes = Number(m[2]), max = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mes - 1];
+  if (!max || d < 1 || d > max) return null;
+  return String(d).padStart(2, '0') + '/' + String(mes).padStart(2, '0');
+}
+let COS_CACHE;
+function cosechas_() {
+  if (COS_CACHE !== undefined) return COS_CACHE;
+  if (!SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH.COS)) return (COS_CACHE = new Map());
+  const T = tabla_(SH.COS), m = new Map();
+  T.vals.forEach((r, i) => { const o = obj_(T, i), dm = diaMes_(o.inicio); if (o.finca !== '' && dm) m.set(key_(o.finca, cultivoNorm_(o.cultivo) || CONFIG.CULTIVO_DEFECTO), dm); });
+  return (COS_CACHE = m);
+}
+const inicioCosecha_ = (finca, cultivo) => cosechas_().get(key_(finca, cultivoNorm_(cultivo) || CONFIG.CULTIVO_DEFECTO)) || CONFIG.INICIO_COSECHA;
+/* Fecha de inicio de la cosecha en curso (hoy) para una finca + cultivo */
+const INI_COS = {};
+function inicioCosechaActual_(finca, cultivo) {
+  const dm = inicioCosecha_(finca, cultivo);
+  if (INI_COS[dm]) return INI_COS[dm];
+  const hoy = Utilities.formatDate(new Date(), CONFIG.TZ, 'yyyy-MM-dd').split('-').map(Number);
+  const [d, m] = dm.split('/').map(Number);
+  const y = (hoy[1] > m || (hoy[1] === m && hoy[2] >= d)) ? hoy[0] : hoy[0] - 1;
+  return (INI_COS[dm] = fecha_(`${y}-${m}-${d}`));
+}
+function cosechasListar_() {
+  const vistos = new Set(), out = [];
+  cosechas_().forEach((ini, k) => vistos.add(k));
+  if (SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH.COS)) {
+    const T = tabla_(SH.COS);
+    T.vals.forEach((r, i) => { const o = obj_(T, i); if (o.finca !== '') out.push({ finca: String(o.finca), cultivo: cultivoNorm_(o.cultivo) || CONFIG.CULTIVO_DEFECTO, inicio: diaMes_(o.inicio) || String(o.inicio), definido: 'SI' }); });
+  }
+  // combinaciones finca + cultivo que existen en Lotes y no tienen fila: usan el inicio por defecto
+  lotesHist_().forEach(arr => {
+    const o = arr[arr.length - 1], c = cultivoDe_(o), k = key_(o.finca, c);
+    if (!vistos.has(k)) { vistos.add(k); out.push({ finca: String(o.finca), cultivo: c, inicio: CONFIG.INICIO_COSECHA, definido: 'NO (por defecto)' }); }
+  });
+  return out.sort((a, b) => up_(a.finca).localeCompare(up_(b.finca)) || up_(a.cultivo).localeCompare(up_(b.cultivo)));
+}
+function aCosechaGuardar_(p, b) {
+  if (!SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH.COS)) throw new Error('Falta la hoja Cosechas: ejecutá setup() en Apps Script');
+  const d = b.cosecha || {}, finca = String(d.finca || '').trim(), cultivo = cultivoNorm_(d.cultivo) || CONFIG.CULTIVO_DEFECTO, inicio = diaMes_(d.inicio);
+  if (!finca) throw new Error('Finca obligatoria');
+  if (!inicio) throw new Error('Inicio inválido: escribilo como día/mes, por ejemplo 01/07');
+  const T = tabla_(SH.COS), k = key_(finca, cultivo);
+  const prev = T.idx.has(k) ? obj_(T, T.idx.get(k)) : null;
+  const o = { finca: prev ? prev.finca : finca, cultivo, inicio, actualizado_por: p.usuario, fecha_actualizacion: new Date() };
+  if (prev) {
+    if (diaMes_(prev.inicio) === inicio && cultivoNorm_(prev.cultivo) === cultivo) return { resultado: 'sin cambios' };
+    guardar_(T, o); aud_(p, 'COSECHA_MOD', SH.COS, k, o.finca, 'OK', { cultivo, inicio: [diaMes_(prev.inicio) || String(prev.inicio), inicio] });
+  } else { guardar_(T, o); aud_(p, 'COSECHA_ALTA', SH.COS, k, o.finca, 'OK', { cultivo, inicio }); }
+  flush_(T); COS_CACHE = undefined;
   return { resultado: prev ? 'mod' : 'alta' };
 }
 

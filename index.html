@@ -210,13 +210,15 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
 
 <!-- ================= CONSULTA ================= -->
 <section id="con" class="tab">
-  <details id="dDesc"><summary>Descargar datos del servidor</summary><div>
+  <small id="espejoInfo"></small>
+  <details id="dDesc"><summary>Descargar otras temporadas</summary><div>
+    <small>Al entrar a Consulta con señal la app descarga sola la <b>cosecha en curso</b>. Para comparar con temporadas anteriores elegí una fecha más vieja.</small>
     <div class="g2">
       <div><label>Desde (fecha de evento)</label><input type="date" id="dDesde"></div>
       <div><label>Finca (vacío = todas)</label><input id="dFinca"></div>
     </div>
     <button class="btn" id="bDescargar">Descargar</button>
-    <small id="espejoInfo"></small>
+    <button class="btn sec sm" id="bCosecha" style="margin-top:8px">Volver a la cosecha en curso</button>
   </div></details>
   <details id="dVig"><summary>Lotes activos</summary><div>
     <div class="g2">
@@ -268,6 +270,7 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
       <div class="g2">
         <div><label class="req">Finca</label><input name="finca" required></div>
         <div><label class="req">Lote</label><input name="lote" required></div>
+        <div><label>Cultivo</label><input name="cultivo" list="dlCul" placeholder="Vid"></div>
         <div><label>Variedad</label><input name="variedad"></div>
         <div><label>Selección</label><input name="seleccion" placeholder="clon / selección masal"></div>
         <div><label>Año de plantación</label><input name="anio_plantacion" inputmode="numeric" placeholder="ej. 2018"></div>
@@ -297,8 +300,20 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
       <small>El código de finca es único en todo el sistema. Una empresa nueva se crea escribiendo su nombre. Los usuarios ven solo las fincas de su empresa.</small>
       <button class="btn" type="submit">Guardar finca</button>
     </form>
+    <h4 style="margin:16px 0 0">Inicio de cosecha (finca + cultivo)</h4>
+    <small>La cosecha va del día de inicio hasta el día anterior del año siguiente (ej. 01/07 → 30/06). Es lo que la app descarga sola en Consulta. Sin dato: <b id="cosDef">01/07</b>.</small>
+    <div class="scroll" style="margin-top:8px"><table id="tCos"></table></div>
+    <form id="fCos" autocomplete="off">
+      <div class="g2">
+        <div><label class="req">Finca</label><input name="finca" required></div>
+        <div><label>Cultivo</label><input name="cultivo" list="dlCul" placeholder="Vid"></div>
+        <div><label class="req">Inicio (día/mes)</label><input name="inicio" placeholder="01/07" inputmode="numeric" required></div>
+      </div>
+      <button class="btn" type="submit">Guardar inicio de cosecha</button>
+    </form>
   </div></details>
   <datalist id="dlEmp"></datalist>
+  <datalist id="dlCul"><option value="Vid"><option value="Olivo"><option value="Ajo"><option value="Maíz"><option value="Pistacho"></datalist>
 
   <details id="dUsr"><summary>Usuarios</summary><div>
     <button class="btn sec sm" id="bUsr">Actualizar listado</button>
@@ -376,7 +391,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.13';
+const VERSION = '2.14';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -497,7 +512,7 @@ $$('nav button').forEach(b => b.onclick = () => irTab(b.dataset.tab));
 function irTab(t) {
   $$('nav button').forEach(x => x.classList.toggle('on', x.dataset.tab === t));
   $$('.tab').forEach(x => x.classList.toggle('on', x.id === t));
-  if (t === 'con') renderConsulta();
+  if (t === 'con') { renderConsulta(); autoDescarga(); }
   if (t === 'cola') renderCola();
 }
 
@@ -869,15 +884,38 @@ const NUMS = ['mts_totales', 'mts_cubiertos', 'pitones', 'yemas', 'brotes_totale
 
 /* =============================== CONSULTA =============================== */
 $('#dDesde').value = (() => { const d = new Date(); const y = d.getMonth() >= 6 ? d.getFullYear() : d.getFullYear() - 1; return `${y}-07-01`; })();
-$('#bDescargar').onclick = async () => {
-  try {
-    const j = await api('consulta', { filtros: { desde: $('#dDesde').value, finca: $('#dFinca').value.trim() } });
-    espejo = { Fenologia: j.datos.Fenologia || [], Equilibrio: j.datos.Equilibrio || [], fecha: Date.now() };
-    await idb.set('espejo', espejo);
-    toast(`Descargados: ${espejo.Fenologia.length} fenología · ${espejo.Equilibrio.length} equilibrio${j.truncado ? ' (truncado: acotar fechas)' : ''}`, 4000);
-    renderConsulta();
-  } catch (e) { toast(e.message, 4000); }
-};
+/* Descarga. Automática (modo 'cosecha'): la cosecha en curso de cada cuartel según el inicio de su finca + cultivo
+   (lo calcula el servidor); se hace al entrar a Consulta con señal. Manual: desde la fecha elegida (temporadas anteriores). */
+const AUTO_MIN = 10 * 60e3, MANUAL_MAX = 12 * 3600e3;
+let descargando = null;
+async function descargar_(modo) {
+  const manual = modo === 'manual';
+  // "desde" de respaldo un año atrás: con un servidor anterior (sin filtro de cosecha) no baja toda la historia
+  const filtros = manual ? { desde: $('#dDesde').value, finca: $('#dFinca').value.trim() }
+    : { cosecha: 'actual', desde: (() => { const d = new Date(); d.setFullYear(d.getFullYear() - 1); return d.toISOString().slice(0, 10); })() };
+  $('#espejoInfo').textContent = 'Descargando…';
+  const j = await api('consulta', { filtros });
+  espejo = { Fenologia: j.datos.Fenologia || [], Equilibrio: j.datos.Equilibrio || [], fecha: Date.now(), modo: manual ? 'manual' : 'cosecha', desde: manual ? filtros.desde : '' };
+  await idb.set('espejo', espejo);
+  return j;
+}
+function descargar(modo, silencioso) {
+  if (descargando) return descargando;
+  descargando = descargar_(modo).then(j => {
+    if (!silencioso || j.truncado) toast(`Descargados: ${espejo.Fenologia.length} fenología · ${espejo.Equilibrio.length} equilibrio${j.truncado ? ' (truncado: acotar fechas)' : ''}`, 4000);
+  }).catch(e => { if (!silencioso || navigator.onLine) toast('No se pudo descargar: ' + e.message, 4000); })
+    .finally(() => { descargando = null; if ($('#con').classList.contains('on')) renderConsulta(); });
+  return descargando;
+}
+/* Al entrar a Consulta: descarga sola si nunca se descargó o lo descargado es viejo (una descarga manual se respeta 12 h) */
+function autoDescarga() {
+  if (!ses || !ses.token || !navigator.onLine || descargando) return;
+  const edad = Date.now() - (espejo.fecha || 0);
+  if (!espejo.fecha || (espejo.modo === 'manual' ? edad > MANUAL_MAX : edad > AUTO_MIN)) descargar('cosecha', true);
+}
+$('#bDescargar').onclick = () => descargar('manual');
+$('#bCosecha').onclick = () => descargar('cosecha');
+addEventListener('online', () => { if ($('#con').classList.contains('on')) autoDescarga(); });
 ['#cEmp', '#cTabla', '#cFinca', '#cVar', '#cSel', '#cLote', '#cSub', '#cAbiertas', '#cBajas', '#cAlertas'].forEach(s => $(s).addEventListener('change', () => renderConsulta(s)));
 
 function opciones(sel, vals, todos = 'Todas') {
@@ -970,7 +1008,8 @@ function alertasHTML(i) {
 function renderConsulta(origen) {
   if (!ses) return;
   const tabla = $('#cTabla').value, fen = tabla === 'Fenologia';
-  $('#espejoInfo').textContent = espejo.fecha ? `Última descarga: ${new Date(espejo.fecha).toLocaleString()}` : 'Sin datos descargados.';
+  if (!descargando) $('#espejoInfo').textContent = !espejo.fecha ? (navigator.onLine ? 'Sin datos descargados.' : 'Sin datos descargados: entrá a Consulta con señal y se descargan solos.')
+    : `${espejo.modo === 'manual' ? (espejo.desde ? 'Datos desde ' + espejo.desde.split('-').reverse().join('/') : 'Toda la historia') : 'Cosecha en curso'} · descargados ${new Date(espejo.fecha).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}`;
   $('#cAbiertas').closest('label').classList.toggle('hide', !fen);
   $('#cAlertas').closest('label').classList.toggle('hide', fen);
   $('#lblCSub').textContent = fen ? 'Fase' : 'Momento';
@@ -1104,7 +1143,7 @@ let lotesAdm = [];
 $('#bLotes').onclick = async () => {
   try { const j = await api('lotes_listar'); lotesAdm = j.lotes;
     tablaHTML($('#tLotes'), lotesAdm.map(o => Object.assign({}, o, { 'año': o.anio_plantacion })),
-      ['empresa', 'finca', 'lote', 'año', 'variedad', 'seleccion', 'portainjerto', 'superficie_ha', 'activo'], o => {
+      ['empresa', 'finca', 'lote', 'año', 'cultivo', 'variedad', 'seleccion', 'portainjerto', 'superficie_ha', 'activo'], o => {
         const f = $('#fLote'); llenarForm(f, o); f.dataset.anioOriginal = String(o.anio_plantacion ?? ''); f.dataset.editando = '1';
         $('#loteEdit').innerHTML = `Modificando <b>${esc(o.finca)} / ${esc(o.lote)}</b> · plantación ${esc(o.anio_plantacion || 'sin año')}<br>`;
       });
@@ -1127,7 +1166,16 @@ const llenarEmpresas = es => { $('#dlEmp').innerHTML = (es || []).map(e => `<opt
 $('#bFin').onclick = async () => {
   try { const j = await api('fincas_listar'); llenarEmpresas(j.empresas);
     tablaHTML($('#tFin'), j.fincas, ['empresa', 'finca', 'nombre'], o => llenarForm($('#fFin'), o));
+    if (j.inicio_defecto) $('#cosDef').textContent = j.inicio_defecto;
+    tablaHTML($('#tCos'), j.cosechas || [], ['finca', 'cultivo', 'inicio', 'definido'], o => llenarForm($('#fCos'), o));
   } catch (e) { toast(e.message, 4000); }
+};
+$('#fCos').onsubmit = async e => {
+  e.preventDefault();
+  try { const j = await api('cosecha_guardar', { cosecha: formData(e.target) });
+    toast('Inicio de cosecha: ' + j.resultado); e.target.reset(); marcarLimpio(e.target); $('#bFin').click();
+    if (espejo.modo !== 'manual') espejo.fecha = 0;   // la próxima entrada a Consulta vuelve a descargar con el inicio nuevo
+  } catch (err) { toast(err.message, 4000); }
 };
 $('#dFin').addEventListener('toggle', e => { if (e.target.open) $('#bFin').click(); });
 $('#fFin').onsubmit = async e => {
@@ -1159,7 +1207,7 @@ $('#fUsr').onsubmit = async e => {
 
 /* Importación */
 const PLANTILLAS = {
-  Lotes: ['empresa', 'finca', 'lote', 'variedad', 'seleccion', 'anio_plantacion', 'portainjerto', 'superficie_ha', 'dist_hileras_m', 'dist_plantas_m', 'activo'],
+  Lotes: ['empresa', 'finca', 'lote', 'cultivo', 'variedad', 'seleccion', 'anio_plantacion', 'portainjerto', 'superficie_ha', 'dist_hileras_m', 'dist_plantas_m', 'activo'],
   Fenologia: ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'hilera', 'planta', 'fase', 'fecha_inicio', 'fecha_fin', 'lat', 'lon', 'error_h_m', 'altitud_m', 'observaciones'],
   Equilibrio: ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'hilera', 'planta', 'momento', 'unidad', 'fecha_medicion', ...NUMS, 'lat', 'lon', 'error_h_m', 'altitud_m', 'observaciones']
 };

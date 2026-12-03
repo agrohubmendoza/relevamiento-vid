@@ -22,10 +22,13 @@ const CONFIG = {
   // Versión mínima de la app que se acepta. Una app más vieja recibe "Actualizá la app" (no pierde nada:
   // los registros quedan en su Cola), se actualiza sola y reenvía. Subirla SOLO cuando la versión nueva
   // ya está publicada en la app. Vacío = acepta cualquier versión.
-  VERSION_MIN: '2.3'
+  VERSION_MIN: '2.3',
+  // Empresa a la que se asignan las fincas y usuarios existentes al migrar (setup) y las fincas nuevas
+  // cuando todavía no hay ninguna empresa cargada.
+  EMPRESA_INICIAL: 'Bodega Aranjuez'
 };
 
-const SH = { FEN: 'Fenologia', EQU: 'Equilibrio', LOT: 'Lotes', USR: 'Usuarios', SES: 'Sesiones', AUD: 'Auditoria',
+const SH = { FEN: 'Fenologia', EQU: 'Equilibrio', LOT: 'Lotes', USR: 'Usuarios', SES: 'Sesiones', AUD: 'Auditoria', FIN: 'Fincas',
   RFEN: 'Resumen_Fenologia', REQU: 'Resumen_Equilibrio' };
 
 const FASES = ['Brotación', 'Floración', 'Cuaje', 'Envero', 'Cosecha', 'Caída de hojas'];
@@ -44,7 +47,8 @@ const HDR = {
   Equilibrio: [...BASE, 'momento', 'unidad', 'fecha_medicion', ...NUM_EQU, ...DER_EQU, ...GPS, 'observaciones', 'dispositivo', 'recibido_servidor', ...META, 'seleccion', 'anio_plantacion'],
   Lotes: ['finca', 'lote', 'variedad', 'portainjerto', 'superficie_ha', 'dist_hileras_m', 'dist_plantas_m', 'activo', 'actualizado_por', 'fecha_actualizacion', 'seleccion', 'anio_plantacion'],
   Usuarios: ['usuario', 'nombre', 'rol', 'fincas', 'pin_hash', 'sal', 'activo', 'intentos_fallidos', 'ultimo_acceso', 'actualizado_por', 'fecha_actualizacion',
-    'version_app', 'ultima_sync'],
+    'version_app', 'ultima_sync', 'empresa'],
+  Fincas: ['finca', 'empresa', 'nombre', 'activo', 'actualizado_por', 'fecha_actualizacion'],
   Sesiones: ['token_hash', 'usuario', 'creada', 'expira', 'dispositivo', 'activa'],
   Auditoria: ['fecha_hora_servidor', 'usuario', 'rol', 'accion', 'tabla', 'id_registro', 'finca', 'resultado', 'detalle', 'dispositivo', 'version_app']
 };
@@ -67,7 +71,7 @@ function setup() {
   Object.keys(HDR).forEach(n => ensureSheet_(ss, n, HDR[n]));
 
   // Formatos
-  [SH.FEN, SH.EQU, SH.LOT, SH.USR, SH.SES, SH.AUD].forEach(n => {
+  [SH.FEN, SH.EQU, SH.LOT, SH.USR, SH.SES, SH.AUD, SH.FIN].forEach(n => {
     const sh = ss.getSheetByName(n), h = HDR[n];
     h.forEach((c, i) => {
       const r = sh.getRange(2, i + 1, sh.getMaxRows() - 1, 1);
@@ -87,6 +91,7 @@ function setup() {
 
   resumenes_(ss);
   recalcPlantaciones_();     // variedad / selección / año de plantación de cada registro según su fecha
+  migrarEmpresas_();         // fincas y usuarios sin empresa → CONFIG.EMPRESA_INICIAL
 
   // Protección: solo el propietario edita a mano; la app escribe vía script (que corre como propietario)
   Object.keys(HDR).concat([SH.RFEN, SH.REQU]).forEach(n => {
@@ -148,7 +153,9 @@ const ACCIONES = {
   usuarios_listar: { admin: true, fn: aUsuariosListar_ },
   usuario_guardar: { admin: true, write: true, fn: aUsuarioGuardar_ },
   importar: { admin: true, write: true, fn: aImportar_ },
-  auditoria: { admin: true, fn: aAuditoria_ }
+  auditoria: { admin: true, fn: aAuditoria_ },
+  fincas_listar: { admin: true, fn: aFincasListar_ },
+  finca_guardar: { admin: true, write: true, fn: aFincaGuardar_ }
 };
 
 let AUD_BUF = [];
@@ -159,7 +166,7 @@ let REQ_USR = null;   // {fila, version_app, ultima_sync} del usuario autenticad
 function doGet() { return out_({ ok: true, app: 'Relevamiento Viñedo v2' }); }
 
 function doPost(e) {
-  AUD_BUF = []; REQ_USR = null;
+  AUD_BUF = []; REQ_USR = null; FIN_CACHE = undefined;
   let lock = null;
   try {
     const body = JSON.parse(e.postData.contents);
@@ -275,7 +282,8 @@ function tabla_(nombre) {
   const n = sh.getLastRow() - 1;
   const vals = n > 0 ? sh.getRange(2, 1, n, h.length).getValues() : [];
   const idx = new Map();
-  const kf = nombre === SH.LOT ? r => keyLote_(r[0], r[1], r[HDR.Lotes.indexOf('anio_plantacion')]) : nombre === SH.USR ? r => String(r[0]).toLowerCase() : r => String(r[0]);
+  const kf = nombre === SH.LOT ? r => keyLote_(r[0], r[1], r[HDR.Lotes.indexOf('anio_plantacion')]) : nombre === SH.USR ? r => String(r[0]).toLowerCase()
+    : nombre === SH.FIN ? r => up_(r[0]) : r => String(r[0]);
   vals.forEach((r, i) => { if (r[0] !== '') idx.set(kf(r), i); });
   return { sh, h, vals, idx, kf, nuevos: [] };
 }
@@ -322,7 +330,49 @@ function diff_(a, b, campos) {
 /* =================================================================== SESIONES */
 function perfilDe_(u) {
   const fincas = String(u.fincas || '').split(/[,;]/).map(up_).filter(Boolean);
-  return { usuario: String(u.usuario), nombre: u.nombre, rol: up_(u.rol) === 'ADMIN' ? 'ADMIN' : 'USUARIO', fincas };
+  const rol = up_(u.rol) === 'ADMIN' ? 'ADMIN' : 'USUARIO';
+  return { usuario: String(u.usuario), nombre: u.nombre, rol, fincas, empresa: rol === 'ADMIN' ? '' : String(u.empresa || '').trim() };
+}
+
+/* =================================================================== EMPRESAS
+   Cada finca pertenece a una empresa (hoja Fincas; códigos de finca únicos en todo el sistema).
+   USUARIO: ve (consulta, comparativas, lotes activos) las fincas de SU empresa y edita solo las suyas.
+   ADMIN: administrador general, ve todo. Si la hoja Fincas no existe (setup sin correr), todo es una sola empresa. */
+let FIN_CACHE;
+function fincas_() {
+  if (FIN_CACHE !== undefined) return FIN_CACHE;
+  if (!SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH.FIN)) return (FIN_CACHE = null);
+  const T = tabla_(SH.FIN), m = new Map();
+  T.vals.forEach((r, i) => { const o = obj_(T, i); if (o.finca !== '') m.set(up_(o.finca), o); });
+  return (FIN_CACHE = m);
+}
+function empresaDe_(finca) {
+  const m = fincas_(); if (!m) return CONFIG.EMPRESA_INICIAL;
+  const f = m.get(up_(finca)); return f ? String(f.empresa || '').trim() : '';
+}
+function empresas_() { const m = fincas_(); return m ? [...new Set([...m.values()].map(f => String(f.empresa || '').trim()).filter(Boolean))].sort() : [CONFIG.EMPRESA_INICIAL]; }
+function ve_(p, finca) {
+  if (p.rol === 'ADMIN' || !fincas_()) return true;
+  const e = empresaDe_(finca); return e !== '' && e === p.empresa;
+}
+/* Finca nueva al cargar un lote: empresa indicada; si no, la única existente; si no hay ninguna, la inicial */
+function asegurarFinca_(p, finca, empresa) {
+  const m = fincas_(); if (!m || m.has(up_(finca))) return;
+  let e = String(empresa || '').trim();
+  if (!e) { const es = empresas_(); if (es.length > 1) throw new Error(`Finca nueva ${finca}: indicá la empresa (Admin › Fincas)`); e = es[0] || CONFIG.EMPRESA_INICIAL; }
+  const T = tabla_(SH.FIN), o = { finca: String(finca).trim(), empresa: e, nombre: '', activo: 'SI', actualizado_por: p.usuario, fecha_actualizacion: new Date() };
+  guardar_(T, o); flush_(T); m.set(up_(finca), o);
+  aud_(p, 'FINCA_ALTA', SH.FIN, o.finca, o.finca, 'OK', { empresa: e });
+}
+function migrarEmpresas_() {
+  const F = tabla_(SH.FIN), ahora = new Date();
+  const fincas = new Set();
+  [SH.LOT, SH.FEN, SH.EQU].forEach(n => { const T = tabla_(n), i = T.h.indexOf('finca'); T.vals.forEach(r => { if (String(r[i]).trim()) fincas.add(String(r[i]).trim()); }); });
+  fincas.forEach(f => { if (!F.idx.has(up_(f))) guardar_(F, { finca: f, empresa: CONFIG.EMPRESA_INICIAL, nombre: '', activo: 'SI', actualizado_por: 'setup', fecha_actualizacion: ahora }); });
+  flush_(F);
+  const U = tabla_(SH.USR);
+  U.vals.forEach((r, i) => { const u = obj_(U, i); if (u.usuario !== '' && up_(u.rol) !== 'ADMIN' && !String(u.empresa || '').trim()) { u.empresa = CONFIG.EMPRESA_INICIAL; guardar_(U, u); } });
+  FIN_CACHE = undefined;
 }
 
 function auth_(token) {
@@ -343,7 +393,7 @@ function auth_(token) {
 }
 
 function puede_(p, finca) {
-  return p.rol === 'ADMIN' || p.fincas.includes('*') || p.fincas.includes(up_(finca));
+  return p.rol === 'ADMIN' || (ve_(p, finca) && (p.fincas.includes('*') || p.fincas.includes(up_(finca))));
 }
 
 function aLogin_(_, b) {
@@ -400,7 +450,7 @@ function catalogoPara_(p) {
     const o = arr[arr.length - 1];                                  // plantación vigente
     if (up_(o.activo) !== 'NO' && puede_(p, o.finca))
       out.push({ finca: String(o.finca), lote: String(o.lote), variedad: String(o.variedad), seleccion: String(o.seleccion || ''),
-        anio_plantacion: String(o.anio_plantacion || '') });
+        anio_plantacion: String(o.anio_plantacion || ''), empresa: empresaDe_(o.finca) });
   });
   return out;
 }
@@ -574,6 +624,8 @@ function aConsulta_(p, b) {
       if (!f.incluirBajas && o.estado === 'BAJA') continue;
       if (f.finca && up_(o.finca) !== up_(f.finca)) continue;
       if (f.lote && up_(o.lote) !== up_(f.lote)) continue;
+      if (!ve_(p, o.finca)) continue;                                   // otra empresa
+      if (f.empresa && p.rol === 'ADMIN' && empresaDe_(o.finca) !== f.empresa) continue;
       if (desde && isDate_(o[campoF]) && o[campoF] < desde) continue;
       const r = {};
       t.h.forEach(c => { if (c !== 'dispositivo') r[c] = fmtOut_(c, o[c]); });
@@ -581,6 +633,7 @@ function aConsulta_(p, b) {
       const arr = lotes.get(key_(o.finca, o.lote)), pl = arr ? plantacionDe_(arr, o[campoF]) : null;
       if (pl) Object.assign(r, datosPlantacion_(pl));
       r.plantacion_actual = !arr || pl === arr[arr.length - 1];
+      r.empresa = empresaDe_(o.finca);
       rows.push(r);
     }
     out[n] = rows;
@@ -592,7 +645,7 @@ function aConsulta_(p, b) {
 /* =================================================================== ADMIN: LOTES */
 function aLotesListar_() {
   const T = tabla_(SH.LOT);
-  return { lotes: T.vals.map((r, i) => obj_(T, i)).filter(o => o.finca !== '').map(o => { const r = {}; T.h.forEach(c => r[c] = fmtOut_(c, o[c])); return r; })
+  return { lotes: T.vals.map((r, i) => obj_(T, i)).filter(o => o.finca !== '').map(o => { const r = {}; T.h.forEach(c => r[c] = fmtOut_(c, o[c])); r.empresa = empresaDe_(o.finca); return r; })
     .sort((a, b) => key_(a.finca, a.lote).localeCompare(key_(b.finca, b.lote)) || (Number(a.anio_plantacion) || 0) - (Number(b.anio_plantacion) || 0)) };
 }
 
@@ -618,6 +671,7 @@ function loteNorm_(d) {
    Con año (CSV) → modifica la fila de ese año; si el cuartel tiene una sola fila sin año, le completa el año. */
 function upsertLote_(p, T, d, accion) {
   const o = loteNorm_(d), IA = HDR.Lotes.indexOf('anio_plantacion');
+  asegurarFinca_(p, o.finca, d.empresa);
   const filas = T.vals.map((r, i) => i).filter(i => T.vals[i][0] !== '' && key_(T.vals[i][0], T.vals[i][1]) === key_(o.finca, o.lote));
   const anioDe = i => String(T.vals[i][IA] === '' ? '' : T.vals[i][IA]);
   const vigente = filas.slice().sort((a, b) => (Number(anioDe(a)) || 0) - (Number(anioDe(b)) || 0)).pop();
@@ -659,9 +713,10 @@ function aLotesVigentes_(p) {
   const out = [];
   lotesHist_().forEach(arr => {
     const o = arr[arr.length - 1];
+    if (!ve_(p, o.finca)) return;
     out.push({ finca: String(o.finca), lote: String(o.lote), variedad: String(o.variedad), seleccion: String(o.seleccion || ''),
       anio_plantacion: String(o.anio_plantacion || ''), superficie_ha: o.superficie_ha, activo: up_(o.activo) === 'NO' ? 'NO' : 'SI',
-      puede: puede_(p, o.finca) });
+      puede: puede_(p, o.finca), empresa: empresaDe_(o.finca) });
   });
   out.sort((a, b) => key_(a.finca, a.lote).localeCompare(key_(b.finca, b.lote)));
   return { lotes: out };
@@ -708,9 +763,9 @@ function aLoteGuardar_(p, b) {
 function aUsuariosListar_() {
   const T = tabla_(SH.USR);
   return { usuarios: T.vals.map((r, i) => obj_(T, i)).filter(o => o.usuario !== '').map(o => ({
-    usuario: o.usuario, nombre: o.nombre, rol: o.rol, fincas: o.fincas, activo: o.activo,
+    usuario: o.usuario, nombre: o.nombre, rol: o.rol, fincas: o.fincas, activo: o.activo, empresa: String(o.empresa || ''),
     bloqueado: Number(o.intentos_fallidos || 0) >= CONFIG.MAX_INTENTOS, ultimo_acceso: fmtOut_('ultimo_acceso', o.ultimo_acceso),
-    version_app: String(o.version_app || ''), ultima_sync: fmtOut_('ultima_sync', o.ultima_sync) })), version_min: CONFIG.VERSION_MIN };
+    version_app: String(o.version_app || ''), ultima_sync: fmtOut_('ultima_sync', o.ultima_sync) })), version_min: CONFIG.VERSION_MIN, empresas: empresas_() };
 }
 
 function aUsuarioGuardar_(p, b) {
@@ -724,6 +779,15 @@ function aUsuarioGuardar_(p, b) {
   o.rol = up_(d.rol) === 'ADMIN' ? 'ADMIN' : 'USUARIO';
   o.fincas = String(d.fincas || '').split(/[,;]/).map(s => s.trim()).filter(Boolean).join(', ');
   if (o.rol === 'USUARIO' && !o.fincas) throw new Error('Asignar al menos una finca');
+  // empresa: obligatoria para USUARIO (el admin es general); sus fincas tienen que ser de esa empresa
+  // (app anterior sin el campo: conserva la que tenía o, si hay una sola empresa, usa esa)
+  o.empresa = o.rol === 'ADMIN' ? '' : String(d.empresa === undefined || d.empresa === '' ? (o.empresa || (empresas_().length === 1 ? empresas_()[0] : '')) : d.empresa).trim();
+  if (o.rol === 'USUARIO' && fincas_()) {
+    if (!o.empresa) throw new Error('Indicá la empresa del usuario');
+    if (!empresas_().includes(o.empresa)) throw new Error(`Empresa inexistente: ${o.empresa} (cargá primero una finca de esa empresa en Admin › Fincas)`);
+    const ajenas = o.fincas.split(',').map(s => s.trim()).filter(f => f !== '*' && empresaDe_(f) !== o.empresa);
+    if (ajenas.length) throw new Error(`Estas fincas no son de ${o.empresa}: ${ajenas.join(', ')}`);
+  }
   o.activo = up_(d.activo) === 'NO' ? 'NO' : 'SI';
   if (d.pin) { validaPin_(d.pin); o.sal = Utilities.getUuid(); o.pin_hash = hash_(o.sal + d.pin); }
   else if (!prev) throw new Error('PIN obligatorio para usuario nuevo');
@@ -734,11 +798,36 @@ function aUsuarioGuardar_(p, b) {
   const admins = T.vals.map((r, i) => obj_(T, i)).filter(u => u.usuario !== id && up_(u.rol) === 'ADMIN' && u.activo === 'SI').length;
   if (!(o.rol === 'ADMIN' && o.activo === 'SI') && admins === 0) throw new Error('Debe quedar al menos un administrador activo');
 
-  const det = prev ? diff_(prev, o, ['nombre', 'rol', 'fincas', 'activo', 'intentos_fallidos']) : { nombre: o.nombre, rol: o.rol, fincas: o.fincas, activo: o.activo };
+  const det = prev ? diff_(prev, o, ['nombre', 'rol', 'fincas', 'activo', 'intentos_fallidos', 'empresa']) : { nombre: o.nombre, rol: o.rol, fincas: o.fincas, activo: o.activo, empresa: o.empresa };
   if (d.pin) det.pin = 'reseteado';
   guardar_(T, o); flush_(T);
   aud_(p, prev ? 'USUARIO_MOD' : 'USUARIO_ALTA', SH.USR, id, '', 'OK', det);
   return {};
+}
+
+/* =================================================================== ADMIN: FINCAS / EMPRESAS */
+function aFincasListar_() {
+  if (!fincas_()) throw new Error('Falta la hoja Fincas: ejecutá setup() en Apps Script');
+  const T = tabla_(SH.FIN);
+  return { fincas: T.vals.map((r, i) => obj_(T, i)).filter(o => o.finca !== '').map(o => { const r = {}; T.h.forEach(c => r[c] = fmtOut_(c, o[c])); return r; })
+    .sort((a, b) => String(a.empresa).localeCompare(String(b.empresa)) || up_(a.finca).localeCompare(up_(b.finca))), empresas: empresas_() };
+}
+function aFincaGuardar_(p, b) {
+  if (!fincas_()) throw new Error('Falta la hoja Fincas: ejecutá setup() en Apps Script');
+  const d = b.finca || {}, T = tabla_(SH.FIN);
+  const finca = String(d.finca || '').trim(), empresa = String(d.empresa || '').trim();
+  if (!finca) throw new Error('Código de finca obligatorio');
+  if (!empresa) throw new Error('Empresa obligatoria');
+  const prev = T.idx.has(up_(finca)) ? obj_(T, T.idx.get(up_(finca))) : null;
+  const o = { finca: prev ? prev.finca : finca, empresa, nombre: String(d.nombre || '').trim(), activo: up_(d.activo) === 'NO' ? 'NO' : 'SI',
+    actualizado_por: p.usuario, fecha_actualizacion: new Date() };
+  if (prev) {
+    const det = diff_(prev, o, ['empresa', 'nombre', 'activo']);
+    if (!Object.keys(det).length) return { resultado: 'sin cambios' };
+    guardar_(T, o); aud_(p, 'FINCA_MOD', SH.FIN, o.finca, o.finca, 'OK', det);
+  } else { guardar_(T, o); aud_(p, 'FINCA_ALTA', SH.FIN, o.finca, o.finca, 'OK', { empresa, nombre: o.nombre }); }
+  flush_(T); FIN_CACHE = undefined;
+  return { resultado: prev ? 'mod' : 'alta' };
 }
 
 /* =================================================================== ADMIN: IMPORTACIÓN */

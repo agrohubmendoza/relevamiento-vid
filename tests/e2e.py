@@ -106,6 +106,32 @@ eq = {x['id']: x for x in api({'action': 'consulta', 'token': T, 'filtros': {}})
 check(r['resultados'][0]['ok'] and eq['pf-1']['momento'] == 'Posfloración' and eq['pf-1']['fertilidad_rac_brote'] == 1.5,
       'Posfloración: se guarda con las variables e índices de prefloración')
 
+# ---------- varias empresas ----------
+r = api({'action': 'finca_guardar', 'token': T, 'finca': {'finca': 'OTR', 'empresa': 'Otra Bodega', 'nombre': 'Otra finca'}})
+check(r.get('resultado') == 'alta', 'empresas: alta de finca de otra empresa')
+fl = api({'action': 'fincas_listar', 'token': T})
+check({'Santa Ana', 'Chaguaya'} <= {f['finca'] for f in fl['fincas'] if f['empresa'] == 'Bodega Aranjuez'} and fl['empresas'] == ['Bodega Aranjuez', 'Otra Bodega'],
+      'empresas: las fincas existentes quedan en Bodega Aranjuez')
+api({'action': 'lote_guardar', 'token': T, 'lote': {'finca': 'OTR', 'lote': 'L1', 'variedad': 'Malbec'}})
+api({'action': 'importar', 'token': T, 'tabla': 'Fenologia', 'filas': [{'id': 'otr-1', 'finca': 'OTR', 'lote': 'L1', 'fase': 'Floración', 'fecha_inicio': '2026-10-15'}]})
+r = api({'action': 'usuario_guardar', 'token': T, 'usuario': {'usuario': 'ana', 'nombre': 'Ana', 'rol': 'USUARIO', 'empresa': 'Otra Bodega', 'fincas': 'OTR', 'pin': '4321'}})
+check(r.get('ok') is True, 'empresas: alta de usuario de otra empresa')
+r = api({'action': 'usuario_guardar', 'token': T, 'usuario': {'usuario': 'mal', 'nombre': 'Mal', 'rol': 'USUARIO', 'empresa': 'Otra Bodega', 'fincas': 'Santa Ana', 'pin': '1111'}})
+check(r.get('ok') is False and 'Santa Ana' in r['error'], 'empresas: no se puede asignar una finca de otra empresa')
+A = api({'action': 'login', 'usuario': 'ana', 'pin': '4321'})['token']
+Uj = api({'action': 'login', 'usuario': 'juan', 'pin': '1234'})['token']
+fin = lambda tok: {x['finca'] for x in api({'action': 'consulta', 'token': tok, 'filtros': {}})['datos']['Fenologia']}
+check(fin(A) == {'OTR'}, 'empresas: el usuario solo ve las fincas de su empresa')
+check('OTR' not in fin(Uj) and {'Santa Ana', 'Chaguaya'} & fin(Uj), 'empresas: Bodega Aranjuez no ve datos de otra empresa')
+todo = api({'action': 'consulta', 'token': T, 'filtros': {}})['datos']['Fenologia']
+check({'OTR', 'Chaguaya'} <= {x['finca'] for x in todo} and all(x.get('empresa') for x in todo), 'empresas: el administrador general ve todas, con su empresa')
+solo = api({'action': 'consulta', 'token': T, 'filtros': {'empresa': 'Otra Bodega'}})['datos']['Fenologia']
+check({x['finca'] for x in solo} == {'OTR'}, 'empresas: el administrador puede filtrar por empresa')
+r = api({'action': 'sync', 'token': A, 'ops': [{'qid': 1, 'op': 'alta', 'tabla': 'Fenologia', 'id': 'ana-x', 'data': {'finca': 'Santa Ana', 'lote': 'L01', 'fase': 'Envero', 'fecha_inicio': '2026-12-01'}}]})
+check(r['resultados'][0]['ok'] is False, 'empresas: no puede cargar en una finca de otra empresa')
+check({l['finca'] for l in api({'action': 'lotes_vigentes', 'token': A})['lotes']} == {'OTR'}, 'empresas: lotes activos solo de su empresa')
+check({c['finca'] for c in api({'action': 'catalogo', 'token': A})['catalogo']} == {'OTR'}, 'empresas: para cargar solo aparecen sus fincas')
+
 # ---------- permisos en el servidor ----------
 U = api({'action': 'login', 'usuario': 'juan', 'pin': '1234'})['token']
 r = api({'action': 'sync', 'token': U, 'ops': [{'qid': 1, 'op': 'alta', 'tabla': 'Equilibrio', 'id': 'x1', 'data': {
@@ -196,6 +222,7 @@ with sync_playwright() as p:
     check(pg.evaluate("cat.every(c => c.lote !== 'L02' || c.finca !== 'Santa Ana')"), 'lotes activos: inactivado no aparece para cargar')
     pg.click('#dVig summary')
     check(pg.evaluate('pref.accMax') == 2, 'GPS: error horizontal máximo por defecto 2 m')
+    check(pg.locator('#cEmp').is_hidden(), 'empresas: el usuario no ve el filtro Empresa')
     pg.click('nav button[data-tab=equ]'); pg.click('#fEqu span:text-is("Posfloración")'); pg.wait_for_timeout(200)
     vis = pg.eval_on_selector_all('#vars [data-m]:not(.hide) input', 'els => els.map(e => e.name)')
     check(vis == ['mts_totales', 'brotes_totales', 'chupones', 'brotes_pitones', 'brotes_racimos', 'racimos_totales'],
@@ -309,6 +336,9 @@ with sync_playwright() as p:
     check('servidor de PRUEBA' in pp.inner_text('#verTxt'), 'preview: Cuenta indica servidor de PRUEBA')
     pp.click('nav button[data-tab=adm]'); pp.click('#dLotes summary'); pp.wait_for_timeout(1000)
     check('seleccion' in pp.inner_text('#tLotes tr:first-child') and pp.locator('#fLote [name=seleccion]').count() == 1, 'Admin › Lotes: campo Selección')
+    pp.click('#dFin summary'); pp.wait_for_timeout(1000)
+    check('empresa' in pp.inner_text('#tFin tr:first-child') and pp.locator('#fUsr [name=empresa]').count() == 1, 'Admin › Fincas y empresas, y empresa del usuario')
+    check(pp.locator('#cEmp').count() == 1, 'empresas: el administrador tiene el filtro Empresa')
     pp.click('#dUsr summary'); pp.wait_for_timeout(1000)
     th = pp.inner_text('#tUsr tr:first-child')
     check('versión' in th and 'última sincronización' in th, 'Admin › Usuarios: columnas versión y última sincronización')

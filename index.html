@@ -220,6 +220,7 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
   </div></details>
   <details id="dVig"><summary>Lotes activos</summary><div>
     <div class="g2">
+      <div class="solo-adm hide"><label>Empresa</label><select id="vEmp"></select></div>
       <div><label>Finca</label><select id="vFinca"></select></div>
       <div><label>Variedad</label><select id="vVar"></select></div>
     </div>
@@ -229,6 +230,7 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
   </div></details>
   <fieldset><legend>Filtros</legend>
     <div class="g2">
+      <div class="solo-adm hide"><label>Empresa</label><select id="cEmp"></select></div>
       <div><label>Tabla</label><select id="cTabla"><option value="Fenologia">Fenología</option><option value="Equilibrio">Equilibrio</option></select></div>
       <div><label>Finca</label><select id="cFinca"></select></div>
       <div><label>Variedad</label><select id="cVar"></select></div>
@@ -282,6 +284,22 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
     </form>
   </div></details>
 
+  <details id="dFin"><summary>Fincas y empresas</summary><div>
+    <button class="btn sec sm" id="bFin">Actualizar listado</button>
+    <div class="scroll" style="margin-top:8px"><table id="tFin"></table></div>
+    <form id="fFin" autocomplete="off">
+      <h4 style="margin:12px 0 0">Alta / modificación</h4>
+      <div class="g2">
+        <div><label class="req">Finca (código)</label><input name="finca" required></div>
+        <div><label class="req">Empresa</label><input name="empresa" list="dlEmp" required></div>
+        <div><label>Nombre</label><input name="nombre"></div>
+      </div>
+      <small>El código de finca es único en todo el sistema. Una empresa nueva se crea escribiendo su nombre. Los usuarios ven solo las fincas de su empresa.</small>
+      <button class="btn" type="submit">Guardar finca</button>
+    </form>
+  </div></details>
+  <datalist id="dlEmp"></datalist>
+
   <details id="dUsr"><summary>Usuarios</summary><div>
     <button class="btn sec sm" id="bUsr">Actualizar listado</button>
     <div class="scroll" style="margin-top:8px"><table id="tUsr"></table></div>
@@ -293,7 +311,8 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
         <div><label>Rol</label><select name="rol"><option>USUARIO</option><option>ADMIN</option></select></div>
         <div><label>Activo</label><select name="activo"><option>SI</option><option>NO</option></select></div>
       </div>
-      <label>Fincas (separadas por coma; * = todas)</label><input name="fincas" placeholder="Santa Ana, Chaguaya">
+      <label>Empresa (usuarios comunes)</label><input name="empresa" list="dlEmp">
+      <label>Fincas (separadas por coma; * = todas las de su empresa)</label><input name="fincas" placeholder="Santa Ana, Chaguaya">
       <div class="g2">
         <div><label>PIN nuevo (4-8 dígitos)</label><input name="pin" inputmode="numeric" placeholder="vacío = sin cambio"></div>
         <div><label>&nbsp;</label><label style="margin:8px 0"><input type="checkbox" name="desbloquear"> Desbloquear</label></div>
@@ -357,7 +376,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.12';
+const VERSION = '2.13';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -465,7 +484,9 @@ function iniciarSesion() {
   const p = ses.perfil;
   $('#who').textContent = `${p.nombre} · ${p.rol === 'ADMIN' ? 'Admin' : 'Usuario'}`;
   $('#navAdm').classList.toggle('hide', !esAdmin());
+  $$('.solo-adm').forEach(x => x.classList.toggle('hide', !esAdmin()));
   $('#ctaInfo').innerHTML = `<b>${esc(p.nombre)}</b> (${esc(p.usuario)})<br>Rol: ${esc(p.rol)}<br>
+    Empresa: ${esc(esAdmin() ? 'todas (administrador general)' : p.empresa || '—')}<br>
     Fincas con edición: ${esc(p.fincas.includes('*') || esAdmin() ? 'todas' : p.fincas.join(', '))}<br>
     <small>Sesión válida hasta ${new Date(ses.expira).toLocaleDateString()}</small>`;
   llenarFincas(); renderStatus(); renderConsulta();
@@ -567,6 +588,7 @@ function aplicarOp(filas, op) {
   const cambioLote = i >= 0 && UP(base.lote) !== UP(r.lote);
   if (!r.variedad || cambioLote) r.variedad = variedadDe(r.finca, r.lote) || r.variedad;
   if (!r.seleccion || cambioLote) r.seleccion = loteCat(r.finca, r.lote).seleccion || r.seleccion || '';
+  if (!r.empresa) r.empresa = loteCat(r.finca, r.lote).empresa || (ses.perfil.empresa || '');
   if (i >= 0) filas[i] = r; else filas.unshift(r);
 }
 function vista(tabla) {
@@ -856,7 +878,7 @@ $('#bDescargar').onclick = async () => {
     renderConsulta();
   } catch (e) { toast(e.message, 4000); }
 };
-['#cTabla', '#cFinca', '#cVar', '#cSel', '#cLote', '#cSub', '#cAbiertas', '#cBajas', '#cAlertas'].forEach(s => $(s).addEventListener('change', () => renderConsulta(s)));
+['#cEmp', '#cTabla', '#cFinca', '#cVar', '#cSel', '#cLote', '#cSub', '#cAbiertas', '#cBajas', '#cAlertas'].forEach(s => $(s).addEventListener('change', () => renderConsulta(s)));
 
 function opciones(sel, vals, todos = 'Todas') {
   const v = sel.value;
@@ -953,6 +975,8 @@ function renderConsulta(origen) {
   $('#cAlertas').closest('label').classList.toggle('hide', fen);
   $('#lblCSub').textContent = fen ? 'Fase' : 'Momento';
   let rows = vista(tabla);
+  // Empresa (solo el administrador general; al usuario el servidor ya le manda solo su empresa)
+  if (esAdmin()) { opciones($('#cEmp'), [...new Set(rows.map(r => r.empresa).filter(Boolean))].sort()); const em = $('#cEmp').value; if (em) rows = rows.filter(r => r.empresa === em); }
   // Filtros encadenados: finca → variedad → selección → lote
   const lista = (rs, k) => [...new Set(rs.map(r => String(r[k] ?? '')).filter(Boolean))].sort();
   opciones($('#cFinca'), lista(rows, 'finca'));
@@ -1029,6 +1053,7 @@ function renderVigentes() {
   const conInac = esAdmin() && $('#vInac').checked;
   let ls = vigentes.filter(l => conInac || l.activo !== 'NO');
   const lista = (rs, k) => [...new Set(rs.map(r => String(r[k] ?? '')).filter(Boolean))].sort();
+  if (esAdmin()) { opciones($('#vEmp'), lista(ls, 'empresa')); const em = $('#vEmp').value; if (em) ls = ls.filter(l => l.empresa === em); }
   opciones($('#vFinca'), lista(ls, 'finca'));
   const f = $('#vFinca').value; ls = ls.filter(l => !f || l.finca === f);
   opciones($('#vVar'), lista(ls, 'variedad'));
@@ -1064,7 +1089,7 @@ async function cargarVigentes() {
   renderVigentes();
 }
 $('#dVig').addEventListener('toggle', e => { if (e.target.open) { renderVigentes(); cargarVigentes(); } });
-['#vFinca', '#vVar', '#vInac'].forEach(x => $(x).addEventListener('change', renderVigentes));
+['#vEmp', '#vFinca', '#vVar', '#vInac'].forEach(x => $(x).addEventListener('change', renderVigentes));
 
 /* =============================== ADMIN =============================== */
 function tablaHTML(el, rows, cols, onClick) {
@@ -1079,7 +1104,7 @@ let lotesAdm = [];
 $('#bLotes').onclick = async () => {
   try { const j = await api('lotes_listar'); lotesAdm = j.lotes;
     tablaHTML($('#tLotes'), lotesAdm.map(o => Object.assign({}, o, { 'año': o.anio_plantacion })),
-      ['finca', 'lote', 'año', 'variedad', 'seleccion', 'portainjerto', 'superficie_ha', 'activo'], o => {
+      ['empresa', 'finca', 'lote', 'año', 'variedad', 'seleccion', 'portainjerto', 'superficie_ha', 'activo'], o => {
         const f = $('#fLote'); llenarForm(f, o); f.dataset.anioOriginal = String(o.anio_plantacion ?? ''); f.dataset.editando = '1';
         $('#loteEdit').innerHTML = `Modificando <b>${esc(o.finca)} / ${esc(o.lote)}</b> · plantación ${esc(o.anio_plantacion || 'sin año')}<br>`;
       });
@@ -1097,12 +1122,27 @@ $('#fLote').onsubmit = async e => {
   } catch (err) { toast(err.message, 4000); }
 };
 
+/* Fincas y empresas */
+const llenarEmpresas = es => { $('#dlEmp').innerHTML = (es || []).map(e => `<option value="${esc(e)}">`).join(''); };
+$('#bFin').onclick = async () => {
+  try { const j = await api('fincas_listar'); llenarEmpresas(j.empresas);
+    tablaHTML($('#tFin'), j.fincas, ['empresa', 'finca', 'nombre'], o => llenarForm($('#fFin'), o));
+  } catch (e) { toast(e.message, 4000); }
+};
+$('#dFin').addEventListener('toggle', e => { if (e.target.open) $('#bFin').click(); });
+$('#fFin').onsubmit = async e => {
+  e.preventDefault();
+  try { const j = await api('finca_guardar', { finca: formData(e.target) });
+    toast('Finca: ' + j.resultado); e.target.reset(); marcarLimpio(e.target); $('#bFin').click(); vigentes = []; actualizarCatalogo(true);
+  } catch (err) { toast(err.message, 4000); }
+};
+
 /* Usuarios */
 $('#bUsr').onclick = async () => {
-  try { const j = await api('usuarios_listar');
+  try { const j = await api('usuarios_listar'); if (j.empresas) llenarEmpresas(j.empresas);
     tablaHTML($('#tUsr'), j.usuarios.map(u => Object.assign({}, u, { bloqueado: u.bloqueado ? 'SI' : '',
         'versión': u.version_app || '', 'última sincronización': u.ultima_sync || '' })),
-      ['usuario', 'nombre', 'versión', 'última sincronización', 'rol', 'fincas', 'activo', 'bloqueado', 'ultimo_acceso'],
+      ['usuario', 'nombre', 'versión', 'última sincronización', 'empresa', 'rol', 'fincas', 'activo', 'bloqueado', 'ultimo_acceso'],
       o => { llenarForm($('#fUsr'), o); $('#fUsr').pin.value = ''; });
     // versión más vieja que la de este equipo: en rojo
     $$('#tUsr tr[data-i]').forEach(tr => { const v = j.usuarios[tr.dataset.i].version_app, td = tr.children[2];
@@ -1119,7 +1159,7 @@ $('#fUsr').onsubmit = async e => {
 
 /* Importación */
 const PLANTILLAS = {
-  Lotes: ['finca', 'lote', 'variedad', 'seleccion', 'anio_plantacion', 'portainjerto', 'superficie_ha', 'dist_hileras_m', 'dist_plantas_m', 'activo'],
+  Lotes: ['empresa', 'finca', 'lote', 'variedad', 'seleccion', 'anio_plantacion', 'portainjerto', 'superficie_ha', 'dist_hileras_m', 'dist_plantas_m', 'activo'],
   Fenologia: ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'hilera', 'planta', 'fase', 'fecha_inicio', 'fecha_fin', 'lat', 'lon', 'error_h_m', 'altitud_m', 'observaciones'],
   Equilibrio: ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'hilera', 'planta', 'momento', 'unidad', 'fecha_medicion', ...NUMS, 'lat', 'lon', 'error_h_m', 'altitud_m', 'observaciones']
 };
@@ -1264,7 +1304,7 @@ async function intentarActualizar() {
   location.reload();
 }
 // Pantalla: pestaña, valores de Fenología/Equilibrio y filtros de Consulta (se restauran tras recargar)
-const FILTROS = ['cTabla', 'cFinca', 'cVar', 'cSel', 'cLote', 'cSub', 'cAbiertas', 'cBajas', 'cAlertas'];
+const FILTROS = ['cEmp', 'cTabla', 'cFinca', 'cVar', 'cSel', 'cLote', 'cSub', 'cAbiertas', 'cBajas', 'cAlertas'];
 function guardarPantalla() {
   try {
     sessionStorage.setItem('pantalla', JSON.stringify({ ts: Date.now(), tab: ($('nav button.on') || {}).dataset.tab,
@@ -1287,7 +1327,7 @@ function restaurarPantalla() {
     if (f === fEqu) aplicarMomento();
   });
   const fl = p.filtros || {};
-  ['cTabla', 'cFinca', 'cVar', 'cSel', 'cLote', 'cSub'].forEach(id => { if (fl[id] !== undefined) { $('#' + id).value = fl[id]; renderConsulta(id === 'cTabla' ? '#cTabla' : undefined); $('#' + id).value = fl[id]; } });
+  ['cEmp', 'cTabla', 'cFinca', 'cVar', 'cSel', 'cLote', 'cSub'].forEach(id => { if (fl[id] !== undefined) { $('#' + id).value = fl[id]; renderConsulta(id === 'cTabla' ? '#cTabla' : undefined); $('#' + id).value = fl[id]; } });
   ['cAbiertas', 'cBajas', 'cAlertas'].forEach(id => $('#' + id).checked = !!fl[id]);
   if (p.tab && (p.tab !== 'adm' || esAdmin())) irTab(p.tab);
 }

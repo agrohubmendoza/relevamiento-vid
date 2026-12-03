@@ -1,5 +1,6 @@
 /**
- * Relevamiento Viñedo v2 — Backend Apps Script (vinculado a la planilla de Drive)
+ * Relevamiento Viñedo — Backend Apps Script (vinculado a la planilla de Drive) · servidor para la app v2.13
+ * (si cambia el servidor, actualizar este número para saber qué versión está pegada en cada planilla)
  * Roles: ADMIN / USUARIO · Sesiones por usuario+PIN · Auditoría de todas las gestiones
  *
  * 1) Planilla nueva > Extensiones > Apps Script > pegar este archivo.
@@ -163,7 +164,7 @@ let REQ_DISP = '';
 let REQ_VER = '';     // versión de la app que hizo el pedido
 let REQ_USR = null;   // {fila, version_app, ultima_sync} del usuario autenticado (para registrar versión / última sync)
 
-function doGet() { return out_({ ok: true, app: 'Relevamiento Viñedo v2' }); }
+function doGet() { return out_({ ok: true, app: 'Relevamiento Viñedo', servidor: '2.13' }); }
 
 function doPost(e) {
   AUD_BUF = []; REQ_USR = null; FIN_CACHE = undefined;

@@ -68,6 +68,7 @@ No hay despliegue automático. Al modificar `servidor/Code.gs`:
 - `tests/simulador.js`: ejecuta `servidor/Code.gs` con un SpreadsheetApp en memoria (dos instancias: real en `/exec`, prueba en `/exec-pruebas`) y sirve la app imitando Cloudflare Pages (308 de `/index.html`, fallback de subrutas). `http://localhost:8790` hace de app real y `http://127.0.0.1:8790` de preview (MODO PRUEBA). Controles: `/__version?v=X` (publica una versión nueva), `/__min?v=X` (VERSION_MIN del servidor real), `/__dump`. Admin = `admin` / PIN de `ADMIN_PIN_INICIAL`.
 - Pestaña "Sincronización" = id interno `cola` (antes se llamaba Cola). GPS: error horizontal máximo por defecto 2 m (`pref.accMax`, por equipo; quien tenía 15 pasa a 2).
 - `tests/e2e.py`: Playwright. Cubre plantaciones/replante, selección, permisos en servidor, login, alta sin señal + sincronización, consulta, edición, baja, rutas, recursos, auditoría, franja MODO PRUEBA y servidor por dominio, actualización automática (no recarga con formulario a medio completar), versión mínima (rechazo, autoactualización y reenvío) y compatibilidad con la app 2.3.
+- Encabezado de `servidor/Code.gs` y `doGet()` llevan la versión del servidor (hoy 2.13): actualizarla cuando cambie el servidor.
 - Python Playwright debe ser la misma versión que el Playwright de Node instalado (`pip install playwright==<versión>`), así usa el Chromium que ya está en el entorno.
 
 ## Documentación

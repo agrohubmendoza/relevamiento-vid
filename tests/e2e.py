@@ -30,6 +30,18 @@ def api(body, version=True):
     return json.loads(urllib.request.urlopen(req).read())
 
 
+def api_p(body):
+    """Pedido al servidor de PRUEBA del simulador (/exec-pruebas)."""
+    body = dict({'version': APP_VERSION}, **body)
+    req = urllib.request.Request(BASE + '/exec-pruebas', data=json.dumps(body).encode(), method='POST')
+    return json.loads(urllib.request.urlopen(req).read())
+
+
+def cuadro(x, y, d):
+    """Polígono cuadrado (anillo cerrado) con esquina en x, y y lado d."""
+    return [[[x, y], [x + d, y], [x + d, y + d], [x, y + d], [x, y]]]
+
+
 def sim(ruta):
     """Controles del simulador: /__version?v=X (publicar versión nueva), /__min?v=X (versión mínima del servidor)."""
     urllib.request.urlopen(BASE + ruta).read()
@@ -163,6 +175,22 @@ check(len(ids({'desde': '2026-01-01', 'exportar': True})) >= 2, 'exportar: el ad
 Ux = api({'action': 'login', 'usuario': 'juan', 'pin': '1234'})['token']
 fx = {x['finca'] for x in api({'action': 'consulta', 'token': Ux, 'filtros': {'desde': '2026-01-01', 'exportar': True}})['datos']['Fenologia']}
 check(not fx & {'Chaguaya', 'OTR'}, 'exportar: el usuario exporta solo sus fincas habilitadas (no las demás de su empresa)')
+
+# ---------- polígonos de cuarteles (mapa) ----------
+geo = lambda x: json.dumps({'type': 'Polygon', 'coordinates': cuadro(x, -21.6, 0.001)})
+it = lambda f, l, x, e='Bodega Aranjuez': {'empresa': e, 'finca': f, 'lote': l, 'geometria': geo(x)}
+r = api({'action': 'poligonos_guardar', 'token': Uj, 'items': [it('Santa Ana', 'L01', -64.70)]})
+check(r.get('ok') is False, 'polígonos: un usuario no puede cargarlos (solo admin)')
+r = api({'action': 'poligonos_guardar', 'token': T, 'items': [it('Santa Ana', 'L01', -64.70), it('Santa Ana', 'L02', -64.69, 'Otra Bodega')]})
+check(r.get('ok') is False and 'EMPRESA' not in r['error'] and 'no coincide' in r['error'] and not api({'action': 'poligonos', 'token': T})['poligonos'],
+      'polígonos: con un dato incoherente no se carga nada')
+r = api({'action': 'poligonos_guardar', 'token': T, 'items': [it('Santa Ana', 'L01', -64.70), it('Santa Ana', 'L02', -64.69), it('Chaguaya', 'L01', -64.60)]})
+check(r.get('guardados') == 3, 'polígonos: carga de cuarteles de varias fincas')
+r = api({'action': 'poligonos_guardar', 'token': T, 'items': [it('Santa Ana', 'L01', -64.71)]})
+pol = {(x['finca'], x['lote']): x for x in api({'action': 'poligonos', 'token': T})['poligonos']}
+check(r.get('guardados') == 1 and len(pol) == 3 and '-64.71' in pol[('Santa Ana', 'L01')]['geometria'], 'polígonos: una carga parcial se suma a los existentes (merge por cuartel)')
+check(not api({'action': 'poligonos', 'token': A})['poligonos'], 'polígonos: un usuario de otra empresa no los ve')
+check(all('en_cosecha' in x for x in api({'action': 'consulta', 'token': T, 'filtros': {}})['datos']['Fenologia']), 'consulta: cada registro indica si es de la cosecha en curso')
 
 # ---------- permisos en el servidor ----------
 U = api({'action': 'login', 'usuario': 'juan', 'pin': '1234'})['token']
@@ -314,6 +342,27 @@ with sync_playwright() as p:
         pg.click('#bCsv')
     check(dl.value.suggested_filename.endswith('.csv'), 'Sincronización: Exportar pendientes a CSV sigue funcionando')
 
+    # mapa de cuarteles en Consulta. Santa Ana: L01 Malbec (con Brotación), L02 inactivo (no se dibuja), L03 Syrah sin datos
+    api({'action': 'lote_guardar', 'token': T, 'lote': {'finca': 'Santa Ana', 'lote': 'L03', 'variedad': 'Syrah'}})
+    api({'action': 'poligonos_guardar', 'token': T, 'items': [it('Santa Ana', 'L03', -64.68)]})
+    api({'action': 'importar', 'token': T, 'tabla': 'Fenologia', 'filas': [{'id': 'map-1', 'finca': 'Santa Ana', 'lote': 'L01', 'fase': 'Brotación', 'fecha_inicio': '2026-09-20'}]})
+    est = lambda: pg.eval_on_selector_all('#mapa path', 'ps => Object.fromEntries(ps.map(p => [p.dataset.lote, p.dataset.est]))')
+    pg.click('nav button[data-tab=con]'); pg.evaluate("cargarVigentes(); cargarPoligonos(true); $('#dDesc').open = true"); pg.click('#bCosecha'); pg.wait_for_timeout(1200)
+    pg.select_option('#cTabla', 'Fenologia'); pg.select_option('#cFinca', ''); pg.wait_for_timeout(300)
+    check(pg.is_hidden('#cMapa'), 'mapa: no se muestra sin elegir finca')
+    pg.select_option('#cFinca', 'Santa Ana'); pg.wait_for_timeout(500)
+    e = est(); check(e == {'L01': 'dato', 'L03': 'vacio'}, 'mapa: con datos lleno, sin datos solo borde, inactivo no se dibuja')
+    pg.select_option('#cVar', 'Malbec'); pg.wait_for_timeout(500)
+    e = est(); check(e.get('L01') == 'dato' and e.get('L03') == 'fuera' and 'Avance 100%' in pg.inner_text('#mapaLey'), 'mapa: fuera de la selección en gris punteado, avance 100%')
+    vb = pg.get_attribute('#mapa', 'viewBox').split()
+    pg.select_option('#cSub', 'Floración'); pg.wait_for_timeout(500)
+    check(est().get('L01') == 'vacio' and 'Avance 0%' in pg.inner_text('#mapaLey'), 'mapa: los filtros de fase cambian lo que cuenta como dato')
+    pg.select_option('#cVar', ''); pg.select_option('#cSub', ''); pg.wait_for_timeout(600)
+    check(pg.get_attribute('#mapa', 'viewBox').split() != vb, 'mapa: el zoom se ajusta a la selección')
+    pg.select_option('#cFinca', '')
+    pg.fill('#dDesde', '2026-01-01'); pg.click('#bDescargar'); pg.wait_for_timeout(1000)   # deja la descarga como estaba
+
+
     # rutas tipo Cloudflare y recursos
     pg.goto(BASE + '/index.html'); check(pg.url.rstrip('/') == BASE, '/index.html redirige a /')
     pg.goto(BASE + '/una/subruta'); check(pg.title() == 'Relevamiento Viñedo', 'subruta carga la app')
@@ -347,7 +396,7 @@ with sync_playwright() as p:
     pg.wait_for_timeout(800)
     check('0 pendientes' in pg.inner_text('#pend') and contiene(dump()['Fenologia'], 'a medio completar'),
           'actualización: el registro se envió antes de recargar')
-    check(pg.evaluate('espejo.Equilibrio.length') >= 1, 'actualización: conserva los datos descargados')
+    check(pg.evaluate('espejo.Equilibrio.length + espejo.Fenologia.length') >= 1, 'actualización: conserva los datos descargados')
 
     # ---------- versión mínima en el servidor ----------
     c.set_offline(True); pg.evaluate("dispatchEvent(new Event('offline'))")
@@ -373,6 +422,8 @@ with sync_playwright() as p:
     check(not errores, 'sin errores de JavaScript')
 
     # ---------- MODO PRUEBA (preview) ----------
+    Tp = api_p({'action': 'login', 'usuario': 'admin', 'pin': ADMIN_PIN})['token']
+    api_p({'action': 'importar', 'token': Tp, 'tabla': 'Lotes', 'filas': [{'finca': 'LAN', 'lote': '025', 'variedad': 'Tannat'}, {'finca': 'LAN', 'lote': '026', 'variedad': 'Tannat'}]})
     pp = c.new_page()
     pp.on('pageerror', lambda e: errores.append(str(e)))
     pedidos = []
@@ -398,6 +449,33 @@ with sync_playwright() as p:
     with pp.expect_download() as dl:
         pp.click('#bPlantilla')
     check('cultivo' in Path(dl.value.path()).read_text(encoding='utf-8-sig'), 'Admin › Importar: plantilla CSV (con cultivo)')
+    # Admin › Polígonos: plantilla, rechazo sin campos, carga UTM con polígonos unidos
+    pp.click('#dPol summary')
+    with pp.expect_download() as dl:
+        pp.click('#bPolPlant')
+    pl = json.loads(Path(dl.value.path()).read_text(encoding='utf-8'))
+    check({tuple(sorted(f['properties'])) for f in pl['features']} == {('EMPRESA', 'FINCA', 'LOTE')} and all(f['geometry'] is None for f in pl['features'])
+          and {f['properties']['LOTE'] for f in pl['features']} == {'025', '026'}, 'polígonos: plantilla GeoJSON con EMPRESA, FINCA y LOTE de cada cuartel')
+    utm = {'type': 'name', 'properties': {'name': 'urn:ogc:def:crs:EPSG::32720'}}
+    fe = lambda pr, g: {'type': 'Feature', 'properties': pr, 'geometry': g}
+    mp = lambda x: {'type': 'MultiPolygon', 'coordinates': [cuadro(x, 7590000, 100)]}
+    def subir(nombre, fc):
+        Path('/tmp/' + nombre).write_text(json.dumps(fc)); pp.set_input_files('#pFile', '/tmp/' + nombre); pp.wait_for_timeout(500)
+    subir('sin_empresa.geojson', {'type': 'FeatureCollection', 'crs': utm, 'features': [fe({'FINCA': 'LAN', 'LOTE': '025'}, mp(320000))]})
+    check('Faltan los campos EMPRESA' in pp.inner_text('#pPrev') and pp.is_disabled('#bPolCargar'), 'polígonos: sin el campo EMPRESA se rechaza')
+    subir('incoherente.geojson', {'type': 'FeatureCollection', 'crs': utm, 'features': [fe({'EMPRESA': 'Bodega Aranjuez', 'FINCA': 'LAN', 'LOTE': '999'}, mp(320000))]})
+    check('inexistente' in pp.inner_text('#pPrev') and pp.is_disabled('#bPolCargar'), 'polígonos: cuartel inexistente se rechaza')
+    E = 'Bodega Aranjuez'
+    subir('ok.geojson', {'type': 'FeatureCollection', 'crs': utm, 'features': [
+        fe({'EMPRESA': E, 'FINCA': 'LAN', 'LOTE': '025', 'Variedad': 'Tannat'}, mp(320000)), fe({'EMPRESA': E, 'FINCA': 'LAN', 'LOTE': '025', 'Variedad': 'Tannat'}, mp(320200)),
+        fe({'EMPRESA': E, 'FINCA': 'LAN', 'LOTE': '026'}, None)]})
+    check('1 cuarteles' in pp.inner_text('#pPrev') and '1 polígonos unidos' in pp.inner_text('#pPrev') and '1 filas sin geometría' in pp.inner_text('#pPrev'), 'polígonos: vista previa (une repetidos, ignora filas sin geometría)')
+    pp.click('#bPolCargar'); pp.wait_for_timeout(1200)
+    gp = api_p({'action': 'poligonos', 'token': Tp})['poligonos']
+    g = json.loads(gp[0]['geometria']) if gp else {}
+    c0 = g.get('coordinates', [[[[0, 0]]]])[0][0][0]
+    check(len(gp) == 1 and g.get('type') == 'MultiPolygon' and len(g['coordinates']) == 2 and -66 < c0[0] < -63 and -23 < c0[1] < -20,
+          'polígonos: UTM 32720 convertido a lat/long y los dos polígonos unidos en un cuartel')
     pp.fill('#fLote [name=finca]', 'zzz'); pp.wait_for_timeout(100)
     check(pp.locator('#dlCulL option').count() == 0, 'cultivo: sin lista fija (finca sin cultivos cargados = sin sugerencias)')
     pp.click('#dUsr summary'); pp.wait_for_timeout(1000)

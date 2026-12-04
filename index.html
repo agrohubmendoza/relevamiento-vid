@@ -68,6 +68,9 @@ details>div{padding:0 10px 10px}
 #login{position:fixed;inset:0;top:var(--pb);background:var(--v);z-index:30;display:flex;align-items:center;justify-content:center;padding:20px}
 #login .box{background:#fff;border-radius:14px;padding:18px;width:100%;max-width:360px}
 #login h2{margin:0 0 4px;color:var(--v)}
+#cMapa svg{width:100%;height:320px;background:#fafafa;border:1px solid #ddd;border-radius:10px;display:block}
+#cMapa .ley{font-size:12px;color:var(--mut);margin:4px 0 8px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
+#cMapa .ley i{display:inline-block;width:14px;height:10px;margin-right:4px;vertical-align:-1px}
 .kpi{display:grid;grid-template-columns:repeat(auto-fill,minmax(105px,1fr));gap:6px;margin:8px 0}
 .kpi>div{background:#fff;border:1px solid #ddd;border-radius:8px;padding:6px;font-size:12px;color:var(--mut)}
 .kpi.cajas{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}
@@ -259,6 +262,10 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
       <label style="margin:0"><input type="checkbox" id="cAlertas"> Solo con alertas</label>
     </div>
   </fieldset>
+  <div id="cMapa" class="hide">
+    <svg id="mapa" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" aria-label="Mapa de cuarteles"></svg>
+    <div class="ley" id="mapaLey"></div>
+  </div>
   <div id="cResumen"></div>
   <div id="cLista"></div>
 </section>
@@ -349,6 +356,17 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
     </form>
   </div></details>
 
+  <details id="dPol"><summary>Polígonos de cuarteles (mapa)</summary><div>
+    <small>El GeoJSON lleva exactamente los campos <b>EMPRESA</b>, <b>FINCA</b> y <b>LOTE</b>, con los mismos códigos que la tabla de lotes. SRC: EPSG:4326 o UTM (ej. 32720). Si falta un campo o un valor no coincide, no se carga nada. Cada cuartel cargado reemplaza su polígono anterior; los demás quedan como estaban. Varios polígonos del mismo cuartel se unen.</small>
+    <div class="row" style="margin-top:8px">
+      <button class="btn sec sm" id="bPolPlant">Plantilla GeoJSON (sin polígonos)</button>
+      <button class="btn sec sm" id="bPolExp">Descargar polígonos cargados</button>
+    </div>
+    <label>Archivo GeoJSON</label><input type="file" id="pFile" accept=".geojson,.json,application/geo+json,application/json">
+    <div id="pPrev"></div>
+    <button class="btn" id="bPolCargar" disabled>Cargar polígonos</button>
+  </div></details>
+
   <details id="dImp"><summary>Importar tablas existentes</summary><div>
     <label>Tabla destino</label>
     <select id="iTabla"><option value="Lotes">Lotes</option><option value="Fenologia">Fenología</option><option value="Equilibrio">Equilibrio</option></select>
@@ -404,7 +422,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.16';
+const VERSION = '2.17';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -525,7 +543,7 @@ $$('nav button').forEach(b => b.onclick = () => irTab(b.dataset.tab));
 function irTab(t) {
   $$('nav button').forEach(x => x.classList.toggle('on', x.dataset.tab === t));
   $$('.tab').forEach(x => x.classList.toggle('on', x.id === t));
-  if (t === 'con') { renderConsulta(); autoDescarga(); }
+  if (t === 'con') { renderConsulta(); autoDescarga(); cargarPoligonos(); }
   if (t === 'cola') renderCola();
 }
 
@@ -1018,6 +1036,139 @@ $('#bExcel').onclick = async () => {
   finally { b.disabled = false; b.textContent = 'Descargar Excel'; }
 };
 
+/* =============================== MAPA DE CUARTELES =============================== */
+/* Polígonos (hoja Poligonos del servidor, WGS84) en caché del equipo; se actualizan al entrar a Consulta con señal. */
+let polig = LS.get('polig', { fecha: 0, items: [] }), geoCache = new Map(), cargandoPol = null;
+async function cargarPoligonos(forzar) {
+  if (!ses || !ses.token || !navigator.onLine || cargandoPol || (!forzar && Date.now() - (polig.fecha || 0) < AUTO_MIN)) return;
+  cargandoPol = api('poligonos').then(j => {
+    polig = { fecha: Date.now(), items: j.poligonos || [] }; geoCache.clear(); LS.set('polig', polig);
+    if ($('#con').classList.contains('on')) renderConsulta();
+  }).catch(() => { }).finally(() => { cargandoPol = null; });
+  return cargandoPol;
+}
+const geomDe = it => { const k = it.finca + '|' + it.lote; if (!geoCache.has(k)) { try { geoCache.set(k, JSON.parse(it.geometria)); } catch (e) { geoCache.set(k, null); } } return geoCache.get(k); };
+const anillos = g => !g ? [] : g.type === 'Polygon' ? g.coordinates : g.type === 'MultiPolygon' ? g.coordinates.flat() : [];
+/* Cuarteles activos de una finca (plantación vigente), desde Lotes activos */
+let pidiendoVig = false;
+function lotesActivosDe(finca) {
+  const vs = Array.isArray(vigentes) ? vigentes : [];
+  if (!vs.length && navigator.onLine && ses && !pidiendoVig) { pidiendoVig = true; cargarVigentes().then(() => { if ($('#con').classList.contains('on')) renderConsulta(); }); }
+  return vs.filter(l => l.finca === finca && l.activo !== 'NO');
+}
+/* Lleno azul = en la selección y con datos (cosecha en curso, filtros aplicados) · borde azul = en la selección sin datos ·
+   punteado gris = fuera de la selección · cuarteles inactivos: no se dibujan. Zoom a la selección. */
+let vbActual = null, vbAnim = 0;
+function renderMapa(finca, sel, rows) {
+  const box = $('#cMapa'), svg = $('#mapa');
+  const items = finca ? polig.items.filter(it => it.finca === finca) : [];
+  if (!finca || !items.length) {
+    box.classList.toggle('hide', !finca);
+    if (finca) { svg.innerHTML = ''; $('#mapaLey').innerHTML = 'Sin polígonos cargados para esta finca.'; svg.style.display = 'none'; }
+    return;
+  }
+  box.classList.remove('hide'); svg.style.display = '';
+  const activos = new Set(lotesActivosDe(finca).map(l => UP(l.lote))), enSel = new Set(sel.map(l => UP(l.lote)));
+  const conDato = new Set(rows.filter(r => r.estado !== 'BAJA' && r.plantacion_actual !== false && r.en_cosecha !== false && r.finca === finca).map(r => UP(r.lote)));
+  const lat0 = (() => { const ys = items.flatMap(it => anillos(geomDe(it)).flat().map(c => c[1])); return ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : 0; })();
+  const kx = 111320 * Math.cos(lat0 * Math.PI / 180), ky = 110574;
+  const P = c => [c[0] * kx, -c[1] * ky];
+  const dib = items.filter(it => activos.has(UP(it.lote))).map(it => {
+    const L = UP(it.lote), est = !enSel.has(L) ? 'fuera' : conDato.has(L) ? 'dato' : 'vacio';
+    const rs = anillos(geomDe(it)).map(r => r.map(P));
+    return { L, est, rs, d: rs.map(r => 'M' + r.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('L') + 'Z').join('') };
+  });
+  const foco = dib.filter(x => x.est !== 'fuera').length ? dib.filter(x => x.est !== 'fuera') : dib;
+  const pts = foco.flatMap(x => x.rs.flat());
+  let vb = null;
+  if (pts.length) {
+    let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+    pts.forEach(([x, y]) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); });
+    const w = Math.max(x1 - x0, 40), h = Math.max(y1 - y0, 40), m = 0.06;
+    vb = [(x0 + x1) / 2 - w * (0.5 + m), (y0 + y1) / 2 - h * (0.5 + m), w * (1 + 2 * m), h * (1 + 2 * m)];
+  }
+  const estilo = { fuera: 'fill="none" stroke="#9a9a9a" stroke-width="1" stroke-dasharray="4 3"', vacio: 'fill="none" stroke="#1f6fd1" stroke-width="2"', dato: 'fill="#1f6fd1" fill-opacity=".75" stroke="#1f6fd1" stroke-width="1.5"' };
+  svg.innerHTML = ['fuera', 'vacio', 'dato'].map(e => dib.filter(x => x.est === e).map(x => `<path data-lote="${esc(x.L)}" data-est="${e}" d="${x.d}" fill-rule="evenodd" vector-effect="non-scaling-stroke" ${estilo[e]}/>`).join('')).join('');
+  if (vb) animarVB(svg, vb);
+  const nSel = sel.length, nDato = sel.filter(l => conDato.has(UP(l.lote))).length;
+  const sinPol = sel.filter(l => !items.some(it => UP(it.lote) === UP(l.lote))).length;
+  $('#mapaLey').innerHTML = `<span><i style="background:#1f6fd1;opacity:.75"></i>Con datos ${nDato}</span><span><i style="border:2px solid #1f6fd1;box-sizing:border-box"></i>Sin datos ${nSel - nDato}</span>`
+    + `<span><i style="border:1px dashed #9a9a9a;box-sizing:border-box"></i>Fuera de la selección</span><span><b>Avance ${nSel ? Math.round(nDato / nSel * 100) : 0}%</b> (${nDato}/${nSel})</span>`
+    + (sinPol ? `<span>⚠ ${sinPol} sin polígono</span>` : '');
+}
+function animarVB(svg, vb) {
+  cancelAnimationFrame(vbAnim);
+  const de = vbActual, t0 = performance.now(), dur = 350;
+  if (!de || !svg.isConnected || svg.closest('.hide')) { vbActual = vb; svg.setAttribute('viewBox', vb.join(' ')); return; }
+  const paso = t => {
+    const k = Math.min(1, (t - t0) / dur), e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+    vbActual = de.map((v, i) => v + (vb[i] - v) * e); svg.setAttribute('viewBox', vbActual.join(' '));
+    if (k < 1) vbAnim = requestAnimationFrame(paso);
+  };
+  vbAnim = requestAnimationFrame(paso);
+}
+
+/* Conversión UTM (WGS84) → lat/long. sur = hemisferio sur (EPSG 327zz) */
+function utmAGeo(E, N, zona, sur) {
+  const a = 6378137, f = 1 / 298.257223563, k0 = 0.9996, e2 = f * (2 - f), ep2 = e2 / (1 - e2);
+  const x = E - 500000, y = sur ? N - 10000000 : N, M = y / k0;
+  const mu = M / (a * (1 - e2 / 4 - 3 * e2 * e2 / 64 - 5 * e2 ** 3 / 256)), e1 = (1 - Math.sqrt(1 - e2)) / (1 + Math.sqrt(1 - e2));
+  const p1 = mu + (3 * e1 / 2 - 27 * e1 ** 3 / 32) * Math.sin(2 * mu) + (21 * e1 * e1 / 16 - 55 * e1 ** 4 / 32) * Math.sin(4 * mu)
+    + (151 * e1 ** 3 / 96) * Math.sin(6 * mu) + (1097 * e1 ** 4 / 512) * Math.sin(8 * mu);
+  const s = Math.sin(p1), c = Math.cos(p1), t = Math.tan(p1);
+  const C1 = ep2 * c * c, T1 = t * t, N1 = a / Math.sqrt(1 - e2 * s * s), R1 = a * (1 - e2) / Math.pow(1 - e2 * s * s, 1.5), D = x / (N1 * k0);
+  const lat = p1 - (N1 * t / R1) * (D * D / 2 - (5 + 3 * T1 + 10 * C1 - 4 * C1 * C1 - 9 * ep2) * D ** 4 / 24
+    + (61 + 90 * T1 + 298 * C1 + 45 * T1 * T1 - 252 * ep2 - 3 * C1 * C1) * D ** 6 / 720);
+  const lon = (D - (1 + 2 * T1 + C1) * D ** 3 / 6 + (5 - 2 * C1 + 28 * T1 - 3 * C1 * C1 + 8 * ep2 + 24 * T1 * T1) * D ** 5 / 120) / c;
+  return [Math.round(((zona - 1) * 6 - 180 + 3 + lon * 180 / Math.PI) * 1e7) / 1e7, Math.round(lat * 180 / Math.PI * 1e7) / 1e7];
+}
+/* Lee un GeoJSON de cuarteles: exige EMPRESA, FINCA y LOTE; convierte a WGS84; une los polígonos del mismo cuartel.
+   Devuelve { items: [{empresa, finca, lote, geometria}], errores: [...], omitidos } */
+const CAMPOS_POL = ['EMPRESA', 'FINCA', 'LOTE'];
+function leerGeoJSON(txt, lotes) {
+  let d; try { d = JSON.parse(txt); } catch (e) { return { errores: ['El archivo no es un GeoJSON válido'] }; }
+  const fs = d && d.type === 'FeatureCollection' ? d.features || [] : d && d.type === 'Feature' ? [d] : null;
+  if (!fs) return { errores: ['El archivo no es un GeoJSON (FeatureCollection)'] };
+  const errores = [], crs = String((d.crs && d.crs.properties && d.crs.properties.name) || '');
+  const cod = (crs.match(/EPSG:{1,2}(\d+)/i) || [])[1] || (/CRS84/i.test(crs) ? '4326' : '');
+  let conv;
+  if (!crs || cod === '4326') conv = c => [Math.round(c[0] * 1e7) / 1e7, Math.round(c[1] * 1e7) / 1e7];
+  else if (/^32[67]\d\d$/.test(cod) && +cod.slice(3) >= 1 && +cod.slice(3) <= 60) { const z = +cod.slice(3), sur = cod[2] === '7'; conv = c => utmAGeo(c[0], c[1], z, sur); }
+  else return { errores: [`SRC no admitido (${crs}): exportá en EPSG:4326 o UTM WGS84 (326xx / 327xx)`] };
+  const faltan = CAMPOS_POL.filter(k => !fs.length || fs.some(f => !f.properties || !(k in f.properties)));
+  if (faltan.length) return { errores: [`Faltan los campos ${faltan.join(', ')} (el GeoJSON debe tener EMPRESA, FINCA y LOTE; usá la plantilla)`] };
+  const porCuartel = new Map(); let omitidos = 0;
+  const loteDe = new Map(lotes.map(l => [UP(l.finca) + '|' + UP(l.lote), l]));
+  fs.forEach((f, i) => {
+    const pr = f.properties, emp = String(pr.EMPRESA ?? '').trim(), fin = String(pr.FINCA ?? '').trim(), lot = String(pr.LOTE ?? '').trim();
+    if (!f.geometry) { omitidos++; return; }
+    const ref = `${fin || '?'} / ${lot || '?'}`;
+    if (!/^(Multi)?Polygon$/.test(f.geometry.type)) { errores.push(`${ref}: no es un polígono`); return; }
+    const l = loteDe.get(UP(fin) + '|' + UP(lot));
+    if (!l) { errores.push(`${ref}: cuartel inexistente en la tabla de lotes`); return; }
+    if (emp !== String(l.empresa || '')) { errores.push(`${ref}: EMPRESA "${emp}" no coincide (es "${l.empresa || ''}")`); return; }
+    const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
+    let malo = false;
+    const conv2 = polys.map(p => p.map(r => r.map(c => { const x = conv(c); if (!(Math.abs(x[0]) <= 180 && Math.abs(x[1]) <= 90)) malo = true; return x; })));
+    if (malo) { errores.push(`${ref}: coordenadas fuera de rango para el SRC ${cod || '4326'}`); return; }
+    const k = UP(l.finca) + '|' + UP(l.lote);
+    if (!porCuartel.has(k)) porCuartel.set(k, { empresa: emp, finca: l.finca, lote: l.lote, polys: [] });
+    porCuartel.get(k).polys.push(...conv2);
+  });
+  const items = [...porCuartel.values()].map(c => ({ empresa: c.empresa, finca: c.finca, lote: c.lote,
+    geometria: JSON.stringify(c.polys.length === 1 ? { type: 'Polygon', coordinates: c.polys[0] } : { type: 'MultiPolygon', coordinates: c.polys }) }));
+  return { items, errores, omitidos, unidos: fs.filter(f => f.geometry).length - items.length - errores.length, src: cod || '4326' };
+}
+const CRS84 = { type: 'name', properties: { name: 'urn:ogc:def:crs:OGC:1.3:CRS84' } };
+const bajarGeoJSON = (nombre, features) => bajarArchivo(nombre, new Blob([JSON.stringify({ type: 'FeatureCollection', name: nombre.replace(/\.geojson$/, ''), crs: CRS84, features })], { type: 'application/geo+json' }));
+/* Cuarteles vigentes (última plantación) a partir del listado de Admin › Lotes */
+function cuartelesAdm() {
+  const m = new Map();
+  lotesAdm.forEach(o => { const k = UP(o.finca) + '|' + UP(o.lote), p = m.get(k); if (!p || (Number(o.anio_plantacion) || 0) >= (Number(p.anio_plantacion) || 0)) m.set(k, o); });
+  return [...m.values()];
+}
+async function asegurarLotesAdm() { if (!lotesAdm.length) { const j = await api('lotes_listar'); lotesAdm = j.lotes; } return lotesAdm; }
+
 /* =============================== CONSULTA =============================== */
 $('#dDesde').value = (() => { const d = new Date(); const y = d.getMonth() >= 6 ? d.getFullYear() : d.getFullYear() - 1; return `${y}-07-01`; })();
 $('#xDesde').value = $('#dDesde').value; $('#xHasta').value = hoy();
@@ -1157,13 +1308,16 @@ function renderConsulta(origen) {
   const lista = (rs, k) => [...new Set(rs.map(r => String(r[k] ?? '')).filter(Boolean))].sort();
   opciones($('#cFinca'), lista(rows, 'finca'));
   const f = $('#cFinca').value, r1 = rows.filter(r => !f || r.finca === f);
-  opciones($('#cCul'), lista(r1, 'cultivo'));
-  const cu = $('#cCul').value, rc = r1.filter(r => !cu || r.cultivo === cu);
-  opciones($('#cVar'), lista(rc, 'variedad'));
-  const va = $('#cVar').value, r2 = rc.filter(r => !va || r.variedad === va);
-  opciones($('#cSel'), lista(r2, 'seleccion'));
-  const se = $('#cSel').value, r3 = r2.filter(r => !se || String(r.seleccion ?? '') === se);
-  opciones($('#cLote'), lista(r3.filter(r => r.plantacion_actual !== false), 'lote'), 'Todos');
+  // con una finca elegida, las opciones incluyen también sus cuarteles activos sin datos (para ver el avance en el mapa)
+  const une = (a, b) => [...new Set([...a, ...b])].sort();
+  const v0 = f ? lotesActivosDe(f) : [];
+  opciones($('#cCul'), une(lista(r1, 'cultivo'), lista(v0, 'cultivo')));
+  const cu = $('#cCul').value, rc = r1.filter(r => !cu || r.cultivo === cu), v1 = v0.filter(l => !cu || l.cultivo === cu);
+  opciones($('#cVar'), une(lista(rc, 'variedad'), lista(v1, 'variedad')));
+  const va = $('#cVar').value, r2 = rc.filter(r => !va || r.variedad === va), v2 = v1.filter(l => !va || l.variedad === va);
+  opciones($('#cSel'), une(lista(r2, 'seleccion'), lista(v2, 'seleccion')));
+  const se = $('#cSel').value, r3 = r2.filter(r => !se || String(r.seleccion ?? '') === se), v3 = v2.filter(l => !se || String(l.seleccion ?? '') === se);
+  opciones($('#cLote'), une(lista(r3.filter(r => r.plantacion_actual !== false), 'lote'), lista(v3, 'lote')), 'Todos');
   if (origen === '#cTabla' || !$('#cSub').options.length || $('#cSub').dataset.t !== tabla) {
     opciones($('#cSub'), fen ? ['Brotación', 'Floración', 'Cuaje', 'Envero', 'Cosecha', 'Caída de hojas'] : ['Invierno', 'Prefloración', 'Posfloración', 'Cosecha'], 'Todos');
     $('#cSub').dataset.t = tabla;
@@ -1177,6 +1331,7 @@ function renderConsulta(origen) {
   const conAlerta = r => { const i = rev && rev.info.get(r.id); return !!i && (i.faltan.length > 0 || i.atip.size > 0 || !!(i.kpis && i.kpis.length)); };
   const nAlertas = rev ? rows.filter(conAlerta).length : 0;
   if (rev && $('#cAlertas').checked) rows = rows.filter(conAlerta);
+  renderMapa(f, v3.filter(x => !l || x.lote === l), rows);
   let res = `<small>${rows.length} registros${nAlertas ? ` · <span style="color:var(--bad)">⚠ ${nAlertas} con alertas</span>` : ''}</small>`;
   if (rev && rows.length) {
     const ks = rev.kpis.filter(x => x.v.length || x.sin);
@@ -1340,6 +1495,49 @@ $('#fFin').onsubmit = async e => {
   try { const j = await api('finca_guardar', { finca: formData(e.target) });
     toast('Finca: ' + j.resultado); e.target.reset(); marcarLimpio(e.target); $('#bFin').click(); vigentes = []; actualizarCatalogo(true);
   } catch (err) { toast(err.message, 4000); }
+};
+
+/* Polígonos de cuarteles */
+let polCarga = null;
+$('#bPolPlant').onclick = async () => {
+  try { await asegurarLotesAdm();
+    bajarGeoJSON('plantilla_cuarteles.geojson', cuartelesAdm().filter(o => o.activo !== 'NO')
+      .map(o => ({ type: 'Feature', properties: { EMPRESA: o.empresa || '', FINCA: String(o.finca), LOTE: String(o.lote) }, geometry: null })));
+  } catch (e) { toast(e.message, 4000); }
+};
+$('#bPolExp').onclick = async () => {
+  try { await asegurarLotesAdm(); await cargarPoligonos(true);
+    const emp = new Map(lotesAdm.map(o => [UP(o.finca), o.empresa || '']));
+    if (!polig.items.length) return toast('No hay polígonos cargados');
+    bajarGeoJSON('cuarteles.geojson', polig.items.map(it => ({ type: 'Feature', properties: { EMPRESA: emp.get(UP(it.finca)) || '', FINCA: it.finca, LOTE: it.lote }, geometry: geomDe(it) })));
+  } catch (e) { toast(e.message, 4000); }
+};
+$('#pFile').onchange = async e => {
+  const file = e.target.files[0]; polCarga = null; $('#bPolCargar').disabled = true; $('#pPrev').innerHTML = '';
+  if (!file) return;
+  try {
+    await asegurarLotesAdm();
+    const r = leerGeoJSON(await file.text(), cuartelesAdm());
+    if (r.errores.length) {
+      $('#pPrev').innerHTML = `<div class="alerta fal" style="margin-top:8px">✖ No se puede cargar (${r.errores.length} ${r.errores.length === 1 ? 'error' : 'errores'}):<br>${r.errores.slice(0, 30).map(esc).join('<br>')}${r.errores.length > 30 ? '<br>…' : ''}</div>`;
+      return;
+    }
+    if (!r.items.length) { $('#pPrev').innerHTML = '<small>El archivo no tiene polígonos (solo filas sin geometría).</small>'; return; }
+    polCarga = { items: r.items, archivo: file.name };
+    const porFinca = {}; r.items.forEach(it => porFinca[it.finca] = (porFinca[it.finca] || 0) + 1);
+    $('#pPrev').innerHTML = `<small>SRC ${esc(r.src === '4326' ? 'EPSG:4326' : 'EPSG:' + r.src + ' (se convierte a lat/long)')} · ${r.items.length} cuarteles: ${Object.entries(porFinca).map(([f, n]) => `${esc(f)} ${n}`).join(' · ')}`
+      + `${r.unidos > 0 ? ` · ${r.unidos} polígonos unidos a su cuartel` : ''}${r.omitidos ? ` · ${r.omitidos} filas sin geometría (se ignoran)` : ''}</small>`;
+    $('#bPolCargar').disabled = false;
+  } catch (err) { toast(err.message, 4000); }
+};
+$('#bPolCargar').onclick = async () => {
+  if (!polCarga) return;
+  const b = $('#bPolCargar'); b.disabled = true;
+  try {
+    const j = await api('poligonos_guardar', polCarga);
+    toast(`Polígonos cargados: ${j.guardados} cuarteles (${j.fincas.join(', ')})`, 4000);
+    polCarga = null; $('#pFile').value = ''; $('#pPrev').innerHTML = ''; await cargarPoligonos(true);
+  } catch (e) { toast(e.message, 6000); b.disabled = false; }
 };
 
 /* Usuarios */

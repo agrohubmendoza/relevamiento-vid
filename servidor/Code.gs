@@ -1,5 +1,5 @@
 /**
- * Relevamiento Viñedo — Backend Apps Script (vinculado a la planilla de Drive) · servidor para la app v2.16
+ * Relevamiento Viñedo — Backend Apps Script (vinculado a la planilla de Drive) · servidor para la app v2.17
  * (si cambia el servidor, actualizar este número para saber qué versión está pegada en cada planilla)
  * Roles: ADMIN / USUARIO · Sesiones por usuario+PIN · Auditoría de todas las gestiones
  *
@@ -34,7 +34,7 @@ const CONFIG = {
   CULTIVO_DEFECTO: 'Vid'
 };
 
-const SH = { FEN: 'Fenologia', EQU: 'Equilibrio', LOT: 'Lotes', USR: 'Usuarios', SES: 'Sesiones', AUD: 'Auditoria', FIN: 'Fincas', COS: 'Cosechas',
+const SH = { FEN: 'Fenologia', EQU: 'Equilibrio', LOT: 'Lotes', USR: 'Usuarios', SES: 'Sesiones', AUD: 'Auditoria', FIN: 'Fincas', COS: 'Cosechas', POL: 'Poligonos',
   RFEN: 'Resumen_Fenologia', REQU: 'Resumen_Equilibrio' };
 
 const FASES = ['Brotación', 'Floración', 'Cuaje', 'Envero', 'Cosecha', 'Caída de hojas'];
@@ -56,6 +56,7 @@ const HDR = {
     'version_app', 'ultima_sync', 'empresa'],
   Fincas: ['finca', 'empresa', 'nombre', 'activo', 'actualizado_por', 'fecha_actualizacion'],
   Cosechas: ['finca', 'cultivo', 'inicio', 'actualizado_por', 'fecha_actualizacion'],
+  Poligonos: ['finca', 'lote', 'geometria', 'actualizado_por', 'fecha_actualizacion'],
   Sesiones: ['token_hash', 'usuario', 'creada', 'expira', 'dispositivo', 'activa'],
   Auditoria: ['fecha_hora_servidor', 'usuario', 'rol', 'accion', 'tabla', 'id_registro', 'finca', 'resultado', 'detalle', 'dispositivo', 'version_app']
 };
@@ -78,14 +79,14 @@ function setup() {
   Object.keys(HDR).forEach(n => ensureSheet_(ss, n, HDR[n]));
 
   // Formatos
-  [SH.FEN, SH.EQU, SH.LOT, SH.USR, SH.SES, SH.AUD, SH.FIN, SH.COS].forEach(n => {
+  [SH.FEN, SH.EQU, SH.LOT, SH.USR, SH.SES, SH.AUD, SH.FIN, SH.COS, SH.POL].forEach(n => {
     const sh = ss.getSheetByName(n), h = HDR[n];
     h.forEach((c, i) => {
       const r = sh.getRange(2, i + 1, sh.getMaxRows() - 1, 1);
       if (F_DATE.includes(c)) r.setNumberFormat('yyyy-mm-dd');
       else if (F_DATETIME.includes(c)) r.setNumberFormat('yyyy-mm-dd hh:mm:ss');
       else if (c === 'lat' || c === 'lon') r.setNumberFormat('0.0000000');
-      else if (['id', 'hilera', 'planta', 'lote', 'usuario', 'fincas', 'version_app', 'seleccion', 'inicio'].includes(c)) r.setNumberFormat('@');
+      else if (['id', 'hilera', 'planta', 'lote', 'usuario', 'fincas', 'version_app', 'seleccion', 'inicio', 'geometria'].includes(c)) r.setNumberFormat('@');
     });
   });
 
@@ -163,7 +164,9 @@ const ACCIONES = {
   auditoria: { admin: true, fn: aAuditoria_ },
   fincas_listar: { admin: true, fn: aFincasListar_ },
   finca_guardar: { admin: true, write: true, fn: aFincaGuardar_ },
-  cosecha_guardar: { admin: true, write: true, fn: aCosechaGuardar_ }
+  cosecha_guardar: { admin: true, write: true, fn: aCosechaGuardar_ },
+  poligonos: { fn: aPoligonos_ },
+  poligonos_guardar: { write: true, fn: aPoligonosGuardar_ }
 };
 
 let AUD_BUF = [];
@@ -171,7 +174,7 @@ let REQ_DISP = '';
 let REQ_VER = '';     // versión de la app que hizo el pedido
 let REQ_USR = null;   // {fila, version_app, ultima_sync} del usuario autenticado (para registrar versión / última sync)
 
-function doGet() { return out_({ ok: true, app: 'Relevamiento Viñedo', servidor: '2.16' }); }
+function doGet() { return out_({ ok: true, app: 'Relevamiento Viñedo', servidor: '2.17' }); }
 
 function doPost(e) {
   AUD_BUF = []; REQ_USR = null; FIN_CACHE = undefined; COS_CACHE = undefined;
@@ -644,6 +647,7 @@ function aConsulta_(p, b) {
       // plantación según la fecha: variedad/selección de esa plantación; las anteriores no cuentan para el lote actual
       const arr = lotes.get(key_(o.finca, o.lote)), pl = arr ? plantacionDe_(arr, o[campoF]) : null;
       if (pl) Object.assign(r, datosPlantacion_(pl));
+      r.portainjerto = pl ? String(pl.portainjerto || '') : '';
       r.plantacion_actual = !arr || pl === arr[arr.length - 1];
       r.empresa = empresaDe_(o.finca);
       r.cultivo = arr ? cultivoDe_(pl || arr[arr.length - 1]) : CONFIG.CULTIVO_DEFECTO;
@@ -730,7 +734,7 @@ function aLotesVigentes_(p) {
     if (!ve_(p, o.finca)) return;
     out.push({ finca: String(o.finca), lote: String(o.lote), variedad: String(o.variedad), seleccion: String(o.seleccion || ''),
       anio_plantacion: String(o.anio_plantacion || ''), superficie_ha: o.superficie_ha, activo: up_(o.activo) === 'NO' ? 'NO' : 'SI',
-      puede: puede_(p, o.finca), empresa: empresaDe_(o.finca), cultivo: cultivoDe_(o) });
+      puede: puede_(p, o.finca), empresa: empresaDe_(o.finca), cultivo: cultivoDe_(o), portainjerto: String(o.portainjerto || '') });
   });
   out.sort((a, b) => key_(a.finca, a.lote).localeCompare(key_(b.finca, b.lote)));
   return { lotes: out };
@@ -909,6 +913,45 @@ function aCosechaGuardar_(p, b) {
   } else { guardar_(T, o); aud_(p, 'COSECHA_ALTA', SH.COS, k, o.finca, 'OK', { cultivo, inicio }); }
   flush_(T); COS_CACHE = undefined;
   return { resultado: prev ? 'mod' : 'alta' };
+}
+
+/* =================================================================== POLÍGONOS (mapa de Consulta)
+   Hoja Poligonos: una fila por cuartel (finca, lote, geometría GeoJSON en texto, WGS84). Se cargan por finca desde
+   Consulta (admin o usuario con la finca habilitada): cada carga reemplaza los polígonos de esa finca. */
+const MAX_GEOM = 45000;   // caracteres por celda (límite de Sheets: 50000)
+function aPoligonos_(p, b) {
+  if (!SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH.POL)) return { poligonos: [] };
+  const T = tabla_(SH.POL), finca = String(b.finca || '').trim(), out = [];
+  T.vals.forEach((r, i) => {
+    const o = obj_(T, i);
+    if (o.finca === '' || (finca && up_(o.finca) !== up_(finca)) || !ve_(p, o.finca)) return;
+    out.push({ finca: String(o.finca), lote: String(o.lote), geometria: String(o.geometria), fecha: fmtOut_('fecha_actualizacion', o.fecha_actualizacion) });
+  });
+  return { poligonos: out };
+}
+function aPoligonosGuardar_(p, b) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss.getSheetByName(SH.POL)) throw new Error('Falta la hoja Poligonos: ejecutá setup() en Apps Script');
+  const finca = String(b.finca || '').trim(), items = Array.isArray(b.items) ? b.items : [];
+  if (!finca) throw new Error('Finca obligatoria');
+  if (!puede_(p, finca)) { aud_(p, 'DENEGADO', SH.POL, '', finca, 'ERROR', { action: 'poligonos_guardar' }); throw new Error('Sin permiso sobre la finca ' + finca); }
+  const lotes = lotesHist_(), ahora = new Date(), nuevas = [], vistos = new Set();
+  items.forEach(it => {
+    const arr = lotes.get(key_(finca, it.lote));
+    if (!arr) throw new Error(`Lote inexistente: ${finca} / ${it.lote}`);
+    const g = typeof it.geometria === 'string' ? it.geometria : JSON.stringify(it.geometria);
+    let geo; try { geo = JSON.parse(g); } catch (e) { throw new Error('Geometría inválida en ' + it.lote); }
+    if (!geo || !/^(Multi)?Polygon$/.test(geo.type)) throw new Error('Solo polígonos (lote ' + it.lote + ')');
+    if (g.length > MAX_GEOM) throw new Error(`Polígono demasiado detallado en ${it.lote}: simplificalo en QGIS`);
+    const k = up_(arr[0].lote); if (vistos.has(k)) throw new Error('Lote repetido: ' + it.lote); vistos.add(k);
+    nuevas.push([arr[0].finca, String(arr[0].lote), g, p.usuario, ahora]);
+  });
+  const sh = ss.getSheetByName(SH.POL), h = HDR.Poligonos, n = sh.getLastRow() - 1;
+  const quedan = (n > 0 ? sh.getRange(2, 1, n, h.length).getValues() : []).filter(r => r[0] !== '' && up_(r[0]) !== up_(finca));
+  const todas = quedan.concat(nuevas), filas = Math.max(n, todas.length);
+  if (filas > 0) sh.getRange(2, 1, filas, h.length).setValues(todas.concat(Array.from({ length: filas - todas.length }, () => h.map(() => ''))));
+  aud_(p, 'POLIGONOS_CARGA', SH.POL, '', finca, 'OK', { cuarteles: nuevas.length, archivo: String(b.archivo || '') });
+  return { guardados: nuevas.length };
 }
 
 /* =================================================================== ADMIN: IMPORTACIÓN */

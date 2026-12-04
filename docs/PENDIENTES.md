@@ -13,7 +13,7 @@ Cuando algo se publica en la app real, se mueve a "Hecho".
 - [x] **Cultivo sin lista fija** (lo escribe el administrador), sugerencias por finca y filtro Cultivo en Consulta, Lotes activos y Exportar a Excel (v2.16).
 - [x] **Exportar a Excel** (.xlsx) del período elegido, solo de las fincas habilitadas del usuario (v2.15). Arregla además la exportación de pendientes a CSV y la plantilla CSV, rotas en la v2.14 de prueba.
 - [x] **Descarga automática de la cosecha en curso** en Consulta, con inicio de cosecha por finca + cultivo (hoja Cosechas, columna cultivo en Lotes). *En `pruebas`, falta que Pablo lo pruebe y diga "publicalo". Cambia el servidor: pegar Code.gs, `setup()` y nueva versión.*
-- [ ] Manual de uso: actualizar la sección **Consulta › Descargar** (ahora es automática), agregar **Consulta › Exportar a Excel** y **Consulta › Mapa** y corregir la fila "No veo datos en Consulta" de Problemas frecuentes.
+- [x] Manual de uso (hecho 04/12/2026): actualizar la sección **Consulta › Descargar** (ahora es automática), agregar **Consulta › Exportar a Excel** y **Consulta › Mapa** y corregir la fila "No veo datos en Consulta" de Problemas frecuentes.
 
 ## Documentación
 - [ ] `docs/SISTEMA.md`: actualizar el encabezado (dice versión 2.4) y revisar contra la v2.13 (empresas, plantaciones, lotes activos).

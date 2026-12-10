@@ -117,6 +117,7 @@ r = api({'action': 'sync', 'token': T, 'ops': [{'qid': 'pf', 'op': 'alta', 'tabl
 eq = {x['id']: x for x in api({'action': 'consulta', 'token': T, 'filtros': {}})['datos']['Equilibrio']}
 check(r['resultados'][0]['ok'] and eq['pf-1']['momento'] == 'Posfloración' and eq['pf-1']['fertilidad_rac_brote'] == 1.5,
       'Posfloración: se guarda con las variables e índices de prefloración')
+check(eq['pf-1']['fertilidad_neta'] == 1.714, 'fertilidad neta = racimos / brotes con racimos (60/35)')
 
 # ---------- varias empresas ----------
 r = api({'action': 'finca_guardar', 'token': T, 'finca': {'finca': 'OTR', 'empresa': 'Otra Bodega', 'nombre': 'Otra finca'}})

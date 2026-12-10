@@ -1,5 +1,5 @@
 /**
- * Relevamiento Viñedo — Backend Apps Script (vinculado a la planilla de Drive) · servidor para la app v2.17
+ * Relevamiento Viñedo — Backend Apps Script (vinculado a la planilla de Drive) · servidor para la app v2.18
  * (si cambia el servidor, actualizar este número para saber qué versión está pegada en cada planilla)
  * Roles: ADMIN / USUARIO · Sesiones por usuario+PIN · Auditoría de todas las gestiones
  *
@@ -50,7 +50,8 @@ const BASE = ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'varied
 
 const HDR = {
   Fenologia: [...BASE, 'fase', 'fecha_inicio', 'fecha_fin', 'duracion_dias', ...GPS, 'observaciones', 'dispositivo', 'recibido_servidor', ...META, 'seleccion', 'anio_plantacion'],
-  Equilibrio: [...BASE, 'momento', 'unidad', 'fecha_medicion', ...NUM_EQU, ...DER_EQU, ...GPS, 'observaciones', 'dispositivo', 'recibido_servidor', ...META, 'seleccion', 'anio_plantacion'],
+  Equilibrio: [...BASE, 'momento', 'unidad', 'fecha_medicion', ...NUM_EQU, ...DER_EQU, ...GPS, 'observaciones', 'dispositivo', 'recibido_servidor', ...META, 'seleccion', 'anio_plantacion',
+    'fertilidad_neta'],
   Lotes: ['finca', 'lote', 'variedad', 'portainjerto', 'superficie_ha', 'dist_hileras_m', 'dist_plantas_m', 'activo', 'actualizado_por', 'fecha_actualizacion', 'seleccion', 'anio_plantacion', 'cultivo'],
   Usuarios: ['usuario', 'nombre', 'rol', 'fincas', 'pin_hash', 'sal', 'activo', 'intentos_fallidos', 'ultimo_acceso', 'actualizado_por', 'fecha_actualizacion',
     'version_app', 'ultima_sync', 'empresa'],
@@ -100,6 +101,7 @@ function setup() {
   resumenes_(ss);
   recalcPlantaciones_();     // variedad / selección / año de plantación de cada registro según su fecha
   migrarEmpresas_();         // fincas y usuarios sin empresa → CONFIG.EMPRESA_INICIAL
+  recalcDerivados_();        // índices calculados de Equilibrio (completa fertilidad_neta en registros viejos)
 
   // Protección: solo el propietario edita a mano; la app escribe vía script (que corre como propietario)
   Object.keys(HDR).concat([SH.RFEN, SH.REQU]).forEach(n => {
@@ -121,7 +123,7 @@ function resumenes_(ss) {
     `=IFERROR(QUERY(${F}!A:${colLetter_(HDR[F].length)},"select ${L(F, 'finca')}, ${L(F, 'lote')}, ${L(F, 'anio_plantacion')}, ${L(F, 'variedad')}, ${L(F, 'seleccion')}, ${L(F, 'fase')}, count(${L(F, 'id')}), min(${L(F, 'fecha_inicio')}), max(${L(F, 'fecha_inicio')}), min(${L(F, 'fecha_fin')}), max(${L(F, 'fecha_fin')}), avg(${L(F, 'duracion_dias')}) where ${L(F, 'id')} is not null and (${L(F, 'estado')} is null or ${L(F, 'estado')} <> 'BAJA') group by ${L(F, 'finca')}, ${L(F, 'lote')}, ${L(F, 'anio_plantacion')}, ${L(F, 'variedad')}, ${L(F, 'seleccion')}, ${L(F, 'fase')} label count(${L(F, 'id')}) 'n', min(${L(F, 'fecha_inicio')}) 'inicio_min', max(${L(F, 'fecha_inicio')}) 'inicio_max', min(${L(F, 'fecha_fin')}) 'fin_min', max(${L(F, 'fecha_fin')}) 'fin_max', avg(${L(F, 'duracion_dias')}) 'duracion_media_d'",1),"Sin datos todavía")`);
 
   const re = ensureSheet_(ss, SH.REQU, null); re.clear();
-  const avgs = ['mts_totales', ...DER_EQU, 'error_h_m'];
+  const avgs = ['mts_totales', ...DER_EQU, 'fertilidad_neta', 'error_h_m'];
   const g = ['finca', 'lote', 'anio_plantacion', 'variedad', 'seleccion', 'momento', 'unidad'].map(n => L(E, n));
   const sel = g.join(', ') + ', count(' + L(E, 'id') + '), ' + avgs.map(n => 'avg(' + L(E, n) + ')').join(', ');
   const lab = `count(${L(E, 'id')}) 'n', ` + avgs.map(n => `avg(${L(E, n)}) '${n}_media'`).join(', ');
@@ -174,7 +176,7 @@ let REQ_DISP = '';
 let REQ_VER = '';     // versión de la app que hizo el pedido
 let REQ_USR = null;   // {fila, version_app, ultima_sync} del usuario autenticado (para registrar versión / última sync)
 
-function doGet() { return out_({ ok: true, app: 'Relevamiento Viñedo', servidor: '2.17' }); }
+function doGet() { return out_({ ok: true, app: 'Relevamiento Viñedo', servidor: '2.18' }); }
 
 function doPost(e) {
   AUD_BUF = []; REQ_USR = null; FIN_CACHE = undefined; COS_CACHE = undefined;
@@ -503,7 +505,8 @@ function derivados_(v) {
     yemas_m: div_(v.yemas, v.mts_totales),
     yemas_piton: div_(v.yemas, v.pitones),
     brotes_m: div_(v.brotes_totales, v.mts_totales),
-    fertilidad_rac_brote: div_(v.racimos_totales, v.brotes_totales),
+    fertilidad_rac_brote: div_(v.racimos_totales, v.brotes_totales),          // fertilidad bruta (racimos / brotes totales)
+    fertilidad_neta: div_(v.racimos_totales, v.brotes_racimos),              // racimos / brotes con racimos (columna al final, v2.18)
     brotes_fertiles_pct: div_(v.brotes_racimos, v.brotes_totales, 100),
     chupones_pct: div_(v.chupones, v.brotes_totales, 100),
     racimos_m: div_(v.racimos_totales, v.mts_totales),
@@ -561,6 +564,26 @@ function recalcPlantaciones_() {
     });
     if (hay) cols.forEach((c, j) => sh.getRange(2, ix(c) + 1, nr, 1).setValues(nuevos[j]));
   });
+  return cambios;
+}
+
+/* Recalcula los índices de Equilibrio de todos los registros (en setup). Solo escribe si algo cambió. */
+function recalcDerivados_() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH.EQU), h = HDR[SH.EQU], nr = sh.getLastRow() - 1;
+  if (nr < 1) return 0;
+  const vals = sh.getRange(2, 1, nr, h.length).getValues(), ix = c => h.indexOf(c);
+  const cols = [...DER_EQU, 'fertilidad_neta'], nuevos = cols.map(() => []);
+  let cambios = 0;
+  vals.forEach(r => {
+    const v = {}; NUM_EQU.forEach(k => { const x = r[ix(k)]; v[k] = x === '' || x == null ? '' : Number(x); });
+    const d = r[ix('id')] !== '' ? derivados_(v) : null;
+    cols.forEach((c, j) => {
+      const nv = d ? d[c] : r[ix(c)];
+      if (String(nv) !== String(r[ix(c)])) cambios++;
+      nuevos[j].push([nv]);
+    });
+  });
+  if (cambios) cols.forEach((c, j) => sh.getRange(2, ix(c) + 1, nr, 1).setValues(nuevos[j]));
   return cambios;
 }
 

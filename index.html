@@ -422,7 +422,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.17';
+const VERSION = '2.18';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -616,7 +616,8 @@ function derivar(tabla, r) {
   Object.assign(r, {
     cobertura_pct: div_(v('mts_cubiertos'), v('mts_totales'), 100), yemas_m: div_(v('yemas'), v('mts_totales')),
     yemas_piton: div_(v('yemas'), v('pitones')), brotes_m: div_(v('brotes_totales'), v('mts_totales')),
-    fertilidad_rac_brote: div_(v('racimos_totales'), v('brotes_totales')), brotes_fertiles_pct: div_(v('brotes_racimos'), v('brotes_totales'), 100),
+    fertilidad_rac_brote: div_(v('racimos_totales'), v('brotes_totales')), fertilidad_neta: div_(v('racimos_totales'), v('brotes_racimos')),
+    brotes_fertiles_pct: div_(v('brotes_racimos'), v('brotes_totales'), 100),
     chupones_pct: div_(v('chupones'), v('brotes_totales'), 100), racimos_m: div_(v('racimos_totales'), v('mts_totales')),
     peso_racimo_kg: div_(v('peso_cosecha_kg'), rp), kg_m: div_(v('peso_cosecha_kg'), v('mts_totales'))
   });
@@ -640,6 +641,8 @@ function aplicarOp(filas, op) {
 function vista(tabla) {
   // datos descargados antes de que existiera "seleccion": se completa con el catálogo cuando se puede
   const filas = espejo[tabla].map(r => r.seleccion == null && loteCat(r.finca, r.lote).seleccion ? Object.assign({}, r, { seleccion: loteCat(r.finca, r.lote).seleccion }) : r);
+  // servidor anterior a la v2.18: no manda fertilidad_neta (racimos / brotes con racimos), se calcula acá
+  if (tabla === 'Equilibrio') filas.forEach((r, i) => { if (r.fertilidad_neta == null) filas[i] = Object.assign({}, r, { fertilidad_neta: div_(n_(r.racimos_totales), n_(r.brotes_racimos)) }); });
   cola.filter(o => o.tabla === tabla && o.estado === 'pendiente').forEach(o => aplicarOp(filas, o));
   const pend = new Set(cola.filter(o => o.tabla === tabla && o.estado === 'pendiente').map(o => o.id));
   return filas.map(r => pend.has(r.id) ? Object.assign({}, r, { _pend: true }) : r);
@@ -1244,7 +1247,8 @@ const VAR_MOM = {                                   // variables importantes de 
 const KPIS = [                                      // [índice, título, variables de las que depende]
   ['yemas_m', 'Yemas/m', ['yemas', 'mts_totales']], ['yemas_piton', 'Yemas/pitón', ['yemas', 'pitones']],
   ['cobertura_pct', '% cobertura', ['mts_cubiertos', 'mts_totales']], ['brotes_m', 'Brotes/m', ['brotes_totales', 'mts_totales']],
-  ['fertilidad_rac_brote', 'Racimos/brote', ['racimos_totales', 'brotes_totales']], ['chupones_pct', '% chupones', ['chupones', 'brotes_totales']],
+  ['fertilidad_rac_brote', 'Fertilidad bruta', ['racimos_totales', 'brotes_totales']],
+  ['fertilidad_neta', 'Fertilidad neta', ['racimos_totales', 'brotes_racimos']], ['chupones_pct', '% chupones', ['chupones', 'brotes_totales']],
   ['racimos_m', 'Racimos/m', ['racimos_totales', 'mts_totales']], ['peso_racimo_kg', 'kg/racimo', ['peso_cosecha_kg', 'racimos_totales']],
   ['kg_m', 'kg/m', ['peso_cosecha_kg', 'mts_totales']]
 ];

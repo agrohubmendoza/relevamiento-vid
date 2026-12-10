@@ -422,7 +422,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.18';
+const VERSION = '2.19';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -1273,7 +1273,10 @@ function revisarEquilibrio(rows) {
     const aplica = act.filter(r => comp.every(c => (VAR_MOM[r.momento] || []).includes(c)));
     const con = aplica.filter(r => n_(r[k]) !== ''), sin = aplica.filter(r => n_(r[k]) === '');
     const faltas = {};
-    sin.forEach(r => comp.forEach(c => { if (n_(r[c]) === '') faltas[c] = (faltas[c] || 0) + 1; }));
+    sin.forEach(r => comp.forEach((c, j) => {           // vacío = falta; divisor en 0 (p. ej. registros viejos sin brotes con racimos) = "en 0"
+      const x = n_(r[c]), kk = x === '' ? c : (j === 1 && x === 0 ? c + ' en 0' : null);
+      if (kk) faltas[kk] = (faltas[kk] || 0) + 1;
+    }));
     const v = con.map(r => n_(r[k])).sort((a, b) => a - b);
     const c = v.length >= 2 ? caja(v) : null, outs = [];
     if (c && v.length >= 4) con.forEach(r => {
@@ -1341,7 +1344,7 @@ function renderConsulta(origen) {
     const ks = rev.kpis.filter(x => x.v.length || x.sin);
     const conCaja = ks.some(x => x.v.length >= 2);
     res += `<div class="kpi${conCaja ? ' cajas' : ''}">` + ks.map(({ t, v, c, sin, faltas, outs }) => {
-      const falt = sin ? `<br><span class="fal">⚠ sin dato: ${sin} (falta ${Object.entries(faltas).map(([k, n]) => nomVar(k) + (n > 1 ? ' ×' + n : '')).join(', ')})</span>` : '';
+      const falt = sin ? `<br><span class="fal">⚠ sin dato: ${sin} (${Object.entries(faltas).map(([k, n]) => (k.endsWith(' en 0') ? '' : 'falta ') + nomVar(k) + (n > 1 ? ' ×' + n : '')).join(', ')})</span>` : '';
       if (!v.length) return `<div>${t}<b>—</b><div class="qs">${falt.slice(4)}</div></div>`;
       const m = v.reduce((a, b) => a + b, 0) / v.length;
       if (v.length < 2) return `<div>${t}<b>${m.toFixed(2)}</b><div class="qs">n 1${falt}</div></div>`;

@@ -11,8 +11,9 @@ Cuando algo se publica en la app real, se mueve a "Hecho".
 ## Para la próxima sesión
 - [ ] Manual de uso: actualizar la sección **Consulta › Descargar** (ahora es automática), agregar **Consulta › Exportar a Excel** y **Consulta › Mapa** y corregir la fila "No veo datos en Consulta" de Problemas frecuentes.
 
-## En prueba (v2.18)
+## En prueba (v2.18–v2.19)
 - [x] **Fertilidad bruta y neta** en Consulta: la tarjeta "Racimos/brote" pasa a llamarse **Fertilidad bruta** (racimos / brotes totales) y se agrega **Fertilidad neta** (racimos / brotes con racimos), también como columna nueva `fertilidad_neta` y en `Resumen_Equilibrio`. *Cambia el servidor: pegar Code.gs, ejecutar `setup()` (completa los registros viejos) y nueva versión.*
+- [x] Registros viejos sin brotes con racimos (vacío o 0): la neta queda vacía sin error, no entra en el promedio y la tarjeta avisa "sin dato" (v2.19: distingue "en 0" de "falta").
 - [ ] Manual de uso: sección **Consulta › tarjetas de índices** (nombres nuevos).
 
 ## Documentación

@@ -1,5 +1,5 @@
 /**
- * Relevamiento Viñedo — Backend Apps Script (vinculado a la planilla de Drive) · servidor para la app v2.18
+ * Relevamiento Viñedo — Backend Apps Script (vinculado a la planilla de Drive) · servidor para la app v2.20
  * (si cambia el servidor, actualizar este número para saber qué versión está pegada en cada planilla)
  * Roles: ADMIN / USUARIO · Sesiones por usuario+PIN · Auditoría de todas las gestiones
  *
@@ -87,6 +87,8 @@ function setup() {
       if (F_DATE.includes(c)) r.setNumberFormat('yyyy-mm-dd');
       else if (F_DATETIME.includes(c)) r.setNumberFormat('yyyy-mm-dd hh:mm:ss');
       else if (c === 'lat' || c === 'lon') r.setNumberFormat('0.0000000');
+      else if (c === 'anio_plantacion') r.setNumberFormat('0');            // si no, una columna vecina con formato fecha muestra 2026 como 1905-07-18
+      else if (c === 'fertilidad_neta') r.setNumberFormat('0.000');         // columna agregada al final: heredaba formato de fecha (v2.20)
       else if (['id', 'hilera', 'planta', 'lote', 'usuario', 'fincas', 'version_app', 'seleccion', 'inicio', 'geometria'].includes(c)) r.setNumberFormat('@');
     });
   });
@@ -176,7 +178,7 @@ let REQ_DISP = '';
 let REQ_VER = '';     // versión de la app que hizo el pedido
 let REQ_USR = null;   // {fila, version_app, ultima_sync} del usuario autenticado (para registrar versión / última sync)
 
-function doGet() { return out_({ ok: true, app: 'Relevamiento Viñedo', servidor: '2.18' }); }
+function doGet() { return out_({ ok: true, app: 'Relevamiento Viñedo', servidor: '2.20' }); }
 
 function doPost(e) {
   AUD_BUF = []; REQ_USR = null; FIN_CACHE = undefined; COS_CACHE = undefined;
@@ -498,6 +500,13 @@ function normRec_(tabla, d, lotes) {
   return r;
 }
 
+/* Variables numéricas de un registro de Equilibrio tal como están en la hoja (vacío o no numérico → '') */
+function numsEqu_(o) {
+  const v = {};
+  NUM_EQU.forEach(k => { const x = o[k]; v[k] = typeof x === 'number' ? x : (x === '' || x == null || isDate_(x) || isNaN(Number(x)) ? '' : Number(x)); });
+  return v;
+}
+
 function derivados_(v) {
   const rp = v.racimos_cosechados !== '' ? v.racimos_cosechados : v.racimos_totales;
   return {
@@ -575,8 +584,7 @@ function recalcDerivados_() {
   const cols = [...DER_EQU, 'fertilidad_neta'], nuevos = cols.map(() => []);
   let cambios = 0;
   vals.forEach(r => {
-    const v = {}; NUM_EQU.forEach(k => { const x = r[ix(k)]; v[k] = x === '' || x == null ? '' : Number(x); });
-    const d = r[ix('id')] !== '' ? derivados_(v) : null;
+    const d = r[ix('id')] !== '' ? derivados_(numsEqu_(Object.fromEntries(NUM_EQU.map(k => [k, r[ix(k)]])))) : null;
     cols.forEach((c, j) => {
       const nv = d ? d[c] : r[ix(c)];
       if (String(nv) !== String(r[ix(c)])) cambios++;
@@ -667,6 +675,7 @@ function aConsulta_(p, b) {
       if (f.cosecha === 'actual' && isDate_(o[campoF]) && o[campoF] < inicioCosechaActual_(o.finca, arr0 ? cultivoDe_(arr0[arr0.length - 1]) : '')) continue;
       const r = {};
       t.h.forEach(c => { if (c !== 'dispositivo') r[c] = fmtOut_(c, o[c]); });
+      if (n === SH.EQU) Object.assign(r, derivados_(numsEqu_(o)));   // índices recalculados: no dependen del formato de las celdas
       // plantación según la fecha: variedad/selección de esa plantación; las anteriores no cuentan para el lote actual
       const arr = lotes.get(key_(o.finca, o.lote)), pl = arr ? plantacionDe_(arr, o[campoF]) : null;
       if (pl) Object.assign(r, datosPlantacion_(pl));

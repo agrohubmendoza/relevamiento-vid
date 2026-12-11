@@ -4,6 +4,9 @@ Lista única de ideas y pedidos. Pablo puede agregar líneas acá en cualquier m
 Al empezar una versión, se toman **varios pendientes del mismo tema juntos** y se marcan con la versión.
 Cuando algo se publica en la app real, se mueve a "Hecho".
 
+## En prueba (v2.20)
+- [x] **Fertilidad neta no aparecía en la app real**: la columna `fertilidad_neta` heredó el formato de fecha de `anio_plantacion` y llegaba como fecha. App: la calcula siempre con los valores originales. Servidor 2.20: recalcula los índices al consultar y `setup()` pone formato número a `fertilidad_neta` (0.000) y `anio_plantacion` (0). *Pegar Code.gs + `setup()` + nueva versión.*
+
 ## Para la próxima versión
 - [ ] Manual de uso: sección **Consulta › tarjetas de índices** ("Racimos/brote" pasa a "Fertilidad bruta" + nueva "Fertilidad neta").
 - [ ] Decidir si los registros viejos sin brotes con racimos deben dejar de marcar "Falta: brotes racimos" (criterio: fecha de corte a definir con Pablo).

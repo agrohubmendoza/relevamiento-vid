@@ -551,4 +551,30 @@ with sync_playwright() as p:
     check(not errores, f'consulta: sin errores de JavaScript {errores}')
     b.close()
 
+# ---------- botón Instalar la app (v2.25) ----------
+AND_UA = 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Mobile Safari/537.36'
+with sync_playwright() as p:
+    b = p.chromium.launch()
+    c = b.new_context(viewport={'width': 390, 'height': 844}, user_agent=AND_UA)
+    pg = c.new_page()
+    errores = []
+    pg.on('pageerror', lambda e: errores.append(str(e)))
+    pg.goto(BASE + '/'); pg.wait_for_selector('#fLogin')
+    check(pg.is_visible('#fLogin .bInst'), 'instalar: botón en el ingreso (navegador)')
+    pg.click('#fLogin .bInst')
+    check(pg.is_visible('#instAyuda') and 'tres puntitos' in pg.text_content('#instPasos'), 'instalar: sin aviso del navegador muestra los pasos (Android)')
+    pg.click('#instOk')
+    pg.evaluate("""() => { const e = new Event('beforeinstallprompt'); e.prompt = () => { window._pr = 1; };
+                   e.userChoice = Promise.resolve({ outcome: 'accepted' }); dispatchEvent(e); }""")
+    pg.click('#fLogin .bInst'); pg.wait_for_timeout(200)
+    check(pg.evaluate('window._pr') == 1 and pg.is_hidden('#instAyuda'), 'instalar: con aviso del navegador instala en un toque')
+    pg.evaluate("dispatchEvent(new Event('appinstalled'))"); pg.wait_for_timeout(100)
+    check(pg.is_hidden('#fLogin .bInst') and pg.is_hidden('#instBar'), 'instalar: instalada, se ocultan botón y franja')
+    c2 = b.new_context(viewport={'width': 390, 'height': 844})
+    c2.add_init_script("Object.defineProperty(navigator, 'standalone', { get: () => true })")
+    pg2 = c2.new_page(); pg2.goto(BASE + '/'); pg2.wait_for_selector('#fLogin')
+    check(pg2.is_hidden('#fLogin .bInst') and pg2.is_hidden('#instCta'), 'instalar: abierta desde el ícono no muestra nada')
+    check(not errores, f'instalar: sin errores de JavaScript {errores}')
+    b.close()
+
 print('\nTODAS LAS PRUEBAS PASARON')

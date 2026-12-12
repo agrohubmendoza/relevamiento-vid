@@ -104,6 +104,14 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
 .vig td{vertical-align:middle}.vig td small{display:block;color:var(--mut)}
 .vig tr.inact td{color:#999}
 @media (max-width:480px){.vig .c-ha,.vig .c-fin{display:none}}
+/* Instalar la app (v2.25) */
+#instBar{display:flex;align-items:center;gap:8px;background:#f6edf1;border-bottom:1px solid #e3cdd7;padding:8px 12px;font-size:14px}
+#instBar span{flex:1}
+#instBar .x{background:none;border:0;font-size:20px;line-height:1;color:var(--mut);padding:2px 6px;cursor:pointer}
+#instAyuda{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:20px}
+#instAyuda .box{background:#fff;border-radius:14px;padding:18px;width:100%;max-width:360px}
+#instAyuda h3{margin:0 0 8px;color:var(--v)}
+#instAyuda ol{margin:0 0 8px;padding-left:20px}#instAyuda li{margin:6px 0}
 </style>
 </head>
 <body>
@@ -118,6 +126,7 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
     <label class="req">Usuario</label><input name="usuario" autocapitalize="none" required>
     <label class="req">PIN</label><input name="pin" type="password" inputmode="numeric" required>
     <button class="btn" type="submit">Ingresar</button>
+    <button class="btn sec bInst hide" type="button">Instalar la app en el celular</button>
     <div class="soporte"><a class="wa" data-wa href="https://wa.me/5492615632844" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-5A8 8 0 1 1 21 12z"/><path d="M8.5 10.5h7M8.5 13.5h4.5"/></svg><span>Consultas y soporte por WhatsApp</span></a><small>¿Problemas para ingresar? Escribinos.</small></div>
   </form>
 </div>
@@ -138,6 +147,7 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
   <button data-tab="adm" class="hide" id="navAdm">Admin</button>
   <button data-tab="cta">Cuenta</button>
 </nav>
+<div id="instBar" class="hide"><span>Instalá la app para usarla sin señal.</span><button class="btn sm bInst" type="button">Instalar</button><button class="x" type="button" id="instNo" aria-label="Cerrar">×</button></div>
 
 <!-- ================= FENOLOGÍA ================= -->
 <section id="fen" class="tab on">
@@ -411,6 +421,10 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
     <label>Error horizontal máximo aceptable (m)</label><input id="accMax" type="number" min="0.5" step="0.5" inputmode="decimal">
     <small>Si el error supera el umbral, la app pide confirmación al guardar.</small>
   </fieldset>
+  <fieldset id="instCta"><legend>Instalar la app</legend>
+    <small>Deja la app como ícono en el celular, para abrirla sin señal.</small>
+    <button class="btn sec bInst" data-siempre="1" type="button">Instalar la app en el celular</button>
+  </fieldset>
   <button class="btn sec" id="bCat">Actualizar fincas / lotes</button>
   <fieldset class="soporte"><legend>Soporte</legend><a class="wa" data-wa href="https://wa.me/5492615632844" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-5A8 8 0 1 1 21 12z"/><path d="M8.5 10.5h7M8.5 13.5h4.5"/></svg><span>Consultas y soporte por WhatsApp</span></a><small>Respuesta en horario laboral. Si podés, adjuntá captura del error.</small></fieldset>
   <button class="btn red" id="bLogout">Cerrar sesión</button>
@@ -418,6 +432,7 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
 </section>
 
 <div id="toast"></div>
+<div id="instAyuda" class="hide"><div class="box"><h3>Instalar la app</h3><div id="instPasos"></div><button class="btn" type="button" id="instOk">Entendido</button></div></div>
 
 <script>
 'use strict';
@@ -431,7 +446,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.24';
+const VERSION = '2.25';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -1875,6 +1890,52 @@ if ('serviceWorker' in navigator) {
   setInterval(() => { if (navigator.onLine && document.visibilityState === 'visible') buscarActualizacion(); }, 30 * 60e3);
   setInterval(intentarActualizar, 5000);                  // si quedó esperando un formulario, reintenta
 }
+
+/* =============================== INSTALAR LA APP (v2.25) ===============================
+   Android/Chrome: el navegador avisa con 'beforeinstallprompt' y el botón instala en un toque.
+   iPhone (y navegadores sin ese aviso): el botón muestra los pasos para hacerlo desde el menú.
+   Abierta desde el ícono (standalone) no se muestra nada. 'instOk' recuerda que ya se instaló
+   (en Android el navegador comparte datos con la app instalada) e 'instNo' hasta cuándo no mostrar la franja. */
+let instEvt = null;
+const esIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const enApp = () => matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
+function renderInstalar() {
+  const st = enApp();
+  if (st) LS.set('instOk', true);
+  const ok = LS.get('instOk', false) && !instEvt;
+  $$('.bInst').forEach(b => b.classList.toggle('hide', st || (ok && !b.dataset.siempre)));
+  $('#instCta').classList.toggle('hide', st);
+  $('#instBar').classList.toggle('hide', st || ok || LS.get('instNo', 0) > Date.now());
+}
+function pasosInstalar() {
+  if (esIOS) {
+    const noSafari = /crios|fxios|edgios|opios/i.test(navigator.userAgent);
+    return (noSafari ? '<p><b>En iPhone se instala desde Safari.</b> Abrí esta dirección en Safari:<br><b>' + location.origin + '</b></p>' : '')
+      + '<ol><li>Tocá <b>Compartir</b> (el cuadrado con la flecha para arriba), abajo en el centro.</li>'
+      + '<li>Bajá y tocá <b>Agregar a inicio</b> (o "Agregar a pantalla de inicio").</li>'
+      + '<li>Tocá <b>Agregar</b>, arriba a la derecha.</li></ol>';
+  }
+  if (/android/i.test(navigator.userAgent)) return '<ol><li>Tocá los <b>tres puntitos ⋮</b>, arriba a la derecha.</li>'
+    + '<li>Tocá <b>Instalar app</b> (o "Agregar a pantalla de inicio").</li><li>Confirmá con <b>Instalar</b>.</li></ol>'
+    + '<p><small>Si no aparece la opción, abrí esta dirección en <b>Chrome</b>.</small></p>';
+  return '<ol><li>Buscá el ícono de <b>instalar</b> en la barra de dirección, o la opción <b>Instalar</b> en el menú del navegador.</li></ol>';
+}
+async function instalarApp() {
+  if (instEvt) {
+    const e = instEvt; instEvt = null;
+    try { e.prompt(); const r = await e.userChoice; if (r && r.outcome === 'accepted') LS.set('instOk', true); } catch (err) { console.warn(err); }
+    renderInstalar(); return;
+  }
+  $('#instPasos').innerHTML = pasosInstalar() + '<p><small>Después abrí la app siempre desde el ícono.</small></p>';
+  $('#instAyuda').classList.remove('hide');
+}
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEvt = e; LS.set('instOk', false); renderInstalar(); });
+addEventListener('appinstalled', () => { instEvt = null; LS.set('instOk', true); renderInstalar(); toast('App instalada. Abrila desde el ícono del celular.', 5000, true); });
+$$('.bInst').forEach(b => b.addEventListener('click', instalarApp));
+$('#instOk').addEventListener('click', () => $('#instAyuda').classList.add('hide'));
+$('#instAyuda').addEventListener('click', e => { if (e.target.id === 'instAyuda') $('#instAyuda').classList.add('hide'); });
+$('#instNo').addEventListener('click', () => { LS.set('instNo', Date.now() + 7 * 864e5); renderInstalar(); });
+renderInstalar();
 
 /* =============================== INICIO =============================== */
 (async () => {

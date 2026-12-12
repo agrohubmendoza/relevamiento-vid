@@ -5,6 +5,8 @@ Al empezar una versión, se toman **varios pendientes del mismo tema juntos** y 
 Cuando algo se publica en la app real, se mueve a "Hecho".
 
 ## Para la próxima versión
+- [ ] **v2.25 en `pruebas`** (falta "publicalo"): botón **Instalar la app en el celular** (pantalla de ingreso y Cuenta) y franja "Instalá la app para usarla sin señal" (se cierra con × por 7 días). Android/Chrome: instala en un toque; iPhone y otros: muestra los pasos. Abierta desde el ícono no aparece. Sin cambios de servidor.
+- [ ] Manual de uso (v2.25): sección **Instalar la app** (botón en el ingreso y en Cuenta, franja arriba).
 - [ ] **v2.24 en `pruebas`** (falta "publicalo"): la lista de cuarteles activos se actualiza sola (al entrar a Consulta, cada 10 min, y después de que el admin guarda/importa lotes o fincas). Antes quedaba guardada en el equipo y el mapa no dibujaba cuarteles nuevos (caso Orcinus, 12/12). Sin cambios de servidor ni de lo que ve el relevador.
 - [ ] Manual de uso (v2.23): **Consulta › Mapa** (colores por cuartiles: rojo < Q1, amarillo > Q3) y **Fenología/Equilibrio** (selector Empresa del admin).
 - [ ] Propuesto: comparar el cultivo sin mayúsculas en los filtros (hoy "VID" y "Vid" salen como dos opciones). Falta que Pablo confirme.

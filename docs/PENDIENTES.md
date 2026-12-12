@@ -5,6 +5,7 @@ Al empezar una versión, se toman **varios pendientes del mismo tema juntos** y 
 Cuando algo se publica en la app real, se mueve a "Hecho".
 
 ## Para la próxima versión
+- [ ] **v2.24 en `pruebas`** (falta "publicalo"): la lista de cuarteles activos se actualiza sola (al entrar a Consulta, cada 10 min, y después de que el admin guarda/importa lotes o fincas). Antes quedaba guardada en el equipo y el mapa no dibujaba cuarteles nuevos (caso Orcinus, 12/12). Sin cambios de servidor ni de lo que ve el relevador.
 - [ ] Manual de uso (v2.23): **Consulta › Mapa** (colores por cuartiles: rojo < Q1, amarillo > Q3) y **Fenología/Equilibrio** (selector Empresa del admin).
 - [ ] Propuesto: comparar el cultivo sin mayúsculas en los filtros (hoy "VID" y "Vid" salen como dos opciones). Falta que Pablo confirme.
 - [ ] Manual de uso (v2.18–v2.22): **Consulta › tarjetas** ("Racimos/brote" → "Fertilidad bruta", nueva "Fertilidad neta", CV, error, n necesario), **Consulta › Filtros › Indicador**, **Consulta › Mapa** (colores de atípicos) y **Admin › Usuarios** (rol CONSULTA).

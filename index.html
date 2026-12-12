@@ -431,7 +431,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.23';
+const VERSION = '2.24';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -558,7 +558,7 @@ $$('nav button').forEach(b => b.onclick = () => irTab(b.dataset.tab));
 function irTab(t) {
   $$('nav button').forEach(x => x.classList.toggle('on', x.dataset.tab === t));
   $$('.tab').forEach(x => x.classList.toggle('on', x.id === t));
-  if (t === 'con') { renderConsulta(); autoDescarga(); cargarPoligonos(); }
+  if (t === 'con') { renderConsulta(); autoDescarga(); cargarPoligonos(); refrescarVigentes(); }
   if (t === 'cola') renderCola();
 }
 
@@ -1082,10 +1082,9 @@ async function cargarPoligonos(forzar) {
 const geomDe = it => { const k = it.finca + '|' + it.lote; if (!geoCache.has(k)) { try { geoCache.set(k, JSON.parse(it.geometria)); } catch (e) { geoCache.set(k, null); } } return geoCache.get(k); };
 const anillos = g => !g ? [] : g.type === 'Polygon' ? g.coordinates : g.type === 'MultiPolygon' ? g.coordinates.flat() : [];
 /* Cuarteles activos de una finca (plantación vigente), desde Lotes activos */
-let pidiendoVig = false;
 function lotesActivosDe(finca) {
   const vs = Array.isArray(vigentes) ? vigentes : [];
-  if (!vs.length && navigator.onLine && ses && !pidiendoVig) { pidiendoVig = true; cargarVigentes().then(() => { if ($('#con').classList.contains('on')) renderConsulta(); }); }
+  refrescarVigentes();
   return vs.filter(l => l.finca === finca && l.activo !== 'NO');
 }
 /* Lleno azul = en la selección y con datos (cosecha en curso, filtros aplicados) · borde azul = en la selección sin datos ·
@@ -1496,7 +1495,15 @@ function renderConsulta(origen) {
 }
 
 /* =============================== LOTES ACTIVOS (Consulta) =============================== */
-let vigentes = LS.get('vigentes', []);
+let vigentes = LS.get('vigentes', []), vigFecha = LS.get('vigFecha', 0), cargandoVig = null;
+/* v2.24: la lista de cuarteles activos se actualiza sola (al entrar a Consulta, cada 10 min) y después de que el admin
+   cambia lotes; antes quedaba guardada en el equipo y el mapa no dibujaba los cuarteles nuevos. */
+function refrescarVigentes(forzar) {
+  if (!ses || !ses.token || !navigator.onLine || cargandoVig || (!forzar && Date.now() - (vigFecha || 0) < AUTO_MIN)) return cargandoVig;
+  cargandoVig = cargarVigentes(true).then(() => { if ($('#con').classList.contains('on')) renderConsulta(); }).finally(() => { cargandoVig = null; });
+  return cargandoVig;
+}
+const vigViejos = () => { vigFecha = 0; LS.set('vigFecha', 0); };
 function renderVigentes() {
   $('#vInacL').classList.toggle('hide', !esAdmin());
   const conInac = esAdmin() && $('#vInac').checked;
@@ -1534,9 +1541,9 @@ function renderVigentes() {
     } catch (e) { c.checked = !activar; c.disabled = false; toast(e.message, 4000); }
   });
 }
-async function cargarVigentes() {
-  try { const j = await api('lotes_vigentes'); vigentes = j.lotes; LS.set('vigentes', vigentes); }
-  catch (e) { if (navigator.onLine) toast(e.message, 4000); }
+async function cargarVigentes(silencio) {
+  try { const j = await api('lotes_vigentes'); vigentes = j.lotes || []; vigFecha = Date.now(); LS.set('vigentes', vigentes); LS.set('vigFecha', vigFecha); }
+  catch (e) { if (navigator.onLine && !silencio) toast(e.message, 4000); }
   renderVigentes();
 }
 $('#dVig').addEventListener('toggle', e => { if (e.target.open) { renderVigentes(); cargarVigentes(); } });
@@ -1569,7 +1576,7 @@ $('#fLote').onsubmit = async e => {
   if (f.dataset.editando && !d.nueva_plantacion) d.anio_original = f.dataset.anioOriginal; else delete d.anio_original;
   try { const j = await api('lote_guardar', { lote: d });
     toast('Lote: ' + j.resultado); f.reset(); delete f.dataset.editando; delete f.dataset.anioOriginal; $('#loteEdit').innerHTML = '';
-    marcarLimpio(f); $('#bLotes').click(); actualizarCatalogo(true);
+    marcarLimpio(f); $('#bLotes').click(); vigViejos(); actualizarCatalogo(true);
   } catch (err) { toast(err.message, 4000); }
 };
 
@@ -1609,7 +1616,7 @@ $('#dFin').addEventListener('toggle', e => { if (e.target.open) $('#bFin').click
 $('#fFin').onsubmit = async e => {
   e.preventDefault();
   try { const j = await api('finca_guardar', { finca: formData(e.target) });
-    toast('Finca: ' + j.resultado); e.target.reset(); marcarLimpio(e.target); $('#bFin').click(); vigentes = []; actualizarCatalogo(true);
+    toast('Finca: ' + j.resultado); e.target.reset(); marcarLimpio(e.target); $('#bFin').click(); vigViejos(); actualizarCatalogo(true);
   } catch (err) { toast(err.message, 4000); }
 };
 
@@ -1731,7 +1738,7 @@ $('#bImportar').onclick = async () => {
   $('#iRes').innerHTML = `<p><b>Altas ${tot.altas} · Modificadas ${tot.mods} · Sin cambio ${tot.sinCambio} · Errores ${tot.errores.length}</b></p>` +
     (tot.errores.length ? '<div class="scroll"><table>' + '<tr><th>Fila</th><th>Error</th></tr>' + tot.errores.map(x => `<tr><td>${x.fila}</td><td>${esc(x.error)}</td></tr>`).join('') + '</table></div>' : '');
   importando = false;
-  if (tabla === 'Lotes') actualizarCatalogo(true);
+  if (tabla === 'Lotes') { vigViejos(); actualizarCatalogo(true); }
   $('#bImportar').disabled = false;
 };
 

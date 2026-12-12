@@ -145,6 +145,7 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
   <div class="edit hide"><span></span><button type="button" class="btn sm sec cancelEdit">Cancelar</button></div>
   <fieldset><legend>Ubicación</legend>
     <div class="g2">
+      <div class="hide fEmpD"><label>Empresa</label><select class="fEmp"></select></div>
       <div><label class="req">Finca</label><select name="finca" required></select></div>
       <div><label class="req">Lote</label><select name="lote" required></select></div>
       <div><label>Hilera</label><input name="hilera" inputmode="numeric"></div>
@@ -175,6 +176,7 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
   <div class="edit hide"><span></span><button type="button" class="btn sm sec cancelEdit">Cancelar</button></div>
   <fieldset><legend>Ubicación</legend>
     <div class="g2">
+      <div class="hide fEmpD"><label>Empresa</label><select class="fEmp"></select></div>
       <div><label class="req">Finca</label><select name="finca" required></select></div>
       <div><label class="req">Lote</label><select name="lote" required></select></div>
       <div><label>Hilera</label><input name="hilera" inputmode="numeric"></div>
@@ -429,7 +431,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.22';
+const VERSION = '2.23';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -601,8 +603,14 @@ addEventListener('offline', renderStatus);
 
 /* =============================== CATÁLOGO =============================== */
 function llenarFincas() {
-  const fincas = [...new Set(cat.map(c => c.finca))].sort();
+  // administrador con varias empresas: elige primero la empresa (solo filtra; la finca define la empresa del registro)
+  const emps = [...new Set(cat.map(c => c.empresa).filter(Boolean))].sort();
   $$('#fFen, #fEqu').forEach(f => {
+    const se = f.querySelector('.fEmp'), ve = se.value;
+    se.innerHTML = '<option value="">Todas</option>' + emps.map(x => `<option>${esc(x)}</option>`).join('');
+    if (emps.includes(ve)) se.value = ve;
+    f.querySelector('.fEmpD').classList.toggle('hide', !esAdmin() || emps.length < 2);
+    const fincas = [...new Set(cat.filter(c => !se.value || c.empresa === se.value).map(c => c.finca))].sort();
     const v = f.finca.value;
     f.finca.innerHTML = '<option value="">—</option>' + fincas.map(x => `<option>${esc(x)}</option>`).join('');
     if (fincas.length === 1) f.finca.value = fincas[0]; else if (fincas.includes(v)) f.finca.value = v;
@@ -617,6 +625,7 @@ function llenarLotes(f, extra) {
   if (ls.some(c => c.lote === v)) f.lote.value = v;
 }
 $$('#fFen, #fEqu').forEach(f => f.finca.addEventListener('change', () => llenarLotes(f)));
+$$('#fFen .fEmp, #fEqu .fEmp').forEach(se => se.addEventListener('change', () => llenarFincas()));
 async function actualizarCatalogo(silencioso) {
   try { const j = await api('catalogo'); cat = j.catalogo; LS.set('cat', cat); llenarFincas(); if (!silencioso) toast(`Catálogo: ${cat.length} lotes`); }
   catch (e) { if (!silencioso) toast(e.message, 4000); }
@@ -923,7 +932,7 @@ fEqu.onsubmit = async e => {
 function cargarEnFormulario(tabla, row) {
   const f = tabla === 'Fenologia' ? fFen : fEqu;
   f.reset();
-  if (!cat.some(c => UP(c.finca) === UP(row.finca))) f.finca.insertAdjacentHTML('beforeend', `<option>${esc(row.finca)}</option>`);
+  if (![...f.finca.options].some(o => o.value === row.finca)) f.finca.insertAdjacentHTML('beforeend', `<option>${esc(row.finca)}</option>`);   // finca fuera del catálogo o del filtro Empresa
   f.finca.value = row.finca; llenarLotes(f, row.lote); f.lote.value = row.lote;
   $$('input,select,textarea', f).forEach(el => {
     if (['finca', 'lote'].includes(el.name) || !(el.name in row)) return;
@@ -1081,8 +1090,8 @@ function lotesActivosDe(finca) {
 }
 /* Lleno azul = en la selección y con datos (cosecha en curso, filtros aplicados) · borde azul = en la selección sin datos ·
    punteado gris = fuera de la selección · cuarteles inactivos: no se dibujan. Zoom a la selección.
-   Con un indicador elegido (kpi = entrada de revisarEquilibrio): media del indicador por cuartel; los cuarteles atípicos
-   (Tukey sobre las medias de los cuarteles, mínimo 4) se pintan rojo (bajo) o amarillo (alto); leyenda con CV y error. */
+   Con un indicador elegido (kpi = entrada de revisarEquilibrio): media del indicador por cuartel; los cuarteles con media
+   por debajo de Q1 se pintan rojo y por encima de Q3 amarillo (cuartiles de las medias, mínimo 4 cuarteles; v2.23); leyenda con CV y error. */
 let vbActual = null, vbAnim = 0;
 function renderMapa(finca, sel, rows, kpi) {
   const box = $('#cMapa'), svg = $('#mapa');
@@ -1097,13 +1106,14 @@ function renderMapa(finca, sel, rows, kpi) {
   const conDato = new Set(rows.filter(r => r.estado !== 'BAJA' && r.plantacion_actual !== false && r.en_cosecha !== false && r.finca === finca).map(r => UP(r.lote)));
   // indicador por cuartel
   const porL = new Map(), atipL = new Map();
+  let cuartL = null;
   if (kpi) {
     rows.filter(r => r.estado !== 'BAJA' && r.plantacion_actual !== false && r.finca === finca && n_(r[kpi.k]) !== '')
       .forEach(r => { const L = UP(r.lote); if (!porL.has(L)) porL.set(L, []); porL.get(L).push(n_(r[kpi.k])); });
     const medias = [...porL.values()].map(v => v.reduce((a, b) => a + b, 0) / v.length).sort((a, b) => a - b);
-    if (medias.length >= 4) {
-      const c = caja(medias);
-      porL.forEach((v, L) => { const m = v.reduce((a, b) => a + b, 0) / v.length; if (m < c.lo) atipL.set(L, 'bajo'); else if (m > c.hi) atipL.set(L, 'alto'); });
+    if (medias.length >= 4) {                       // cuarteles por debajo de Q1 (rojo) y por encima de Q3 (amarillo) de las medias por cuartel
+      cuartL = caja(medias);
+      porL.forEach((v, L) => { const m = v.reduce((a, b) => a + b, 0) / v.length; if (m < cuartL.q1) atipL.set(L, 'bajo'); else if (m > cuartL.q3) atipL.set(L, 'alto'); });
     }
   }
   // etiqueta al tocar / pasar el mouse: nombre del lote y, con un indicador elegido, su media, CV, error y n
@@ -1112,7 +1122,7 @@ function renderMapa(finca, sel, rows, kpi) {
     let t = `<b>Lote ${esc(x.N)}</b>${est ? ` · ${est}` : ''}`;
     if (v) {
       const p = precision(v), m = v.reduce((a, b) => a + b, 0) / v.length;
-      t += `<br>${esc(kpi.t)} ${fmtN(m)}${p && p.cv != null ? ` · CV ${p.cv.toFixed(0)}% · error ±${p.err.toFixed(1).replace('.', ',')}%` : ''} · n ${v.length}${atipL.has(x.L) ? ` · <b>atípico ${atipL.get(x.L)}</b>` : ''}`;
+      t += `<br>${esc(kpi.t)} ${fmtN(m)}${p && p.cv != null ? ` · CV ${p.cv.toFixed(0)}% · error ±${p.err.toFixed(1).replace('.', ',')}%` : ''} · n ${v.length}${atipL.has(x.L) ? ` · <b>${atipL.get(x.L) === 'bajo' ? 'bajo (< Q1)' : 'alto (> Q3)'}</b>` : ''}`;
     }
     return t;
   };
@@ -1145,8 +1155,8 @@ function renderMapa(finca, sel, rows, kpi) {
   if (kpi) {
     const nb = [...atipL.values()].filter(x => x === 'bajo').length, na = atipL.size - nb, p = precision(kpi.v);
     $('#mapaLey').innerHTML += `<span class="ind"><b>${esc(kpi.t)}</b>${p ? ` · media <b>${fmtN(p.m)}</b>` : ''}${p && p.cv != null ? ` · ${precTxt(p)}` : ''} · n ${kpi.v.length}</span>`
-      + `<span><i style="background:${COL_BAJO}"></i>Cuartel atípico bajo ${nb}</span><span><i style="background:${COL_ALTO}"></i>Cuartel atípico alto ${na}</span>`
-      + (porL.size < 4 ? '<span>(atípicos por cuartel: hacen falta 4 cuarteles con datos)</span>' : '');
+      + (cuartL ? `<span><i style="background:${COL_BAJO}"></i>Bajo Q1 (&lt; ${fmtN(cuartL.q1)}): ${nb}</span><span><i style="background:${COL_ALTO}"></i>Sobre Q3 (&gt; ${fmtN(cuartL.q3)}): ${na}</span>`
+        : '<span>(para pintar cuartiles hacen falta 4 cuarteles con datos)</span>');
   }
 }
 /* Etiqueta del cuartel: aparece al pasar el mouse o al tocar (en el celular queda 3 s o hasta tocar otro lugar) */

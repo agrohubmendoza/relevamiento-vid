@@ -4,6 +4,10 @@ Lista única de ideas y pedidos. Pablo puede agregar líneas acá en cualquier m
 Al empezar una versión, se toman **varios pendientes del mismo tema juntos** y se marcan con la versión.
 Cuando algo se publica en la app real, se mueve a "Hecho".
 
+## En prueba (v2.23)
+- [x] **Mapa por cuartiles**: con un indicador, rojo = cuarteles con media < Q1 y amarillo = > Q3 (antes eran atípicos de Tukey y en CHA no marcaba ninguno).
+- [x] **Empresa en la carga para el admin**: selector Empresa en Fenología y Equilibrio que filtra las fincas (solo con más de una empresa).
+
 ## Para la próxima versión
 - [ ] Manual de uso (v2.18–v2.22): **Consulta › tarjetas** ("Racimos/brote" → "Fertilidad bruta", nueva "Fertilidad neta", CV, error, n necesario), **Consulta › Filtros › Indicador**, **Consulta › Mapa** (colores de atípicos) y **Admin › Usuarios** (rol CONSULTA).
 - [ ] Manual de uso: **Consulta › Mapa**: tocando un cuartel se ve su nombre y sus datos (v2.22).

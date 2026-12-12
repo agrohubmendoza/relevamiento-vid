@@ -4,11 +4,9 @@ Lista única de ideas y pedidos. Pablo puede agregar líneas acá en cualquier m
 Al empezar una versión, se toman **varios pendientes del mismo tema juntos** y se marcan con la versión.
 Cuando algo se publica en la app real, se mueve a "Hecho".
 
-## En prueba (v2.23)
-- [x] **Mapa por cuartiles**: con un indicador, rojo = cuarteles con media < Q1 y amarillo = > Q3 (antes eran atípicos de Tukey y en CHA no marcaba ninguno).
-- [x] **Empresa en la carga para el admin**: selector Empresa en Fenología y Equilibrio que filtra las fincas (solo con más de una empresa).
-
 ## Para la próxima versión
+- [ ] Manual de uso (v2.23): **Consulta › Mapa** (colores por cuartiles: rojo < Q1, amarillo > Q3) y **Fenología/Equilibrio** (selector Empresa del admin).
+- [ ] Propuesto: comparar el cultivo sin mayúsculas en los filtros (hoy "VID" y "Vid" salen como dos opciones). Falta que Pablo confirme.
 - [ ] Manual de uso (v2.18–v2.22): **Consulta › tarjetas** ("Racimos/brote" → "Fertilidad bruta", nueva "Fertilidad neta", CV, error, n necesario), **Consulta › Filtros › Indicador**, **Consulta › Mapa** (colores de atípicos) y **Admin › Usuarios** (rol CONSULTA).
 - [ ] Manual de uso: **Consulta › Mapa**: tocando un cuartel se ve su nombre y sus datos (v2.22).
 - [ ] Decidir si los registros viejos sin brotes con racimos deben dejar de marcar "Falta: brotes racimos" (criterio: fecha de corte a definir con Pablo).
@@ -27,6 +25,7 @@ Cuando algo se publica en la app real, se mueve a "Hecho".
 - [ ] Publicación automática del servidor con clasp + GitHub (Pablo prefirió seguir pegando a mano; reconsiderar si hay errores de pegado).
 
 ## Hecho
+- v2.23 publicada en la app real el 12/12/2026 (mapa por cuartiles; Empresa en la carga del admin). Sin cambios de servidor.
 - v2.21–v2.22 publicadas en la app real el 12/12/2026 (CV, error y n necesario; filtro Indicador con atípicos en el mapa; nombre del lote en el mapa; usuario de solo consulta). Servidor 2.21 pegado en las dos planillas.
 - v2.20 publicada en la app real el 11/12/2026 (fertilidad neta: columna con formato de fecha en la planilla real). Servidor 2.20: pegar en la planilla real + `setup()` + nueva versión.
 - v2.18–v2.19 publicadas en la app real el 11/12/2026 (fertilidad bruta y neta). Servidor 2.18: pegar en la planilla real + `setup()` + nueva versión.

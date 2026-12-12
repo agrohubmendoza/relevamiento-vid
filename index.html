@@ -71,12 +71,14 @@ details>div{padding:0 10px 10px}
 #cMapa svg{width:100%;height:320px;background:#fafafa;border:1px solid #ddd;border-radius:10px;display:block}
 #cMapa .ley{font-size:12px;color:var(--mut);margin:4px 0 8px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
 #cMapa .ley i{display:inline-block;width:14px;height:10px;margin-right:4px;vertical-align:-1px}
+#cMapa .ley .ind{flex-basis:100%;color:var(--tx)}#cMapa .ley .ind i{display:inline;width:auto;height:auto;margin:0;font-style:normal;font-weight:600}
 .kpi{display:grid;grid-template-columns:repeat(auto-fill,minmax(105px,1fr));gap:6px;margin:8px 0}
 .kpi>div{background:#fff;border:1px solid #ddd;border-radius:8px;padding:6px;font-size:12px;color:var(--mut)}
-.kpi.cajas{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}
+.kpi.cajas{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}.kpi.una{grid-template-columns:1fr}.kpi.una svg{max-width:360px}
 .kpi svg{display:block;width:100%;height:auto;margin:4px 0 2px}
 .kpi .qs{font-size:11px;line-height:1.3}.kpi .qs i{font-style:normal;color:var(--tx)}
 .kpi .qs .fal{color:#9a6200}.kpi .qs .atp{color:var(--bad)}
+.kpi .qs.prec{margin:2px 0 0;color:var(--mut)}
 .alerta{margin-top:5px;padding:5px 8px;border-radius:8px;font-size:12px;line-height:1.35}
 .alerta.fal{background:#fff4d6;border:1px solid var(--warn);color:#6b4500}
 .alerta.atp{background:#fdecec;border:1px solid var(--bad);color:#8a1c1c}
@@ -255,6 +257,7 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
       <div><label>Selección</label><select id="cSel"></select></div>
       <div><label>Lote</label><select id="cLote"></select></div>
       <div><label id="lblCSub">Fase</label><select id="cSub"></select></div>
+      <div id="cIndD"><label>Indicador</label><select id="cInd"></select></div>
     </div>
     <div class="row">
       <label style="margin:0"><input type="checkbox" id="cAbiertas"> Solo fases abiertas</label>
@@ -343,11 +346,11 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
       <div class="g2">
         <div><label class="req">Usuario</label><input name="usuario" autocapitalize="none" required></div>
         <div><label class="req">Nombre</label><input name="nombre" required></div>
-        <div><label>Rol</label><select name="rol"><option>USUARIO</option><option>ADMIN</option></select></div>
+        <div><label>Rol</label><select name="rol"><option value="USUARIO">USUARIO</option><option value="CONSULTA">CONSULTA (solo ver)</option><option value="ADMIN">ADMIN</option></select></div>
         <div><label>Activo</label><select name="activo"><option>SI</option><option>NO</option></select></div>
       </div>
       <label>Empresa (usuarios comunes)</label><input name="empresa" list="dlEmp">
-      <label>Fincas (separadas por coma; * = todas las de su empresa)</label><input name="fincas" placeholder="Santa Ana, Chaguaya">
+      <label>Fincas (separadas por coma; * = todas las de su empresa · CONSULTA: no lleva, ve toda su empresa)</label><input name="fincas" placeholder="Santa Ana, Chaguaya">
       <div class="g2">
         <div><label>PIN nuevo (4-8 dígitos)</label><input name="pin" inputmode="numeric" placeholder="vacío = sin cambio"></div>
         <div><label>&nbsp;</label><label style="margin:8px 0"><input type="checkbox" name="desbloquear"> Desbloquear</label></div>
@@ -422,7 +425,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.20';
+const VERSION = '2.21';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -472,10 +475,11 @@ if (pref.accMax == null || Number(pref.accMax) === 15) { pref.accMax = 2; LS.set
 let espejo = { Fenologia: [], Equilibrio: [], fecha: null };   // copia local de la base (IndexedDB)
 const saveCola = () => { LS.set('cola', cola); renderStatus(); };
 const esAdmin = () => ses && ses.perfil.rol === 'ADMIN';
+const esConsulta = () => !!ses && ses.perfil.rol === 'CONSULTA';   // solo ve Consulta: sin carga, edición, registros ni exportación
 // El servidor se define solo en el código (API_URL); no se configura desde la app.
 localStorage.removeItem('url');
 if (ses && ses.url) { delete ses.url; LS.set('ses', ses); }
-const puede = finca => ses && (esAdmin() || ses.perfil.fincas.includes('*') || ses.perfil.fincas.includes(UP(finca)));
+const puede = finca => ses && !esConsulta() && (esAdmin() || ses.perfil.fincas.includes('*') || ses.perfil.fincas.includes(UP(finca)));
 
 /* =============================== API =============================== */
 async function api(action, payload = {}, conToken = true) {
@@ -528,12 +532,17 @@ linkSoporte();
 function iniciarSesion() {
   linkSoporte();
   const p = ses.perfil;
-  $('#who').textContent = `${p.nombre} · ${p.rol === 'ADMIN' ? 'Admin' : 'Usuario'}`;
+  $('#who').textContent = `${p.nombre} · ${p.rol === 'ADMIN' ? 'Admin' : p.rol === 'CONSULTA' ? 'Consulta' : 'Usuario'}`;
   $('#navAdm').classList.toggle('hide', !esAdmin());
   $$('.solo-adm').forEach(x => x.classList.toggle('hide', !esAdmin()));
+  // usuario de consulta: solo las pestañas Consulta y Cuenta; sin exportar ni lista de registros
+  $$('nav button[data-tab="fen"], nav button[data-tab="equ"], nav button[data-tab="cola"]').forEach(b => b.classList.toggle('hide', esConsulta()));
+  $$('#dExp, #cLista, #gps, #pend').forEach(x => x.classList.toggle('hide', esConsulta()));
+  if (esConsulta()) { if (!$('#con').classList.contains('on') && !$('#cta').classList.contains('on')) irTab('con'); }
+  else iniciarGPS();
   $('#ctaInfo').innerHTML = `<b>${esc(p.nombre)}</b> (${esc(p.usuario)})<br>Rol: ${esc(p.rol)}<br>
     Empresa: ${esc(esAdmin() ? 'todas (administrador general)' : p.empresa || '—')}<br>
-    Fincas con edición: ${esc(p.fincas.includes('*') || esAdmin() ? 'todas' : p.fincas.join(', '))}<br>
+    Fincas con edición: ${esc(esConsulta() ? 'ninguna (solo consulta)' : p.fincas.includes('*') || esAdmin() ? 'todas' : p.fincas.join(', '))}<br>
     <small>Sesión válida hasta ${new Date(ses.expira).toLocaleDateString()}</small>`;
   llenarFincas(); renderStatus(); renderConsulta();
 }
@@ -559,7 +568,13 @@ function onPos(p) {
   $('#gps').className = 'pill ' + (fix.acc <= max ? 'ok' : fix.acc <= max * 3 ? 'warn' : 'bad');
 }
 function onPosErr(e) { $('#gps').textContent = 'GPS: ' + (e.code === 1 ? 'sin permiso' : 'sin señal'); $('#gps').className = 'pill bad'; }
-if ('geolocation' in navigator) navigator.geolocation.watchPosition(onPos, onPosErr, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
+// GPS: no se enciende para el usuario de consulta (no carga datos)
+let gpsOn = false;
+function iniciarGPS() {
+  if (gpsOn || !('geolocation' in navigator)) return;
+  gpsOn = true; navigator.geolocation.watchPosition(onPos, onPosErr, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
+}
+if (!esConsulta()) iniciarGPS();
 else onPosErr({ code: 2 });
 function getFix() {
   const now = Date.now();
@@ -1061,9 +1076,11 @@ function lotesActivosDe(finca) {
   return vs.filter(l => l.finca === finca && l.activo !== 'NO');
 }
 /* Lleno azul = en la selección y con datos (cosecha en curso, filtros aplicados) · borde azul = en la selección sin datos ·
-   punteado gris = fuera de la selección · cuarteles inactivos: no se dibujan. Zoom a la selección. */
+   punteado gris = fuera de la selección · cuarteles inactivos: no se dibujan. Zoom a la selección.
+   Con un indicador elegido (kpi = entrada de revisarEquilibrio): media del indicador por cuartel; los cuarteles atípicos
+   (Tukey sobre las medias de los cuarteles, mínimo 4) se pintan rojo (bajo) o amarillo (alto); leyenda con CV y error. */
 let vbActual = null, vbAnim = 0;
-function renderMapa(finca, sel, rows) {
+function renderMapa(finca, sel, rows, kpi) {
   const box = $('#cMapa'), svg = $('#mapa');
   const items = finca ? polig.items.filter(it => it.finca === finca) : [];
   if (!finca || !items.length) {
@@ -1074,11 +1091,24 @@ function renderMapa(finca, sel, rows) {
   box.classList.remove('hide'); svg.style.display = '';
   const activos = new Set(lotesActivosDe(finca).map(l => UP(l.lote))), enSel = new Set(sel.map(l => UP(l.lote)));
   const conDato = new Set(rows.filter(r => r.estado !== 'BAJA' && r.plantacion_actual !== false && r.en_cosecha !== false && r.finca === finca).map(r => UP(r.lote)));
+  // indicador por cuartel
+  const porL = new Map(), atipL = new Map();
+  if (kpi) {
+    rows.filter(r => r.estado !== 'BAJA' && r.plantacion_actual !== false && r.finca === finca && n_(r[kpi.k]) !== '')
+      .forEach(r => { const L = UP(r.lote); if (!porL.has(L)) porL.set(L, []); porL.get(L).push(n_(r[kpi.k])); });
+    const medias = [...porL.values()].map(v => v.reduce((a, b) => a + b, 0) / v.length).sort((a, b) => a - b);
+    if (medias.length >= 4) {
+      const c = caja(medias);
+      porL.forEach((v, L) => { const m = v.reduce((a, b) => a + b, 0) / v.length; if (m < c.lo) atipL.set(L, 'bajo'); else if (m > c.hi) atipL.set(L, 'alto'); });
+    }
+  }
+  const tit = L => { const v = porL.get(L); if (!v) return `<title>${esc(L)}</title>`; const p = precision(v), m = v.reduce((a, b) => a + b, 0) / v.length;
+    return `<title>${esc(L)} · ${esc(kpi.t)} ${fmtN(m)}${p && p.cv != null ? ` · CV ${p.cv.toFixed(0)}% · error ±${p.err.toFixed(1)}%` : ''} · n ${v.length}${atipL.has(L) ? ' · atípico ' + atipL.get(L) : ''}</title>`; };
   const lat0 = (() => { const ys = items.flatMap(it => anillos(geomDe(it)).flat().map(c => c[1])); return ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : 0; })();
   const kx = 111320 * Math.cos(lat0 * Math.PI / 180), ky = 110574;
   const P = c => [c[0] * kx, -c[1] * ky];
   const dib = items.filter(it => activos.has(UP(it.lote))).map(it => {
-    const L = UP(it.lote), est = !enSel.has(L) ? 'fuera' : conDato.has(L) ? 'dato' : 'vacio';
+    const L = UP(it.lote), est = !enSel.has(L) ? 'fuera' : atipL.has(L) ? atipL.get(L) : conDato.has(L) ? 'dato' : 'vacio';
     const rs = anillos(geomDe(it)).map(r => r.map(P));
     return { L, est, rs, d: rs.map(r => 'M' + r.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('L') + 'Z').join('') };
   });
@@ -1091,14 +1121,21 @@ function renderMapa(finca, sel, rows) {
     const w = Math.max(x1 - x0, 40), h = Math.max(y1 - y0, 40), m = 0.06;
     vb = [(x0 + x1) / 2 - w * (0.5 + m), (y0 + y1) / 2 - h * (0.5 + m), w * (1 + 2 * m), h * (1 + 2 * m)];
   }
-  const estilo = { fuera: 'fill="none" stroke="#9a9a9a" stroke-width="1" stroke-dasharray="4 3"', vacio: 'fill="none" stroke="#1f6fd1" stroke-width="2"', dato: 'fill="#1f6fd1" fill-opacity=".75" stroke="#1f6fd1" stroke-width="1.5"' };
-  svg.innerHTML = ['fuera', 'vacio', 'dato'].map(e => dib.filter(x => x.est === e).map(x => `<path data-lote="${esc(x.L)}" data-est="${e}" d="${x.d}" fill-rule="evenodd" vector-effect="non-scaling-stroke" ${estilo[e]}/>`).join('')).join('');
+  const estilo = { fuera: 'fill="none" stroke="#9a9a9a" stroke-width="1" stroke-dasharray="4 3"', vacio: 'fill="none" stroke="#1f6fd1" stroke-width="2"', dato: 'fill="#1f6fd1" fill-opacity=".75" stroke="#1f6fd1" stroke-width="1.5"',
+    bajo: `fill="${COL_BAJO}" fill-opacity=".85" stroke="#a11" stroke-width="1.5"`, alto: `fill="${COL_ALTO}" fill-opacity=".9" stroke="#9a7400" stroke-width="1.5"` };
+  svg.innerHTML = ['fuera', 'vacio', 'dato', 'bajo', 'alto'].map(e => dib.filter(x => x.est === e).map(x => `<path data-lote="${esc(x.L)}" data-est="${e}" d="${x.d}" fill-rule="evenodd" vector-effect="non-scaling-stroke" ${estilo[e]}>${tit(x.L)}</path>`).join('')).join('');
   if (vb) animarVB(svg, vb);
-  const nSel = sel.length, nDato = sel.filter(l => conDato.has(UP(l.lote))).length;
+  const nSel = sel.length, nDato = sel.filter(l => conDato.has(UP(l.lote)) || atipL.has(UP(l.lote))).length;
   const sinPol = sel.filter(l => !items.some(it => UP(it.lote) === UP(l.lote))).length;
   $('#mapaLey').innerHTML = `<span><i style="background:#1f6fd1;opacity:.75"></i>Con datos ${nDato}</span><span><i style="border:2px solid #1f6fd1;box-sizing:border-box"></i>Sin datos ${nSel - nDato}</span>`
     + `<span><i style="border:1px dashed #9a9a9a;box-sizing:border-box"></i>Fuera de la selección</span><span><b>Avance ${nSel ? Math.round(nDato / nSel * 100) : 0}%</b> (${nDato}/${nSel})</span>`
     + (sinPol ? `<span>⚠ ${sinPol} sin polígono</span>` : '');
+  if (kpi) {
+    const nb = [...atipL.values()].filter(x => x === 'bajo').length, na = atipL.size - nb, p = precision(kpi.v);
+    $('#mapaLey').innerHTML += `<span class="ind"><b>${esc(kpi.t)}</b>${p ? ` · media <b>${fmtN(p.m)}</b>` : ''}${p && p.cv != null ? ` · ${precTxt(p)}` : ''} · n ${kpi.v.length}</span>`
+      + `<span><i style="background:${COL_BAJO}"></i>Cuartel atípico bajo ${nb}</span><span><i style="background:${COL_ALTO}"></i>Cuartel atípico alto ${na}</span>`
+      + (porL.size < 4 ? '<span>(atípicos por cuartel: hacen falta 4 cuarteles con datos)</span>' : '');
+  }
 }
 function animarVB(svg, vb) {
   cancelAnimationFrame(vbAnim);
@@ -1208,14 +1245,36 @@ function autoDescarga() {
 $('#bDescargar').onclick = () => bajarDatos('manual');
 $('#bCosecha').onclick = () => bajarDatos('cosecha');
 addEventListener('online', () => { if ($('#con').classList.contains('on')) autoDescarga(); });
-['#cEmp', '#cTabla', '#cFinca', '#cCul', '#cVar', '#cSel', '#cLote', '#cSub', '#cAbiertas', '#cBajas', '#cAlertas'].forEach(s => $(s).addEventListener('change', () => renderConsulta(s)));
+['#cEmp', '#cTabla', '#cFinca', '#cCul', '#cVar', '#cSel', '#cLote', '#cSub', '#cInd', '#cAbiertas', '#cBajas', '#cAlertas'].forEach(s => $(s).addEventListener('change', () => renderConsulta(s)));
 
 function opciones(sel, vals, todos = 'Todas') {
   const v = sel.value;
   sel.innerHTML = `<option value="">${todos}</option>` + vals.map(x => `<option>${esc(x)}</option>`).join('');
   if (vals.includes(v)) sel.value = v;
 }
+/* Precisión de la media (criterio: intervalo de confianza 95% de la media = ±10% de la media).
+   CV = s / media · 100 · error = t(n−1) · CV / √n · n necesario = menor n con t(n−1) · CV / √n ≤ 10% (≈ (t · CV / 10)²). */
+const E_OBJ = 10;
+const T975 = [12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.160, 2.145, 2.131,
+  2.120, 2.110, 2.101, 2.093, 2.086, 2.080, 2.074, 2.069, 2.064, 2.060, 2.056, 2.052, 2.048, 2.045, 2.042];
+function tStud(gl) {                                // t de Student, 95% (dos colas); > 30 gl: aproximación de Cornish-Fisher
+  if (gl <= 30) return T975[Math.max(1, gl) - 1];
+  const z = 1.959964; return z + (z ** 3 + z) / (4 * gl) + (5 * z ** 5 + 16 * z ** 3 + 3 * z) / (96 * gl * gl);
+}
+function precision(v) {                             // v: valores numéricos
+  const n = v.length; if (n < 2) return null;
+  const m = v.reduce((a, b) => a + b, 0) / n, sd = Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / (n - 1));
+  if (!(m > 0)) return { n, m, sd, cv: null };
+  const cv = sd / m * 100, err = tStud(n - 1) * cv / Math.sqrt(n);
+  // menor n con t(n−1)·CV/√n ≤ 10%: se arranca con z = 1,96 (cota inferior, porque t > z) y se sube de a uno
+  let req = Math.max(2, Math.ceil((1.96 * cv / E_OBJ) ** 2));
+  while (tStud(req - 1) * cv / Math.sqrt(req) > E_OBJ) req++;
+  return { n, m, sd, cv, err, req };
+}
+const precTxt = (p, corto) => !p || p.cv == null ? '' : `CV <i>${p.cv.toFixed(0)}%</i> · error <i style="color:${p.err <= E_OBJ ? 'var(--ok)' : '#b35c00'}">±${p.err.toFixed(1).replace('.', ',')}%</i>`
+  + (corto ? '' : `<br>n para ±${E_OBJ}%: <i>${p.req}</i> ${p.n >= p.req ? '✓' : `(faltan ${p.req - p.n})`}`);
 /* Diagrama de cajas (Tukey): Q1–Q3, mediana, bigotes hasta el dato más extremo dentro de 1,5·RIC, atípicos aparte */
+const COL_BAJO = '#d93025', COL_ALTO = '#f5c400';      // atípico bajo (< Q1 − 1,5·RIC) / alto (> Q3 + 1,5·RIC)
 const fmtN = x => Math.abs(x) >= 100 ? x.toFixed(0) : x.toFixed(2);
 function cuantil(v, p) { const i = (v.length - 1) * p, lo = Math.floor(i), hi = Math.ceil(i); return v[lo] + (v[hi] - v[lo]) * (i - lo); }
 function caja(v) {                              // v ordenado de menor a mayor
@@ -1233,7 +1292,7 @@ function cajaSVG(c, titulo) {
     <line x1="${X(c.bSup)}" x2="${X(c.bSup)}" y1="${y - 5}" y2="${y + 5}" stroke="#888" stroke-width="1.5"><title>${esc(titulo)}: máx. ${fmtN(c.bSup)}</title></line>
     <rect x="${X(c.q1)}" y="${y - 8}" width="${Math.max(X(c.q3) - X(c.q1), 1.5)}" height="16" rx="3" fill="var(--v2)" stroke="var(--v)" stroke-width="1.5">${t(`Q1 ${fmtN(c.q1)} · Q3 ${fmtN(c.q3)}`)}</rect>
     <line x1="${X(c.med)}" x2="${X(c.med)}" y1="${y - 8}" y2="${y + 8}" stroke="var(--v)" stroke-width="2.5">${t('mediana ' + fmtN(c.med))}</line>
-    ${c.out.map(o => `<circle cx="${X(o)}" cy="${y}" r="4" fill="#fff" stroke="var(--bad)" stroke-width="1.75">${t('atípico ' + fmtN(o))}</circle>`).join('')}
+    ${c.out.map(o => `<circle cx="${X(o)}" cy="${y}" r="4" fill="${o < c.lo ? COL_BAJO : COL_ALTO}" stroke="${o < c.lo ? '#a11' : '#9a7400'}" stroke-width="1.25">${t('atípico ' + (o < c.lo ? 'bajo ' : 'alto ') + fmtN(o))}</circle>`).join('')}
     <text x="${pad}" y="${H - 1}" font-size="9" fill="#888">${fmtN(c.min)}</text>
     <text x="${W - pad}" y="${H - 1}" font-size="9" fill="#888" text-anchor="end">${fmtN(c.max)}</text>
   </svg>`;
@@ -1309,6 +1368,10 @@ function renderConsulta(origen) {
   $('#cAbiertas').closest('label').classList.toggle('hide', !fen);
   $('#cAlertas').closest('label').classList.toggle('hide', fen);
   $('#lblCSub').textContent = fen ? 'Fase' : 'Momento';
+  // Indicador (solo Equilibrio): muestra una sola tarjeta y pinta el mapa con sus atípicos por cuartel
+  $('#cIndD').classList.toggle('hide', fen);
+  if (!$('#cInd').options.length) { $('#cInd').innerHTML = '<option value="">Todos</option>' + KPIS.map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join(''); }
+  const ind = fen ? '' : $('#cInd').value;
   let rows = vista(tabla);
   // Empresa (solo el administrador general; al usuario el servidor ya le manda solo su empresa)
   if (esAdmin()) { opciones($('#cEmp'), [...new Set(rows.map(r => r.empresa).filter(Boolean))].sort()); const em = $('#cEmp').value; if (em) rows = rows.filter(r => r.empresa === em); }
@@ -1339,18 +1402,22 @@ function renderConsulta(origen) {
   const conAlerta = r => { const i = rev && rev.info.get(r.id); return !!i && (i.faltan.length > 0 || i.atip.size > 0 || !!(i.kpis && i.kpis.length)); };
   const nAlertas = rev ? rows.filter(conAlerta).length : 0;
   if (rev && $('#cAlertas').checked) rows = rows.filter(conAlerta);
-  renderMapa(f, v3.filter(x => !l || x.lote === l), rows);
+  renderMapa(f, v3.filter(x => !l || x.lote === l), rows, ind && rev ? rev.kpis.find(x => x.k === ind) : null);
   let res = `<small>${rows.length} registros${nAlertas ? ` · <span style="color:var(--bad)">⚠ ${nAlertas} con alertas</span>` : ''}</small>`;
   if (rev && rows.length) {
-    const ks = rev.kpis.filter(x => x.v.length || x.sin);
+    const ks = rev.kpis.filter(x => (x.v.length || x.sin) && (!ind || x.k === ind));
     const conCaja = ks.some(x => x.v.length >= 2);
-    res += `<div class="kpi${conCaja ? ' cajas' : ''}">` + ks.map(({ t, v, c, sin, faltas, outs }) => {
+    res += `<div class="kpi${conCaja ? ' cajas' : ''}${ind ? ' una' : ''}">` + ks.map(({ t, v, c, sin, faltas, outs }) => {
+      const pr = precision(v), prec = pr && pr.cv != null ? `<div class="qs prec">${precTxt(pr)}</div>` : '';
       const falt = sin ? `<br><span class="fal">⚠ sin dato: ${sin} (${Object.entries(faltas).map(([k, n]) => (k.endsWith(' en 0') ? '' : 'falta ') + nomVar(k) + (n > 1 ? ' ×' + n : '')).join(', ')})</span>` : '';
       if (!v.length) return `<div>${t}<b>—</b><div class="qs">${falt.slice(4)}</div></div>`;
       const m = v.reduce((a, b) => a + b, 0) / v.length;
       if (v.length < 2) return `<div>${t}<b>${m.toFixed(2)}</b><div class="qs">n 1${falt}</div></div>`;
-      const atp = outs.length ? `<br><span class="atp">⚠ atípicos: ${outs.slice(0, 3).map(o => `<i>${fmtN(o.x)}</i> (${esc(refReg(o.r))}${o.causa.length ? ' ← ' + o.causa.map(nomVar).join(', ') : ''})`).join('; ')}${outs.length > 3 ? '…' : ''}</span>` : '';
-      return `<div>${t}<b>${m.toFixed(2)} <small style="font-weight:400;font-size:11px;color:var(--mut)">media</small></b>${cajaSVG(c, t)}
+      const nb = outs.filter(o => o.x < c.lo).length, na = outs.length - nb;
+      // usuario de consulta: sin referencias a registros (solo cuántos atípicos hay)
+      const atp = !outs.length ? '' : esConsulta() ? `<br><span class="atp">⚠ atípicos: ${[nb ? nb + ' bajos' : '', na ? na + ' altos' : ''].filter(Boolean).join(', ')}</span>`
+        : `<br><span class="atp">⚠ atípicos: ${outs.slice(0, 3).map(o => `<i>${fmtN(o.x)}</i> (${esc(refReg(o.r))}${o.causa.length ? ' ← ' + o.causa.map(nomVar).join(', ') : ''})`).join('; ')}${outs.length > 3 ? '…' : ''}</span>`;
+      return `<div>${t}<b>${m.toFixed(2)} <small style="font-weight:400;font-size:11px;color:var(--mut)">media</small></b>${prec}${cajaSVG(c, t)}
         <div class="qs">Q1 <i>${fmtN(c.q1)}</i> · med <i>${fmtN(c.med)}</i> · Q3 <i>${fmtN(c.q3)}</i> · n ${v.length}${atp}${falt}</div></div>`;
     }).join('') + '</div>';
   }
@@ -1715,7 +1782,7 @@ async function intentarActualizar() {
   location.reload();
 }
 // Pantalla: pestaña, valores de Fenología/Equilibrio y filtros de Consulta (se restauran tras recargar)
-const FILTROS = ['cEmp', 'cTabla', 'cFinca', 'cCul', 'cVar', 'cSel', 'cLote', 'cSub', 'cAbiertas', 'cBajas', 'cAlertas'];
+const FILTROS = ['cEmp', 'cTabla', 'cFinca', 'cCul', 'cVar', 'cSel', 'cLote', 'cSub', 'cInd', 'cAbiertas', 'cBajas', 'cAlertas'];
 function guardarPantalla() {
   try {
     sessionStorage.setItem('pantalla', JSON.stringify({ ts: Date.now(), tab: ($('nav button.on') || {}).dataset.tab,
@@ -1738,9 +1805,9 @@ function restaurarPantalla() {
     if (f === fEqu) aplicarMomento();
   });
   const fl = p.filtros || {};
-  ['cEmp', 'cTabla', 'cFinca', 'cCul', 'cVar', 'cSel', 'cLote', 'cSub'].forEach(id => { if (fl[id] !== undefined) { $('#' + id).value = fl[id]; renderConsulta(id === 'cTabla' ? '#cTabla' : undefined); $('#' + id).value = fl[id]; } });
+  ['cEmp', 'cTabla', 'cFinca', 'cCul', 'cVar', 'cSel', 'cLote', 'cSub', 'cInd'].forEach(id => { if (fl[id] !== undefined) { $('#' + id).value = fl[id]; renderConsulta(id === 'cTabla' ? '#cTabla' : undefined); $('#' + id).value = fl[id]; } });
   ['cAbiertas', 'cBajas', 'cAlertas'].forEach(id => $('#' + id).checked = !!fl[id]);
-  if (p.tab && (p.tab !== 'adm' || esAdmin())) irTab(p.tab);
+  if (p.tab && (p.tab !== 'adm' || esAdmin()) && (!esConsulta() || ['con', 'cta'].includes(p.tab))) irTab(p.tab);
 }
 
 if ('serviceWorker' in navigator) {

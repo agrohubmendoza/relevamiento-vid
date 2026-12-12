@@ -205,6 +205,23 @@ check(r.get('ok') is False, 'usuario NO puede inactivar lotes de finca ajena')
 r = api({'action': 'lote_activar', 'token': U, 'finca': 'Santa Ana', 'lote': 'L01'})
 check(r.get('ok') is False, 'usuario NO puede reactivar lotes')
 
+# ---------- usuario de solo consulta (v2.21) ----------
+r = api({'action': 'usuario_guardar', 'token': T, 'usuario': {'usuario': 'vera', 'nombre': 'Vera', 'rol': 'CONSULTA', 'empresa': 'Bodega Aranjuez', 'fincas': 'Santa Ana', 'pin': '5555'}})
+check(r.get('ok') is True, 'consulta: alta de usuario de solo consulta (sin fincas)')
+us = {u['usuario']: u for u in api({'action': 'usuarios_listar', 'token': T})['usuarios']}
+check(us['vera']['rol'] == 'CONSULTA' and us['vera']['fincas'] == '', 'consulta: se guarda con rol CONSULTA y sin fincas')
+lv = api({'action': 'login', 'usuario': 'vera', 'pin': '5555'})
+V = lv['token']
+check(lv['perfil']['rol'] == 'CONSULTA' and lv['catalogo'] == [], 'consulta: login sin lotes para cargar')
+check({'Santa Ana', 'Chaguaya'} & fin(V) and 'OTR' not in fin(V), 'consulta: ve los datos de su empresa')
+r = api({'action': 'sync', 'token': V, 'ops': [{'qid': 1, 'op': 'alta', 'tabla': 'Fenologia', 'id': 'vera-x', 'data': {'finca': 'Santa Ana', 'lote': 'L01', 'fase': 'Envero', 'fecha_inicio': '2026-12-01'}}]})
+check(r.get('ok') is False and 'consulta' in r['error'], 'consulta: no puede cargar datos')
+r = api({'action': 'consulta', 'token': V, 'filtros': {'exportar': True}})
+check(r.get('ok') is False and 'exportar' in r['error'], 'consulta: no puede exportar')
+r = api({'action': 'lote_inactivar', 'token': V, 'finca': 'Santa Ana', 'lote': 'L01', 'motivo': 'x'})
+check(r.get('ok') is False, 'consulta: no puede inactivar lotes')
+check(all(not l.get('puede') for l in api({'action': 'lotes_vigentes', 'token': V})['lotes']), 'consulta: lotes activos sin permiso de edición')
+
 # ---------- interfaz ----------
 with sync_playwright() as p:
     b = p.chromium.launch()
@@ -509,4 +526,29 @@ check(r.get('ok') is False and r.get('actualizar') and 'Actualizá la app' in r[
 sim('/__min?v=')
 r = api({'action': 'login', 'usuario': 'juan', 'pin': '1234'}, version=False)
 check(r.get('ok') is True, 'VERSION_MIN vacío: acepta cualquier versión')
+# ---------- interfaz del usuario de consulta y precisión de las tarjetas (v2.21) ----------
+with sync_playwright() as p:
+    b = p.chromium.launch()
+    c = b.new_context(viewport={'width': 390, 'height': 844})
+    pg = c.new_page()
+    errores = []
+    pg.on('pageerror', lambda e: errores.append(str(e)))
+    pg.goto(BASE + '/'); pg.wait_for_timeout(600)
+    # CV / error / n necesario contra valores calculados aparte (t de Student 95%)
+    pr = pg.evaluate("precision([10, 12, 9, 11, 13, 8, 10, 12, 11, 9])")
+    check(abs(pr['cv'] - 15.06) < 0.01 and abs(pr['err'] - 10.77) < 0.01 and pr['req'] == 12, f"precisión: CV 15,1%, error ±10,8%, n para ±10% = 12 ({pr})")
+    pr = pg.evaluate("precision(Array.from({length: 40}, (_, i) => 1 + (i % 5) * 0.1))")
+    check(pr['n'] >= pr['req'], 'precisión: con datos homogéneos alcanza el n necesario')
+    pg.fill('#fLogin [name=usuario]', 'vera'); pg.fill('#fLogin [name=pin]', '5555'); pg.click('#fLogin button')
+    pg.wait_for_timeout(1500)
+    check(pg.is_visible('#con') and all(pg.is_hidden(f'nav button[data-tab="{t}"]') for t in ['fen', 'equ', 'cola', 'adm']),
+          'consulta: solo ve las pestañas Consulta y Cuenta')
+    check(pg.is_hidden('#dExp') and pg.is_hidden('#cLista'), 'consulta: sin Exportar a Excel ni lista de registros')
+    pg.select_option('#cTabla', 'Equilibrio'); pg.wait_for_timeout(300)
+    check(pg.is_visible('#cInd') and pg.locator('#cInd option').count() == 11, 'filtro Indicador en Equilibrio')
+    pg.select_option('#cInd', 'fertilidad_neta'); pg.wait_for_timeout(300)
+    check(pg.locator('#cResumen .kpi > div').count() <= 1, 'indicador elegido: una sola tarjeta')
+    check(not errores, f'consulta: sin errores de JavaScript {errores}')
+    b.close()
+
 print('\nTODAS LAS PRUEBAS PASARON')

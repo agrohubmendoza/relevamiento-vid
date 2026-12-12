@@ -1,5 +1,5 @@
 /**
- * Relevamiento Viñedo — Backend Apps Script (vinculado a la planilla de Drive) · servidor para la app v2.20
+ * Relevamiento Viñedo — Backend Apps Script (vinculado a la planilla de Drive) · servidor para la app v2.21
  * (si cambia el servidor, actualizar este número para saber qué versión está pegada en cada planilla)
  * Roles: ADMIN / USUARIO · Sesiones por usuario+PIN · Auditoría de todas las gestiones
  *
@@ -178,7 +178,7 @@ let REQ_DISP = '';
 let REQ_VER = '';     // versión de la app que hizo el pedido
 let REQ_USR = null;   // {fila, version_app, ultima_sync} del usuario autenticado (para registrar versión / última sync)
 
-function doGet() { return out_({ ok: true, app: 'Relevamiento Viñedo', servidor: '2.20' }); }
+function doGet() { return out_({ ok: true, app: 'Relevamiento Viñedo', servidor: '2.21' }); }
 
 function doPost(e) {
   AUD_BUF = []; REQ_USR = null; FIN_CACHE = undefined; COS_CACHE = undefined;
@@ -209,6 +209,8 @@ function doPost(e) {
         aud_(perfil, 'DENEGADO', '', '', '', 'ERROR', { action: body.action });
         return out_({ ok: false, error: 'Acción reservada al administrador' });
       }
+      const nl = soloLectura_(perfil, body);
+      if (nl) { aud_(perfil, 'DENEGADO', '', '', '', 'ERROR', { action: body.action, motivo: nl }); return out_({ ok: false, error: nl }); }
     }
     const r = acc.fn(perfil, body) || {};
     if (acc.write) registrarUso_(body.action);
@@ -345,8 +347,17 @@ function diff_(a, b, campos) {
 /* =================================================================== SESIONES */
 function perfilDe_(u) {
   const fincas = String(u.fincas || '').split(/[,;]/).map(up_).filter(Boolean);
-  const rol = up_(u.rol) === 'ADMIN' ? 'ADMIN' : 'USUARIO';
-  return { usuario: String(u.usuario), nombre: u.nombre, rol, fincas, empresa: rol === 'ADMIN' ? '' : String(u.empresa || '').trim() };
+  const rol = rolDe_(u.rol);
+  return { usuario: String(u.usuario), nombre: u.nombre, rol, fincas: rol === 'CONSULTA' ? [] : fincas, empresa: rol === 'ADMIN' ? '' : String(u.empresa || '').trim() };
+}
+/* Roles: ADMIN (todo) · USUARIO (carga y edita sus fincas) · CONSULTA (desde v2.21: solo ve Consulta de su empresa; no carga, no edita, no exporta) */
+function rolDe_(r) { const x = up_(r); return x === 'ADMIN' || x === 'CONSULTA' ? x : 'USUARIO'; }
+const SOLO_LECTURA = ['logout', 'cambiar_pin', 'catalogo', 'consulta', 'lotes_vigentes', 'poligonos'];
+function soloLectura_(p, b) {
+  if (!p || p.rol !== 'CONSULTA') return '';
+  if (!SOLO_LECTURA.includes(b.action)) return 'Usuario de consulta: no puede cargar ni modificar datos';
+  if (b.action === 'consulta' && (b.filtros || {}).exportar) return 'Usuario de consulta: no puede exportar datos';
+  return '';
 }
 
 /* =================================================================== EMPRESAS
@@ -408,6 +419,7 @@ function auth_(token) {
 }
 
 function puede_(p, finca) {
+  if (p.rol === 'CONSULTA') return false;
   return p.rol === 'ADMIN' || (ve_(p, finca) && (p.fincas.includes('*') || p.fincas.includes(up_(finca))));
 }
 
@@ -826,16 +838,16 @@ function aUsuarioGuardar_(p, b) {
   const prev = T.idx.has(id) ? obj_(T, T.idx.get(id)) : null;
   const o = prev ? Object.assign({}, prev) : { usuario: id, intentos_fallidos: 0 };
   o.nombre = String(d.nombre || '').trim(); if (!o.nombre) throw new Error('Nombre obligatorio');
-  o.rol = up_(d.rol) === 'ADMIN' ? 'ADMIN' : 'USUARIO';
-  o.fincas = String(d.fincas || '').split(/[,;]/).map(s => s.trim()).filter(Boolean).join(', ');
+  o.rol = rolDe_(d.rol);
+  o.fincas = o.rol === 'CONSULTA' ? '' : String(d.fincas || '').split(/[,;]/).map(s => s.trim()).filter(Boolean).join(', ');
   if (o.rol === 'USUARIO' && !o.fincas) throw new Error('Asignar al menos una finca');
   // empresa: obligatoria para USUARIO (el admin es general); sus fincas tienen que ser de esa empresa
   // (app anterior sin el campo: conserva la que tenía o, si hay una sola empresa, usa esa)
   o.empresa = o.rol === 'ADMIN' ? '' : String(d.empresa === undefined || d.empresa === '' ? (o.empresa || (empresas_().length === 1 ? empresas_()[0] : '')) : d.empresa).trim();
-  if (o.rol === 'USUARIO' && fincas_()) {
+  if (o.rol !== 'ADMIN' && fincas_()) {
     if (!o.empresa) throw new Error('Indicá la empresa del usuario');
     if (!empresas_().includes(o.empresa)) throw new Error(`Empresa inexistente: ${o.empresa} (cargá primero una finca de esa empresa en Admin › Fincas)`);
-    const ajenas = o.fincas.split(',').map(s => s.trim()).filter(f => f !== '*' && empresaDe_(f) !== o.empresa);
+    const ajenas = o.fincas.split(',').map(s => s.trim()).filter(f => f && f !== '*' && empresaDe_(f) !== o.empresa);
     if (ajenas.length) throw new Error(`Estas fincas no son de ${o.empresa}: ${ajenas.join(', ')}`);
   }
   o.activo = up_(d.activo) === 'NO' ? 'NO' : 'SI';

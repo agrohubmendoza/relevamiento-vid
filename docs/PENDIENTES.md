@@ -4,8 +4,14 @@ Lista única de ideas y pedidos. Pablo puede agregar líneas acá en cualquier m
 Al empezar una versión, se toman **varios pendientes del mismo tema juntos** y se marcan con la versión.
 Cuando algo se publica en la app real, se mueve a "Hecho".
 
+## En prueba (v2.21) — falta que Pablo pegue el servidor 2.21 (incluye lo de la v2.18 y la v2.20)
+- [x] **CV, error de estimación y n necesario** (±10%, IC 95%) en cada tarjeta de Equilibrio.
+- [x] **Filtro Indicador** en Consulta: una sola tarjeta y mapa con cuarteles atípicos (rojo = bajo, amarillo = alto) y leyenda con CV y error.
+- [x] **Usuario de solo consulta** (rol CONSULTA): solo Consulta y Cuenta, sin exportar, sin registros, sin edición.
+- *Servidor 2.21: pegar Code.gs en las dos planillas, `setup()` y nueva implementación. Hacerlo **antes** de publicar la app: el rol CONSULTA lo valida el servidor.*
+- [ ] Manual de uso: **Consulta › tarjetas** ("Racimos/brote" → "Fertilidad bruta", nueva "Fertilidad neta", CV, error, n necesario), **Consulta › Filtros › Indicador**, **Consulta › Mapa** (colores de atípicos) y **Admin › Usuarios** (rol CONSULTA).
+
 ## Para la próxima versión
-- [ ] Manual de uso: sección **Consulta › tarjetas de índices** ("Racimos/brote" pasa a "Fertilidad bruta" + nueva "Fertilidad neta").
 - [ ] Decidir si los registros viejos sin brotes con racimos deben dejar de marcar "Falta: brotes racimos" (criterio: fecha de corte a definir con Pablo).
 - [ ] **Nota de zona horaria en la planilla**: en `setup()`, nota "Hora de Bolivia (UTC−4)" en los encabezados de las columnas con fecha y hora (`fecha_hora_registro`, `fecha_hora_gps`, `recibido_servidor`, `fecha_modificacion`, auditoría). Regla acordada: la app muestra horas en la hora del celular; las fechas de evento nunca se convierten. *Propuesto, falta confirmación de Pablo.* Cambia el servidor.
 - [ ] **Revisar el umbral de GPS de 2 m** con la experiencia de campo (casi todos los registros preguntan "¿Guardar igual?"). Opción: subirlo o dejarlo solo como aviso de color.

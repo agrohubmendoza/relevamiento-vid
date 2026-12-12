@@ -4,9 +4,10 @@ Lista única de ideas y pedidos. Pablo puede agregar líneas acá en cualquier m
 Al empezar una versión, se toman **varios pendientes del mismo tema juntos** y se marcan con la versión.
 Cuando algo se publica en la app real, se mueve a "Hecho".
 
-## En prueba (v2.21) — falta que Pablo pegue el servidor 2.21 (incluye lo de la v2.18 y la v2.20)
+## En prueba (v2.21–v2.22) — falta que Pablo pegue el servidor 2.21 (incluye lo de la v2.18 y la v2.20)
 - [x] **CV, error de estimación y n necesario** (±10%, IC 95%) en cada tarjeta de Equilibrio.
 - [x] **Filtro Indicador** en Consulta: una sola tarjeta y mapa con cuarteles atípicos (rojo = bajo, amarillo = alto) y leyenda con CV y error.
+- [x] **Nombre del lote al tocar o pasar el mouse** por un cuartel del mapa (v2.22; con indicador, también su media, CV, error y n).
 - [x] **Usuario de solo consulta** (rol CONSULTA): solo Consulta y Cuenta, sin exportar, sin registros, sin edición.
 - *Servidor 2.21: pegar Code.gs en las dos planillas, `setup()` y nueva implementación. Hacerlo **antes** de publicar la app: el rol CONSULTA lo valida el servidor.*
 - [ ] Manual de uso: **Consulta › tarjetas** ("Racimos/brote" → "Fertilidad bruta", nueva "Fertilidad neta", CV, error, n necesario), **Consulta › Filtros › Indicador**, **Consulta › Mapa** (colores de atípicos) y **Admin › Usuarios** (rol CONSULTA).

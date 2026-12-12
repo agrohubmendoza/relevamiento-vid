@@ -68,6 +68,9 @@ details>div{padding:0 10px 10px}
 #login{position:fixed;inset:0;top:var(--pb);background:var(--v);z-index:30;display:flex;align-items:center;justify-content:center;padding:20px}
 #login .box{background:#fff;border-radius:14px;padding:18px;width:100%;max-width:360px}
 #login h2{margin:0 0 4px;color:var(--v)}
+#cMapa{position:relative}
+#mapaTip{position:absolute;z-index:5;pointer-events:none;background:rgba(29,29,31,.92);color:#fff;padding:5px 9px;border-radius:7px;font-size:12px;line-height:1.35;max-width:88%;transform:translate(-50%,calc(-100% - 10px));box-shadow:0 2px 6px rgba(0,0,0,.25)}
+#cMapa svg path{cursor:pointer}#cMapa svg path.sel{stroke:#000;stroke-width:3}
 #cMapa svg{width:100%;height:320px;background:#fafafa;border:1px solid #ddd;border-radius:10px;display:block}
 #cMapa .ley{font-size:12px;color:var(--mut);margin:4px 0 8px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
 #cMapa .ley i{display:inline-block;width:14px;height:10px;margin-right:4px;vertical-align:-1px}
@@ -267,6 +270,7 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
   </fieldset>
   <div id="cMapa" class="hide">
     <svg id="mapa" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" aria-label="Mapa de cuarteles"></svg>
+    <div id="mapaTip" class="hide"></div>
     <div class="ley" id="mapaLey"></div>
   </div>
   <div id="cResumen"></div>
@@ -425,7 +429,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.21';
+const VERSION = '2.22';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -1102,15 +1106,23 @@ function renderMapa(finca, sel, rows, kpi) {
       porL.forEach((v, L) => { const m = v.reduce((a, b) => a + b, 0) / v.length; if (m < c.lo) atipL.set(L, 'bajo'); else if (m > c.hi) atipL.set(L, 'alto'); });
     }
   }
-  const tit = L => { const v = porL.get(L); if (!v) return `<title>${esc(L)}</title>`; const p = precision(v), m = v.reduce((a, b) => a + b, 0) / v.length;
-    return `<title>${esc(L)} · ${esc(kpi.t)} ${fmtN(m)}${p && p.cv != null ? ` · CV ${p.cv.toFixed(0)}% · error ±${p.err.toFixed(1)}%` : ''} · n ${v.length}${atipL.has(L) ? ' · atípico ' + atipL.get(L) : ''}</title>`; };
+  // etiqueta al tocar / pasar el mouse: nombre del lote y, con un indicador elegido, su media, CV, error y n
+  const tip = (x) => {
+    const v = porL.get(x.L), est = { fuera: 'fuera de la selección', vacio: 'sin datos', dato: '', bajo: '', alto: '' }[x.est];
+    let t = `<b>Lote ${esc(x.N)}</b>${est ? ` · ${est}` : ''}`;
+    if (v) {
+      const p = precision(v), m = v.reduce((a, b) => a + b, 0) / v.length;
+      t += `<br>${esc(kpi.t)} ${fmtN(m)}${p && p.cv != null ? ` · CV ${p.cv.toFixed(0)}% · error ±${p.err.toFixed(1).replace('.', ',')}%` : ''} · n ${v.length}${atipL.has(x.L) ? ` · <b>atípico ${atipL.get(x.L)}</b>` : ''}`;
+    }
+    return t;
+  };
   const lat0 = (() => { const ys = items.flatMap(it => anillos(geomDe(it)).flat().map(c => c[1])); return ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : 0; })();
   const kx = 111320 * Math.cos(lat0 * Math.PI / 180), ky = 110574;
   const P = c => [c[0] * kx, -c[1] * ky];
   const dib = items.filter(it => activos.has(UP(it.lote))).map(it => {
-    const L = UP(it.lote), est = !enSel.has(L) ? 'fuera' : atipL.has(L) ? atipL.get(L) : conDato.has(L) ? 'dato' : 'vacio';
+    const L = UP(it.lote), N = String(it.lote), est = !enSel.has(L) ? 'fuera' : atipL.has(L) ? atipL.get(L) : conDato.has(L) ? 'dato' : 'vacio';
     const rs = anillos(geomDe(it)).map(r => r.map(P));
-    return { L, est, rs, d: rs.map(r => 'M' + r.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('L') + 'Z').join('') };
+    return { L, N, est, rs, d: rs.map(r => 'M' + r.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('L') + 'Z').join('') };
   });
   const foco = dib.filter(x => x.est !== 'fuera').length ? dib.filter(x => x.est !== 'fuera') : dib;
   const pts = foco.flatMap(x => x.rs.flat());
@@ -1123,7 +1135,7 @@ function renderMapa(finca, sel, rows, kpi) {
   }
   const estilo = { fuera: 'fill="none" stroke="#9a9a9a" stroke-width="1" stroke-dasharray="4 3"', vacio: 'fill="none" stroke="#1f6fd1" stroke-width="2"', dato: 'fill="#1f6fd1" fill-opacity=".75" stroke="#1f6fd1" stroke-width="1.5"',
     bajo: `fill="${COL_BAJO}" fill-opacity=".85" stroke="#a11" stroke-width="1.5"`, alto: `fill="${COL_ALTO}" fill-opacity=".9" stroke="#9a7400" stroke-width="1.5"` };
-  svg.innerHTML = ['fuera', 'vacio', 'dato', 'bajo', 'alto'].map(e => dib.filter(x => x.est === e).map(x => `<path data-lote="${esc(x.L)}" data-est="${e}" d="${x.d}" fill-rule="evenodd" vector-effect="non-scaling-stroke" ${estilo[e]}>${tit(x.L)}</path>`).join('')).join('');
+  svg.innerHTML = ['fuera', 'vacio', 'dato', 'bajo', 'alto'].map(e => dib.filter(x => x.est === e).map(x => `<path data-lote="${esc(x.L)}" data-est="${e}" data-tip="${esc(tip(x))}" d="${x.d}" fill-rule="evenodd" vector-effect="non-scaling-stroke" ${estilo[e]}></path>`).join('')).join('');
   if (vb) animarVB(svg, vb);
   const nSel = sel.length, nDato = sel.filter(l => conDato.has(UP(l.lote)) || atipL.has(UP(l.lote))).length;
   const sinPol = sel.filter(l => !items.some(it => UP(it.lote) === UP(l.lote))).length;
@@ -1137,6 +1149,25 @@ function renderMapa(finca, sel, rows, kpi) {
       + (porL.size < 4 ? '<span>(atípicos por cuartel: hacen falta 4 cuarteles con datos)</span>' : '');
   }
 }
+/* Etiqueta del cuartel: aparece al pasar el mouse o al tocar (en el celular queda 3 s o hasta tocar otro lugar) */
+(() => {
+  const svg = $('#mapa'), box = $('#cMapa'), tipEl = $('#mapaTip');
+  let timer = 0, marcado = null;
+  const ocultar = () => { tipEl.classList.add('hide'); if (marcado) marcado.classList.remove('sel'); marcado = null; };
+  const mostrar = (e, path) => {
+    clearTimeout(timer);
+    if (marcado && marcado !== path) marcado.classList.remove('sel');
+    marcado = path; path.classList.add('sel');
+    const r = box.getBoundingClientRect();
+    tipEl.innerHTML = path.dataset.tip; tipEl.classList.remove('hide');
+    const x = Math.min(Math.max(e.clientX - r.left, tipEl.offsetWidth / 2 + 4), r.width - tipEl.offsetWidth / 2 - 4);
+    tipEl.style.left = x + 'px'; tipEl.style.top = Math.max(e.clientY - r.top, tipEl.offsetHeight + 14) + 'px';
+    if (e.pointerType !== 'mouse') timer = setTimeout(ocultar, 3000);
+  };
+  svg.addEventListener('pointermove', e => { const p = e.target.closest('path[data-tip]'); if (e.pointerType === 'mouse') { if (p) mostrar(e, p); else ocultar(); } });
+  svg.addEventListener('pointerdown', e => { const p = e.target.closest('path[data-tip]'); if (p) mostrar(e, p); else ocultar(); });
+  svg.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') ocultar(); });
+})();
 function animarVB(svg, vb) {
   cancelAnimationFrame(vbAnim);
   const de = vbActual, t0 = performance.now(), dur = 350;

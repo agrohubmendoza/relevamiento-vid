@@ -610,4 +610,37 @@ with sync_playwright() as p:
     check(not errores, f'instalar: sin errores de JavaScript {errores}')
     b.close()
 
+# ---------- Ubicación: finca y cuartel según el GPS (v2.27) ----------
+with sync_playwright() as p:
+    b = p.chromium.launch()
+    c = b.new_context(geolocation={'latitude': -21.5995, 'longitude': -64.7095, 'accuracy': 3},
+                      permissions=['geolocation'], viewport={'width': 390, 'height': 844})
+    pg = c.new_page()
+    errores = []
+    pg.on('pageerror', lambda e: errores.append(str(e)))
+    pg.goto(BASE + '/'); pg.wait_for_selector('#fLogin')
+    pg.fill('#fLogin [name=usuario]', 'juan'); pg.fill('#fLogin [name=pin]', '1234'); pg.click('#fLogin button')
+    pg.wait_for_timeout(1200)
+    pg.click('nav button[data-tab=ubi]'); pg.wait_for_timeout(1500)
+    check('Santa Ana' in pg.text_content('#uFin') and 'L01' in pg.text_content('#uLot'), 'ubicación: dentro de un cuartel muestra finca y cuartel')
+    check(pg.locator('#uMapa path').count() >= 2 and pg.locator('#uYo').count() == 1, 'ubicación: mapa de la finca con el punto del GPS')
+    check(pg.is_visible('#uIr'), 'ubicación: botones para cargar en ese cuartel')
+    pg.click('#uIr [data-ir=fen]'); pg.wait_for_timeout(300)
+    check(pg.is_visible('#fen') and pg.input_value('#fFen [name=finca]') == 'Santa Ana' and pg.input_value('#fFen [name=lote]') == 'L01',
+          'ubicación: "Cargar Fenología acá" completa finca y cuartel')
+    c.set_geolocation({'latitude': -21.5995, 'longitude': -64.7075, 'accuracy': 3})
+    pg.click('nav button[data-tab=ubi]'); pg.wait_for_timeout(1500)
+    check(pg.get_attribute('#uCard', 'class') == 'fuera' and 'L01' in pg.text_content('#uDet') and 'oeste' in pg.text_content('#uLot'),
+          'ubicación: fuera de los cuarteles indica el más cercano, distancia y rumbo')
+    check(pg.is_hidden('#uIr'), 'ubicación: fuera de un cuartel no ofrece cargar')
+    c.set_geolocation({'latitude': -21.5995, 'longitude': -64.7091, 'accuracy': 15})
+    pg.wait_for_timeout(1500)
+    check('L01' in pg.text_content('#uLot') and 'borde' in pg.text_content('#uAviso'), 'ubicación: avisa si el borde está más cerca que el error del GPS')
+    pg.screenshot(path='/tmp/claude-0/s/206542302508/scratchpad/ubi.png')
+    c.set_offline(True); pg.evaluate("dispatchEvent(new Event('offline'))")
+    pg.reload(); pg.wait_for_timeout(1500); pg.click('nav button[data-tab=ubi]'); pg.wait_for_timeout(1500)
+    check('L01' in pg.text_content('#uLot'), 'ubicación: funciona sin señal con lo guardado en el equipo')
+    check(not errores, f'ubicación: sin errores de JavaScript {errores}')
+    b.close()
+
 print('\nTODAS LAS PRUEBAS PASARON')

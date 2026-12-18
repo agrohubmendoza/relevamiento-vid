@@ -5,6 +5,8 @@ Al empezar una versión, se toman **varios pendientes del mismo tema juntos** y 
 Cuando algo se publica en la app real, se mueve a "Hecho".
 
 ## Para la próxima versión
+- [ ] **v2.27 en `pruebas`** (falta "publicalo"): pestaña nueva **Ubicación** (navegación con el GPS): dice en qué finca y cuartel estás (variedad, selección, año, ha, distancia al borde), avisa si el borde está más cerca que el error del GPS, fuera de los cuarteles indica el más cercano con metros y rumbo, mapa de la finca con tu punto (Acercar / Ver finca entera) y botones para cargar Fenología/Equilibrio/Raleo en ese cuartel. Funciona sin señal (polígonos guardados en el equipo); mantiene la pantalla encendida. La ven todos los roles (también CONSULTA). Sin cambios de servidor. Se monta sobre la v2.26.
+- [ ] Manual de uso (v2.27): sección nueva **Ubicación** (qué muestra, aviso de borde, botones "Cargar en este cuartel", hace falta abrirla una vez con señal).
 - [ ] **v2.26 en `pruebas`** (falta "publicalo"): momento **Posraleo** en Equilibrio (metros, brotes, brotes con racimos, racimos; Claro o Planta) y pestaña nueva **Raleo** (Evaluación de raleo, hoja `Raleo` aparte, muestra la tasa de raleo al cargar). Las dos con tarjetas y cajas en Consulta, Excel e importación. **Cambia el servidor (2.26)**: pegar en la planilla de prueba + `setup()` + nueva versión; con el "publicalo", lo mismo en la real antes de `main`.
 - [ ] Manual de uso (v2.26): **Equilibrio** (momento Posraleo), sección nueva **Raleo** y **Consulta** (Tabla "Evaluación de raleo").
 - [ ] Confirmar con Pablo: en Raleo los índices por metro usan **metros totales** (y aparte "Brotes/m de cordón"); la fertilidad usa racimos **preraleo**.

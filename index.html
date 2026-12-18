@@ -31,6 +31,7 @@ input[type=checkbox]{width:auto}
 textarea{min-height:60px}
 .g2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
 .seg{display:flex;gap:6px}.seg label{flex:1;margin:0}
+.seg.wrap{flex-wrap:wrap}.seg.wrap label{flex:1 1 30%}
 .seg input{display:none}.seg span{display:block;text-align:center;padding:10px 4px;border:1px solid #ccc;border-radius:8px;color:var(--tx);font-size:14px}
 .seg input:checked+span{background:var(--v);color:#fff;border-color:var(--v)}
 .btn{width:100%;padding:13px;font-size:16px;font-weight:600;border:0;border-radius:10px;background:var(--v);color:#fff;margin-top:6px;cursor:pointer}
@@ -86,6 +87,8 @@ details>div{padding:0 10px 10px}
 .alerta.fal{background:#fff4d6;border:1px solid var(--warn);color:#6b4500}
 .alerta.atp{background:#fdecec;border:1px solid var(--bad);color:#8a1c1c}
 .kpi b{display:block;font-size:16px;color:var(--tx)}
+.tasa{background:#fff;border:2px solid var(--v);border-radius:10px;padding:10px 12px;margin:10px 0}
+.tasa b{display:block;font-size:26px;color:var(--v)}.tasa small{display:block;color:var(--mut);line-height:1.4}
 /* Franja MODO PRUEBA (solo con el servidor de prueba) */
 body.prueba{--pb:26px;padding-top:var(--pb)}
 #modoPrueba{position:fixed;top:0;left:0;right:0;height:26px;z-index:50;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;letter-spacing:.08em;color:#111;background:repeating-linear-gradient(-45deg,#ffd000 0 14px,#ffb000 14px 28px);border-bottom:2px solid #111}
@@ -142,6 +145,7 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
 <nav>
   <button data-tab="fen" class="on">Fenología</button>
   <button data-tab="equ">Equilibrio</button>
+  <button data-tab="ral">Raleo</button>
   <button data-tab="con">Consulta</button>
   <button data-tab="cola">Sincronización</button>
   <button data-tab="adm" class="hide" id="navAdm">Admin</button>
@@ -195,10 +199,11 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
   </fieldset>
   <fieldset><legend>Medición</legend>
     <label class="req">Momento</label>
-    <div class="seg">
+    <div class="seg wrap">
       <label><input type="radio" name="momento" value="Invierno" required><span>Invierno</span></label>
       <label><input type="radio" name="momento" value="Prefloración"><span>Prefloración</span></label>
       <label><input type="radio" name="momento" value="Posfloración"><span>Posfloración</span></label>
+      <label><input type="radio" name="momento" value="Posraleo"><span>Posraleo</span></label>
       <label><input type="radio" name="momento" value="Cosecha"><span>Cosecha</span></label>
     </div>
     <label class="req">Unidad medida</label>
@@ -210,18 +215,48 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
   </fieldset>
   <fieldset id="vars" class="hide"><legend>Variables</legend>
     <div class="g2">
-      <div data-m="Invierno Prefloración Posfloración Cosecha"><label id="lblMts">Mts totales</label><input name="mts_totales" type="number" step="0.01" min="0" inputmode="decimal"></div>
+      <div data-m="Invierno Prefloración Posfloración Posraleo Cosecha"><label id="lblMts">Mts totales</label><input name="mts_totales" type="number" step="0.01" min="0" inputmode="decimal"></div>
       <div data-m="Invierno"><label>Mts totales cubiertos</label><input name="mts_cubiertos" type="number" step="0.01" min="0" inputmode="decimal"></div>
       <div data-m="Invierno"><label>Cantidad de pitones</label><input name="pitones" type="number" min="0" inputmode="numeric"></div>
       <div data-m="Invierno"><label>Cantidad de yemas</label><input name="yemas" type="number" min="0" inputmode="numeric"></div>
-      <div data-m="Prefloración Posfloración"><label>Brotes totales</label><input name="brotes_totales" type="number" min="0" inputmode="numeric"></div>
+      <div data-m="Prefloración Posfloración Posraleo"><label>Brotes totales</label><input name="brotes_totales" type="number" min="0" inputmode="numeric"></div>
       <div data-m="Prefloración Posfloración"><label>Chupones</label><input name="chupones" type="number" min="0" inputmode="numeric"></div>
       <div data-m="Prefloración Posfloración"><label>Brotes en pitones</label><input name="brotes_pitones" type="number" min="0" inputmode="numeric"></div>
-      <div data-m="Prefloración Posfloración"><label>Brotes con racimos</label><input name="brotes_racimos" type="number" min="0" inputmode="numeric"></div>
-      <div data-m="Prefloración Posfloración Cosecha"><label>Racimos totales</label><input name="racimos_totales" type="number" min="0" inputmode="numeric"></div>
+      <div data-m="Prefloración Posfloración Posraleo"><label>Brotes con racimos</label><input name="brotes_racimos" type="number" min="0" inputmode="numeric"></div>
+      <div data-m="Prefloración Posfloración Posraleo Cosecha"><label>Racimos totales</label><input name="racimos_totales" type="number" min="0" inputmode="numeric"></div>
       <div data-m="Cosecha" data-opt="1"><label>Racimos cosechados</label><input name="racimos_cosechados" type="number" min="0" inputmode="numeric"></div>
       <div data-m="Cosecha"><label>Peso cosecha (kg)</label><input name="peso_cosecha_kg" type="number" step="0.001" min="0" inputmode="decimal"></div>
     </div>
+  </fieldset>
+  <fieldset><legend>Observaciones</legend><textarea name="observaciones"></textarea></fieldset>
+  <button class="btn" type="submit">Guardar registro</button>
+</form>
+</section>
+
+<!-- ================= EVALUACIÓN DE RALEO (v2.26: hoja Raleo, aparte de Equilibrio) ================= -->
+<section id="ral" class="tab">
+<form id="fRal" autocomplete="off" data-tabla="Raleo">
+  <div class="edit hide"><span></span><button type="button" class="btn sm sec cancelEdit">Cancelar</button></div>
+  <fieldset><legend>Ubicación</legend>
+    <div class="g2">
+      <div class="hide fEmpD"><label>Empresa</label><select class="fEmp"></select></div>
+      <div><label class="req">Finca</label><select name="finca" required></select></div>
+      <div><label class="req">Lote</label><select name="lote" required></select></div>
+      <div><label>Hilera</label><input name="hilera" inputmode="numeric"></div>
+      <div><label class="req">Fecha medición</label><input type="date" name="fecha_medicion" required></div>
+    </div>
+  </fieldset>
+  <fieldset><legend>Evaluación de raleo</legend>
+    <div class="g2">
+      <div><label class="req">Plantas medidas</label><input name="plantas_medidas" type="number" min="1" inputmode="numeric" required></div>
+      <div><label class="req">Metros totales</label><input name="mts_totales" type="number" step="0.01" min="0" inputmode="decimal" required></div>
+      <div><label class="req">Metros de cordón</label><input name="mts_cordon" type="number" step="0.01" min="0" inputmode="decimal" required></div>
+      <div><label class="req">Total brotes</label><input name="brotes_totales" type="number" min="0" inputmode="numeric" required></div>
+      <div><label class="req">Total brotes con racimos</label><input name="brotes_racimos" type="number" min="0" inputmode="numeric" required></div>
+      <div><label class="req">Total racimos preraleo</label><input name="racimos_preraleo" type="number" min="0" inputmode="numeric" required></div>
+      <div><label class="req">Total racimos posraleo</label><input name="racimos_posraleo" type="number" min="0" inputmode="numeric" required></div>
+    </div>
+    <div class="tasa" id="ralTasa"></div>
   </fieldset>
   <fieldset><legend>Observaciones</legend><textarea name="observaciones"></textarea></fieldset>
   <button class="btn" type="submit">Guardar registro</button>
@@ -241,7 +276,7 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
     <button class="btn sec sm" id="bCosecha" style="margin-top:8px">Volver a la cosecha en curso</button>
   </div></details>
   <details id="dExp"><summary>Exportar a Excel</summary><div>
-    <small>Baja un archivo Excel (.xlsx) con Fenología y Equilibrio del período elegido, de las fincas que tenés habilitadas. Con señal trae los datos del servidor; sin señal, lo descargado en el equipo.</small>
+    <small>Baja un archivo Excel (.xlsx) con Fenología, Equilibrio y Evaluación de raleo del período elegido, de las fincas que tenés habilitadas. Con señal trae los datos del servidor; sin señal, lo descargado en el equipo.</small>
     <div class="g2">
       <div><label>Desde (fecha de evento)</label><input type="date" id="xDesde"></div>
       <div><label>Hasta</label><input type="date" id="xHasta"></div>
@@ -265,7 +300,7 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
   <fieldset><legend>Filtros</legend>
     <div class="g2">
       <div class="solo-adm hide"><label>Empresa</label><select id="cEmp"></select></div>
-      <div><label>Tabla</label><select id="cTabla"><option value="Fenologia">Fenología</option><option value="Equilibrio">Equilibrio</option></select></div>
+      <div><label>Tabla</label><select id="cTabla"><option value="Fenologia">Fenología</option><option value="Equilibrio">Equilibrio</option><option value="Raleo">Evaluación de raleo</option></select></div>
       <div><label>Finca</label><select id="cFinca"></select></div>
       <div><label>Cultivo</label><select id="cCul"></select></div>
       <div><label>Variedad</label><select id="cVar"></select></div>
@@ -388,13 +423,13 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
 
   <details id="dImp"><summary>Importar tablas existentes</summary><div>
     <label>Tabla destino</label>
-    <select id="iTabla"><option value="Lotes">Lotes</option><option value="Fenologia">Fenología</option><option value="Equilibrio">Equilibrio</option></select>
+    <select id="iTabla"><option value="Lotes">Lotes</option><option value="Fenologia">Fenología</option><option value="Equilibrio">Equilibrio</option><option value="Raleo">Raleo</option></select>
     <button class="btn sec sm" id="bPlantilla" style="margin-top:8px">Descargar plantilla CSV</button>
     <label>Archivo CSV (Excel: Guardar como › CSV UTF-8)</label><input type="file" id="iFile" accept=".csv,text/csv,.txt">
     <div id="iPrev"></div>
     <button class="btn" id="bImportar" disabled>Importar</button>
     <div id="iRes"></div>
-    <small>Orden sugerido: 1) Lotes 2) Fenología / Equilibrio. Con columna <b>id</b>, las filas existentes se actualizan (sin duplicar). Fechas: aaaa-mm-dd o dd/mm/aaaa.</small>
+    <small>Orden sugerido: 1) Lotes 2) Fenología / Equilibrio / Raleo. Con columna <b>id</b>, las filas existentes se actualizan (sin duplicar). Fechas: aaaa-mm-dd o dd/mm/aaaa.</small>
   </div></details>
 
   <details id="dAud"><summary>Auditoría</summary><div>
@@ -446,7 +481,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.25';
+const VERSION = '2.26';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -493,7 +528,7 @@ let cat = LS.get('cat', []);             // lotes permitidos [{finca,lote,varied
 let cola = LS.get('cola', []);           // [{qid, op, tabla, id, data, ts, usuario, estado, error}]
 let pref = LS.get('pref', { accMax: 2 });
 if (pref.accMax == null || Number(pref.accMax) === 15) { pref.accMax = 2; LS.set('pref', pref); }   // 15 era el valor por defecto hasta v2.5
-let espejo = { Fenologia: [], Equilibrio: [], fecha: null };   // copia local de la base (IndexedDB)
+let espejo = { Fenologia: [], Equilibrio: [], Raleo: [], fecha: null };   // copia local de la base (IndexedDB)
 const saveCola = () => { LS.set('cola', cola); renderStatus(); };
 const esAdmin = () => ses && ses.perfil.rol === 'ADMIN';
 const esConsulta = () => !!ses && ses.perfil.rol === 'CONSULTA';   // solo ve Consulta: sin carga, edición, registros ni exportación
@@ -557,7 +592,7 @@ function iniciarSesion() {
   $('#navAdm').classList.toggle('hide', !esAdmin());
   $$('.solo-adm').forEach(x => x.classList.toggle('hide', !esAdmin()));
   // usuario de consulta: solo las pestañas Consulta y Cuenta; sin exportar ni lista de registros
-  $$('nav button[data-tab="fen"], nav button[data-tab="equ"], nav button[data-tab="cola"]').forEach(b => b.classList.toggle('hide', esConsulta()));
+  $$('nav button[data-tab="fen"], nav button[data-tab="equ"], nav button[data-tab="ral"], nav button[data-tab="cola"]').forEach(b => b.classList.toggle('hide', esConsulta()));
   $$('#dExp, #cLista, #gps, #pend').forEach(x => x.classList.toggle('hide', esConsulta()));
   if (esConsulta()) { if (!$('#con').classList.contains('on') && !$('#cta').classList.contains('on')) irTab('con'); }
   else iniciarGPS();
@@ -620,7 +655,7 @@ addEventListener('offline', renderStatus);
 function llenarFincas() {
   // administrador con varias empresas: elige primero la empresa (solo filtra; la finca define la empresa del registro)
   const emps = [...new Set(cat.map(c => c.empresa).filter(Boolean))].sort();
-  $$('#fFen, #fEqu').forEach(f => {
+  $$('#fFen, #fEqu, #fRal').forEach(f => {
     const se = f.querySelector('.fEmp'), ve = se.value;
     se.innerHTML = '<option value="">Todas</option>' + emps.map(x => `<option>${esc(x)}</option>`).join('');
     if (emps.includes(ve)) se.value = ve;
@@ -639,8 +674,8 @@ function llenarLotes(f, extra) {
   f.lote.innerHTML = '<option value="">—</option>' + ls.map(c => `<option value="${esc(c.lote)}">${esc(c.lote)} · ${esc(c.variedad)}${c.seleccion ? ' · ' + esc(c.seleccion) : ''}</option>`).join('');
   if (ls.some(c => c.lote === v)) f.lote.value = v;
 }
-$$('#fFen, #fEqu').forEach(f => f.finca.addEventListener('change', () => llenarLotes(f)));
-$$('#fFen .fEmp, #fEqu .fEmp').forEach(se => se.addEventListener('change', () => llenarFincas()));
+$$('#fFen, #fEqu, #fRal').forEach(f => f.finca.addEventListener('change', () => llenarLotes(f)));
+$$('#fFen .fEmp, #fEqu .fEmp, #fRal .fEmp').forEach(se => se.addEventListener('change', () => llenarFincas()));
 async function actualizarCatalogo(silencioso) {
   try { const j = await api('catalogo'); cat = j.catalogo; LS.set('cat', cat); llenarFincas(); if (!silencioso) toast(`Catálogo: ${cat.length} lotes`); }
   catch (e) { if (!silencioso) toast(e.message, 4000); }
@@ -655,6 +690,7 @@ function derivar(tabla, r) {
     return r;
   }
   const v = k => n_(r[k]);
+  if (tabla === 'Raleo') return Object.assign(r, derivadosRal(v));
   const rp = v('racimos_cosechados') !== '' ? v('racimos_cosechados') : v('racimos_totales');
   Object.assign(r, {
     cobertura_pct: div_(v('mts_cubiertos'), v('mts_totales'), 100), yemas_m: div_(v('yemas'), v('mts_totales')),
@@ -665,6 +701,19 @@ function derivar(tabla, r) {
     peso_racimo_kg: div_(v('peso_cosecha_kg'), rp), kg_m: div_(v('peso_cosecha_kg'), v('mts_totales'))
   });
   return r;
+}
+/* Evaluación de raleo: tasa de raleo = % de los racimos de preraleo que se quitaron (mismo cálculo que el servidor) */
+function derivadosRal(v) {
+  const pre = v('racimos_preraleo'), pos = v('racimos_posraleo');
+  return {
+    raleo_pct: pre !== '' && pos !== '' ? div_(pre - pos, pre, 100) : '',
+    racimos_pre_m: div_(pre, v('mts_totales')), racimos_pos_m: div_(pos, v('mts_totales')),
+    brotes_m: div_(v('brotes_totales'), v('mts_totales')), brotes_m_cordon: div_(v('brotes_totales'), v('mts_cordon')),
+    fertilidad_bruta: div_(pre, v('brotes_totales')), fertilidad_neta: div_(pre, v('brotes_racimos')),
+    brotes_fertiles_pct: div_(v('brotes_racimos'), v('brotes_totales'), 100),
+    racimos_pre_planta: div_(pre, v('plantas_medidas')), racimos_pos_planta: div_(pos, v('plantas_medidas')),
+    cordon_pct: div_(v('mts_cordon'), v('mts_totales'), 100)
+  };
 }
 const loteCat = (f, l) => cat.find(c => UP(c.finca) === UP(f) && UP(c.lote) === UP(l)) || {};
 const variedadDe = (f, l) => loteCat(f, l).variedad || '';
@@ -682,11 +731,13 @@ function aplicarOp(filas, op) {
   if (i >= 0) filas[i] = r; else filas.unshift(r);
 }
 function vista(tabla) {
+  if (!espejo[tabla]) espejo[tabla] = [];       // copia guardada antes de la v2.26 (sin Raleo)
   // datos descargados antes de que existiera "seleccion": se completa con el catálogo cuando se puede
   const filas = espejo[tabla].map(r => r.seleccion == null && loteCat(r.finca, r.lote).seleccion ? Object.assign({}, r, { seleccion: loteCat(r.finca, r.lote).seleccion }) : r);
   // fertilidad neta (racimos / brotes con racimos) calculada siempre acá: un servidor anterior a la v2.18 no la manda
   // y en la planilla real la columna quedó con formato de fecha (llegaba "1899-12-31 06:00" en vez de 1.25)
   if (tabla === 'Equilibrio') filas.forEach((r, i) => { filas[i] = Object.assign({}, r, { fertilidad_neta: div_(n_(r.racimos_totales), n_(r.brotes_racimos)) }); });
+  if (tabla === 'Raleo') filas.forEach((r, i) => { filas[i] = derivar('Raleo', Object.assign({}, r)); });
   cola.filter(o => o.tabla === tabla && o.estado === 'pendiente').forEach(o => aplicarOp(filas, o));
   const pend = new Set(cola.filter(o => o.tabla === tabla && o.estado === 'pendiente').map(o => o.id));
   return filas.map(r => pend.has(r.id) ? Object.assign({}, r, { _pend: true }) : r);
@@ -738,6 +789,11 @@ function resumen(tabla, d) {
   const ub = `${esc(d.finca)} · ${esc(d.lote)}${d.variedad ? ' (' + esc(d.variedad) + (d.seleccion ? ' · ' + esc(d.seleccion) : '') + ')' : ''}${d.hilera ? ' · H' + esc(d.hilera) : ''}${d.planta ? ' · P' + esc(d.planta) : ''}`;
   const gp = d.error_h_m !== '' && d.error_h_m != null ? `±${esc(d.error_h_m)} m` : '';
   if (tabla === 'Fenologia') return `<b>${esc(d.fase)}</b> ${ub}<br><small>${esc(d.fecha_inicio)} → ${esc(d.fecha_fin || '…')} ${gp} · ${esc(d.relevador || '')}</small>`;
+  if (tabla === 'Raleo') {
+    const t = derivar('Raleo', Object.assign({}, d)).raleo_pct;
+    const vr = NUMS_RAL.filter(k => d[k] !== '' && d[k] != null).map(k => `${k.replace(/_/g, ' ')}: ${esc(d[k])}`).join(' · ');
+    return `<b>Evaluación de raleo${t !== '' ? ' · ' + fmtN(t) + ' % raleado' : ''}</b> ${ub}<br><small>${esc(d.fecha_medicion)} ${gp} · ${esc(d.relevador || '')}<br>${vr}</small>`;
+  }
   const vals = ['mts_totales', 'mts_cubiertos', 'pitones', 'yemas', 'brotes_totales', 'chupones', 'brotes_pitones', 'brotes_racimos', 'racimos_totales', 'racimos_cosechados', 'peso_cosecha_kg']
     .filter(k => d[k] !== '' && d[k] != null).map(k => `${k.replace(/_/g, ' ')}: ${esc(d[k])}`).join(' · ');
   return `<b>${esc(d.momento)} (${esc(d.unidad)})</b> ${ub}<br><small>${esc(d.fecha_medicion)} ${gp} · ${esc(d.relevador || '')}<br>${vals}</small>`;
@@ -766,7 +822,8 @@ function renderCola() {
 $('#bCsv').onclick = () => {
   const cols = ['estado', 'op', 'tabla', 'id', 'usuario', 'ts', 'error', 'finca', 'lote', 'hilera', 'planta', 'fase', 'fecha_inicio', 'fecha_fin',
     'momento', 'unidad', 'fecha_medicion', 'mts_totales', 'mts_cubiertos', 'pitones', 'yemas', 'brotes_totales', 'chupones', 'brotes_pitones',
-    'brotes_racimos', 'racimos_totales', 'racimos_cosechados', 'peso_cosecha_kg', 'lat', 'lon', 'error_h_m', 'observaciones'];
+    'brotes_racimos', 'racimos_totales', 'racimos_cosechados', 'peso_cosecha_kg', 'plantas_medidas', 'mts_cordon', 'racimos_preraleo', 'racimos_posraleo',
+    'lat', 'lon', 'error_h_m', 'observaciones'];
   const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const rows = cola.map(o => { const x = Object.assign({}, o.data, o, { ts: new Date(o.ts).toISOString() }); return cols.map(c => q(x[c])).join(','); });
   descargar(`cola_${ses.perfil.usuario}_${hoy()}.csv`, cols.join(',') + '\n' + rows.join('\n'));
@@ -778,7 +835,7 @@ function descargar(nombre, texto) {
 }
 
 /* =============================== FORMULARIOS =============================== */
-const edit = { Fenologia: null, Equilibrio: null };
+const edit = { Fenologia: null, Equilibrio: null, Raleo: null };
 function formData(f) { const o = {}; new FormData(f).forEach((v, k) => o[k] = typeof v === 'string' ? v.trim() : v); return o; }
 function setEdit(f, row) {
   const t = f.dataset.tabla; edit[t] = row;
@@ -791,7 +848,8 @@ $$('.cancelEdit').forEach(b => b.onclick = () => { const f = b.closest('form'); 
 function valoresIniciales() {
   if (!fFen.fecha_inicio.value) fFen.fecha_inicio.value = hoy();
   if (!fEqu.fecha_medicion.value) fEqu.fecha_medicion.value = hoy();
-  llenarFincas(); aplicarMomento();
+  if (!fRal.fecha_medicion.value) fRal.fecha_medicion.value = hoy();
+  llenarFincas(); aplicarMomento(); tasaRaleo();
 }
 
 /* =============================== VALIDACIÓN EN PANTALLA ===============================
@@ -827,7 +885,7 @@ function validarObligatorios(f) {
   });
   return faltan;
 }
-$$('#fFen, #fEqu').forEach(f => {
+$$('#fFen, #fEqu, #fRal').forEach(f => {
   f.noValidate = true;
   f.addEventListener('input', e => { const b = e.target.closest('.m-falta,.m-atip'); if (b) { b.classList.remove('m-falta', 'm-atip'); const m = b.querySelector(':scope > small.m-msg'); if (m) m.remove(); } });
   f.addEventListener('change', e => { if (e.target.type === 'radio') { const b = e.target.closest('.seg'); b.classList.remove('m-falta'); const m = b.nextElementSibling; if (m && m.matches('small.m-msg')) m.remove(); } });
@@ -945,7 +1003,7 @@ fEqu.onsubmit = async e => {
 };
 
 function cargarEnFormulario(tabla, row) {
-  const f = tabla === 'Fenologia' ? fFen : fEqu;
+  const f = tabla === 'Fenologia' ? fFen : tabla === 'Raleo' ? fRal : fEqu;
   f.reset();
   if (![...f.finca.options].some(o => o.value === row.finca)) f.finca.insertAdjacentHTML('beforeend', `<option>${esc(row.finca)}</option>`);   // finca fuera del catálogo o del filtro Empresa
   f.finca.value = row.finca; llenarLotes(f, row.lote); f.lote.value = row.lote;
@@ -955,10 +1013,41 @@ function cargarEnFormulario(tabla, row) {
     else el.value = row[el.name] ?? '';
   });
   if (tabla === 'Equilibrio') { aplicarMomento(); NUMS.forEach(k => { if (f[k]) f[k].value = row[k] ?? ''; }); }
+  if (tabla === 'Raleo') tasaRaleo();
   setEdit(f, row);
-  irTab(tabla === 'Fenologia' ? 'fen' : 'equ');
+  irTab(tabla === 'Fenologia' ? 'fen' : tabla === 'Raleo' ? 'ral' : 'equ');
 }
 const NUMS = ['mts_totales', 'mts_cubiertos', 'pitones', 'yemas', 'brotes_totales', 'chupones', 'brotes_pitones', 'brotes_racimos', 'racimos_totales', 'racimos_cosechados', 'peso_cosecha_kg'];
+
+/* Evaluación de raleo (v2.26): no va a Equilibrio; hoja Raleo. Muestra la tasa de raleo mientras se carga. */
+const NUMS_RAL = ['plantas_medidas', 'mts_totales', 'mts_cordon', 'brotes_totales', 'brotes_racimos', 'racimos_preraleo', 'racimos_posraleo'];
+const fRal = $('#fRal');
+function tasaRaleo() {
+  const d = derivar('Raleo', formData(fRal)), f = (x, dec = 2) => x === '' ? '—' : String(Number(x.toFixed(dec))).replace('.', ',');
+  $('#ralTasa').innerHTML = `Tasa de raleo<b>${d.raleo_pct === '' ? '— %' : f(d.raleo_pct, 1) + ' %'}</b>
+    <small>Racimos quitados: ${d.raleo_pct === '' ? '—' : n_(fRal.racimos_preraleo.value) - n_(fRal.racimos_posraleo.value)}
+    · Racimos/m: ${f(d.racimos_pre_m)} → ${f(d.racimos_pos_m)} · Racimos/planta: ${f(d.racimos_pre_planta)} → ${f(d.racimos_pos_planta)}<br>
+    Brotes/m: ${f(d.brotes_m)} · Fertilidad bruta: ${f(d.fertilidad_bruta)} · neta: ${f(d.fertilidad_neta)}</small>`;
+}
+fRal.addEventListener('input', tasaRaleo);
+fRal.onsubmit = async e => {
+  e.preventDefault();
+  const ok = await guardar(fRal, async d => {
+    const n = k => d[k] === undefined || d[k] === '' ? null : Number(d[k]), w = [];
+    const gt = (a, b, t) => { if (n(a) != null && n(b) != null && n(a) > n(b)) { w.push(t); marcar(fRal, a, 'atip', t); marcar(fRal, b, 'atip', t); } };
+    gt('racimos_posraleo', 'racimos_preraleo', 'racimos posraleo > racimos preraleo');
+    gt('mts_cordon', 'mts_totales', 'metros de cordón > metros totales');
+    gt('brotes_racimos', 'brotes_totales', 'brotes con racimos > brotes totales');
+    gt('brotes_racimos', 'racimos_preraleo', 'brotes con racimos > racimos preraleo');
+    if (n('plantas_medidas') === 0) { w.push('plantas medidas en 0'); marcar(fRal, 'plantas_medidas', 'atip', 'En 0'); }
+    if (!w.length) return true;
+    const primero = $('.m-atip', fRal); if (primero) primero.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const ok = confirm('Revisar:\n• ' + w.join('\n• ') + '\n\n¿Guardar igual?');
+    if (ok) limpiarMarcas(fRal);
+    return ok;
+  });
+  if (ok) { limpiar(fRal, ['finca', 'lote', 'hilera', 'fecha_medicion']); tasaRaleo(); marcarLimpio(fRal); intentarActualizar(); }
+};
 
 /* =============================== EXCEL (.xlsx) =============================== */
 /* Escritor mínimo de .xlsx (ZIP sin compresión + XML), sin dependencias. hojas: [{nombre, cols, filas}] */
@@ -1037,7 +1126,7 @@ function bajarArchivo(nombre, blob) {
 /* Exportar a Excel: período (fecha de evento), empresa (admin) y finca; solo las fincas habilitadas del usuario (el servidor lo controla) */
 const OCULTAS_XL = ['plantacion_actual', '_pend'];
 function opcionesExp() {
-  const rs = [...espejo.Fenologia, ...espejo.Equilibrio], vs = Array.isArray(vigentes) ? vigentes : [];
+  const rs = [...espejo.Fenologia, ...espejo.Equilibrio, ...(espejo.Raleo || [])], vs = Array.isArray(vigentes) ? vigentes : [];
   if (esAdmin()) opciones($('#xEmp'), [...new Set([...rs, ...vs, ...cat].map(r => r.empresa).filter(Boolean))].sort());
   const em = esAdmin() ? $('#xEmp').value : '';
   opciones($('#xFinca'), [...new Set([...rs, ...vs, ...cat].filter(r => r.finca && puede(r.finca) && (!em || r.empresa === em)).map(r => String(r.finca)))].sort());
@@ -1061,7 +1150,7 @@ $('#bExcel').onclick = async () => {
     if (!datos) {
       origen = 'equipo';
       const campo = t => t === 'Fenologia' ? 'fecha_inicio' : 'fecha_medicion';
-      datos = Object.fromEntries(['Fenologia', 'Equilibrio'].map(t => [t, vista(t).filter(r => r.estado !== 'BAJA' && puede(r.finca) && (!finca || r.finca === finca) && (!empresa || r.empresa === empresa)
+      datos = Object.fromEntries(['Fenologia', 'Equilibrio', 'Raleo'].map(t => [t, vista(t).filter(r => r.estado !== 'BAJA' && puede(r.finca) && (!finca || r.finca === finca) && (!empresa || r.empresa === empresa)
         && (!desde || !r[campo(t)] || r[campo(t)] >= desde) && (!hasta || !r[campo(t)] || r[campo(t)] <= hasta))]));
     }
     const hoja = (nombre, filas) => {
@@ -1069,16 +1158,16 @@ $('#bExcel').onclick = async () => {
       return { nombre, cols, filas };
     };
     const xc = r => !cultivo || (r.cultivo || 'Vid') === cultivo;
-    const fen = (datos.Fenologia || []).filter(xc), equ = (datos.Equilibrio || []).filter(xc);
+    const fen = (datos.Fenologia || []).filter(xc), equ = (datos.Equilibrio || []).filter(xc), ral = (datos.Raleo || []).filter(xc);
     const info = [['Usuario', `${ses.perfil.nombre} (${ses.perfil.usuario})`], ['Empresa', esAdmin() ? (empresa || 'todas') : ses.perfil.empresa || ''],
       ['Finca', finca || 'todas'], ['Cultivo', cultivo || 'todos'], ['Desde', desde || 'sin límite'], ['Hasta', hasta || 'sin límite'],
       ['Origen de los datos', origen === 'servidor' ? 'servidor (planilla)' : 'descargados en el equipo (sin señal)'],
-      ['Registros', `Fenología ${fen.length} · Equilibrio ${equ.length}`], ['Generado', new Date().toLocaleString()], ['App', 'Relevamiento Viñedo ' + VERSION]];
+      ['Registros', `Fenología ${fen.length} · Equilibrio ${equ.length} · Raleo ${ral.length}`], ['Generado', new Date().toLocaleString()], ['App', 'Relevamiento Viñedo ' + VERSION]];
     if (truncado) info.push(['Atención', 'Se alcanzó el máximo de filas: acotá el período']);
-    const libro = libroXL([hoja('Fenologia', fen), hoja('Equilibrio', equ),
+    const libro = libroXL([hoja('Fenologia', fen), hoja('Equilibrio', equ), hoja('Raleo', ral),
       { nombre: 'Info', cols: ['dato', 'valor'], filas: info.map(([dato, valor]) => ({ dato, valor })) }]);
     bajarArchivo(`relevamiento_${(finca || empresa || 'todas').replace(/[^\w-]+/g, '_')}_${desde || 'inicio'}_${hasta || hoy()}.xlsx`, libro);
-    toast(`Excel: ${fen.length} fenología · ${equ.length} equilibrio${origen === 'equipo' ? ' (sin señal: lo descargado en el equipo)' : ''}${truncado ? ' · truncado' : ''}`, 4000);
+    toast(`Excel: ${fen.length} fenología · ${equ.length} equilibrio · ${ral.length} raleo${origen === 'equipo' ? ' (sin señal: lo descargado en el equipo)' : ''}${truncado ? ' · truncado' : ''}`, 4000);
   } catch (e) { toast('No se pudo exportar: ' + e.message, 4000); }
   finally { b.disabled = false; b.textContent = 'Descargar Excel'; }
 };
@@ -1279,14 +1368,14 @@ async function bajarDatos_(modo) {
     : { cosecha: 'actual', desde: (() => { const d = new Date(); d.setFullYear(d.getFullYear() - 1); return d.toISOString().slice(0, 10); })() };
   $('#espejoInfo').textContent = 'Descargando…';
   const j = await api('consulta', { filtros });
-  espejo = { Fenologia: j.datos.Fenologia || [], Equilibrio: j.datos.Equilibrio || [], fecha: Date.now(), modo: manual ? 'manual' : 'cosecha', desde: manual ? filtros.desde : '' };
+  espejo = { Fenologia: j.datos.Fenologia || [], Equilibrio: j.datos.Equilibrio || [], Raleo: j.datos.Raleo || [], fecha: Date.now(), modo: manual ? 'manual' : 'cosecha', desde: manual ? filtros.desde : '' };
   await idb.set('espejo', espejo);
   return j;
 }
 function bajarDatos(modo, silencioso) {
   if (descargando) return descargando;
   descargando = bajarDatos_(modo).then(j => {
-    if (!silencioso || j.truncado) toast(`Descargados: ${espejo.Fenologia.length} fenología · ${espejo.Equilibrio.length} equilibrio${j.truncado ? ' (truncado: acotar fechas)' : ''}`, 4000);
+    if (!silencioso || j.truncado) toast(`Descargados: ${espejo.Fenologia.length} fenología · ${espejo.Equilibrio.length} equilibrio · ${espejo.Raleo.length} raleo${j.truncado ? ' (truncado: acotar fechas)' : ''}`, 4000);
   }).catch(e => { if (!silencioso || navigator.onLine) toast('No se pudo descargar: ' + e.message, 4000); })
     .finally(() => { descargando = null; if ($('#con').classList.contains('on')) renderConsulta(); });
   return descargando;
@@ -1357,6 +1446,7 @@ const VAR_MOM = {                                   // variables importantes de 
   Invierno: ['mts_totales', 'mts_cubiertos', 'pitones', 'yemas'],
   Prefloración: ['mts_totales', 'brotes_totales', 'chupones', 'brotes_pitones', 'brotes_racimos', 'racimos_totales'],
   Posfloración: ['mts_totales', 'brotes_totales', 'chupones', 'brotes_pitones', 'brotes_racimos', 'racimos_totales'],
+  Posraleo: ['mts_totales', 'brotes_totales', 'brotes_racimos', 'racimos_totales'],
   Cosecha: ['mts_totales', 'racimos_totales', 'peso_cosecha_kg']
 };
 const KPIS = [                                      // [índice, título, variables de las que depende]
@@ -1367,25 +1457,36 @@ const KPIS = [                                      // [índice, título, variab
   ['racimos_m', 'Racimos/m', ['racimos_totales', 'mts_totales']], ['peso_racimo_kg', 'kg/racimo', ['peso_cosecha_kg', 'racimos_totales']],
   ['kg_m', 'kg/m', ['peso_cosecha_kg', 'mts_totales']]
 ];
+// Evaluación de raleo: mismas tarjetas con caja; todas las variables son importantes (un solo grupo: no hay momento ni unidad)
+const KPIS_RAL = [
+  ['raleo_pct', 'Tasa de raleo %', ['racimos_posraleo', 'racimos_preraleo']],
+  ['racimos_pre_m', 'Racimos/m preraleo', ['racimos_preraleo', 'mts_totales']], ['racimos_pos_m', 'Racimos/m posraleo', ['racimos_posraleo', 'mts_totales']],
+  ['racimos_pre_planta', 'Racimos/planta preraleo', ['racimos_preraleo', 'plantas_medidas']], ['racimos_pos_planta', 'Racimos/planta posraleo', ['racimos_posraleo', 'plantas_medidas']],
+  ['brotes_m', 'Brotes/m', ['brotes_totales', 'mts_totales']], ['brotes_m_cordon', 'Brotes/m de cordón', ['brotes_totales', 'mts_cordon']],
+  ['fertilidad_bruta', 'Fertilidad bruta', ['racimos_preraleo', 'brotes_totales']], ['fertilidad_neta', 'Fertilidad neta', ['racimos_preraleo', 'brotes_racimos']],
+  ['brotes_fertiles_pct', '% brotes fértiles', ['brotes_racimos', 'brotes_totales']], ['cordon_pct', '% cordón', ['mts_cordon', 'mts_totales']]
+];
+const CFG_EQU = { vars: r => VAR_MOM[r.momento] || [], grupo: r => r.momento + '/' + r.unidad, kpis: KPIS };
+const CFG_RAL = { vars: () => NUMS_RAL, grupo: () => 'raleo', kpis: KPIS_RAL, sinAtip: ['plantas_medidas'] };   // plantas medidas: lo decide el relevador, no es atípico
 const nomVar = k => k.replace(/_/g, ' ').replace('kg', '(kg)').replace('pct', '%');
-function revisarEquilibrio(rows) {
-  const info = new Map(), act = rows.filter(r => r.estado !== 'BAJA');
+function revisarEquilibrio(rows, cfg = CFG_EQU) {
+  const { vars, grupo } = cfg, info = new Map(), act = rows.filter(r => r.estado !== 'BAJA');
   const get = r => { if (!info.has(r.id)) info.set(r.id, { faltan: [], atip: new Map() }); return info.get(r.id); };
   // 1) faltantes según el momento
-  act.forEach(r => (VAR_MOM[r.momento] || []).forEach(k => { if (n_(r[k]) === '') get(r).faltan.push(k); }));
+  act.forEach(r => vars(r).forEach(k => { if (n_(r[k]) === '') get(r).faltan.push(k); }));
   // 2) variables atípicas dentro del mismo momento + unidad (claro y planta no se comparan) y mts fuera de rango
   const grupos = {};
-  act.forEach(r => (grupos[r.momento + '|' + r.unidad] = grupos[r.momento + '|' + r.unidad] || []).push(r));
-  Object.values(grupos).forEach(g => (VAR_MOM[g[0].momento] || []).forEach(k => {
+  act.forEach(r => (grupos[grupo(r)] = grupos[grupo(r)] || []).push(r));
+  Object.values(grupos).forEach(g => vars(g[0]).filter(k => !(cfg.sinAtip || []).includes(k)).forEach(k => {
     const v = g.map(r => n_(r[k])).filter(x => x !== '').sort((a, b) => a - b);
     if (v.length < 4) return;                      // con menos de 4 datos no se marcan atípicos
     const c = caja(v);
-    g.forEach(r => { const x = n_(r[k]); if (x !== '' && (x < c.lo || x > c.hi)) get(r).atip.set(k, `${fmtN(x)} (${x > c.hi ? 'muy alto' : 'muy bajo'} para ${r.momento}/${r.unidad})`); });
+    g.forEach(r => { const x = n_(r[k]); if (x !== '' && (x < c.lo || x > c.hi)) get(r).atip.set(k, `${fmtN(x)} (${x > c.hi ? 'muy alto' : 'muy bajo'}${cfg === CFG_EQU ? ' para ' + grupo(r) : ''})`); });
   }));
   act.forEach(r => { const m = rangoMts(r.unidad, r.mts_totales); if (m) get(r).atip.set('mts_totales', `${fmtN(n_(r.mts_totales))} (fuera de rango ${r.unidad} ${RANGO_MTS[r.unidad].join('–')} m)`); });
   // 3) índices atípicos: se atribuyen a la variable atípica que los forma
-  const kpis = KPIS.map(([k, t, comp]) => {
-    const aplica = act.filter(r => comp.every(c => (VAR_MOM[r.momento] || []).includes(c)));
+  const kpis = cfg.kpis.map(([k, t, comp]) => {
+    const aplica = act.filter(r => comp.every(c => vars(r).includes(c)));
     const con = aplica.filter(r => n_(r[k]) !== ''), sin = aplica.filter(r => n_(r[k]) === '');
     const faltas = {};
     sin.forEach(r => comp.forEach((c, j) => {           // vacío = falta; divisor en 0 (p. ej. registros viejos sin brotes con racimos) = "en 0"
@@ -1417,15 +1518,19 @@ function alertasHTML(i) {
 }
 function renderConsulta(origen) {
   if (!ses) return;
-  const tabla = $('#cTabla').value, fen = tabla === 'Fenologia';
+  const tabla = $('#cTabla').value, fen = tabla === 'Fenologia', ral = tabla === 'Raleo', cfg = ral ? CFG_RAL : CFG_EQU;
   if (!descargando) $('#espejoInfo').textContent = !espejo.fecha ? (navigator.onLine ? 'Sin datos descargados.' : 'Sin datos descargados: entrá a Consulta con señal y se descargan solos.')
     : `${espejo.modo === 'manual' ? (espejo.desde ? 'Datos desde ' + espejo.desde.split('-').reverse().join('/') : 'Toda la historia') : 'Cosecha en curso'} · descargados ${new Date(espejo.fecha).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}`;
   $('#cAbiertas').closest('label').classList.toggle('hide', !fen);
   $('#cAlertas').closest('label').classList.toggle('hide', fen);
   $('#lblCSub').textContent = fen ? 'Fase' : 'Momento';
+  $('#cSub').closest('div').classList.toggle('hide', ral);
   // Indicador (solo Equilibrio): muestra una sola tarjeta y pinta el mapa con sus atípicos por cuartel
   $('#cIndD').classList.toggle('hide', fen);
-  if (!$('#cInd').options.length) { $('#cInd').innerHTML = '<option value="">Todos</option>' + KPIS.map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join(''); }
+  if ($('#cInd').dataset.t !== (ral ? 'r' : 'e')) {             // indicadores de Equilibrio o de Raleo
+    $('#cInd').innerHTML = '<option value="">Todos</option>' + cfg.kpis.map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('');
+    $('#cInd').dataset.t = ral ? 'r' : 'e';
+  }
   const ind = fen ? '' : $('#cInd').value;
   let rows = vista(tabla);
   // Empresa (solo el administrador general; al usuario el servidor ya le manda solo su empresa)
@@ -1445,15 +1550,15 @@ function renderConsulta(origen) {
   const se = $('#cSel').value, r3 = r2.filter(r => !se || String(r.seleccion ?? '') === se), v3 = v2.filter(l => !se || String(l.seleccion ?? '') === se);
   opciones($('#cLote'), une(lista(r3.filter(r => r.plantacion_actual !== false), 'lote'), lista(v3, 'lote')), 'Todos');
   if (origen === '#cTabla' || !$('#cSub').options.length || $('#cSub').dataset.t !== tabla) {
-    opciones($('#cSub'), fen ? ['Brotación', 'Floración', 'Cuaje', 'Envero', 'Cosecha', 'Caída de hojas'] : ['Invierno', 'Prefloración', 'Posfloración', 'Cosecha'], 'Todos');
+    opciones($('#cSub'), fen ? ['Brotación', 'Floración', 'Cuaje', 'Envero', 'Cosecha', 'Caída de hojas'] : ral ? [] : ['Invierno', 'Prefloración', 'Posfloración', 'Posraleo', 'Cosecha'], 'Todos');
     $('#cSub').dataset.t = tabla;
   }
-  const l = $('#cLote').value, s = $('#cSub').value;
+  const l = $('#cLote').value, s = ral ? '' : $('#cSub').value;
   rows = r3.filter(r => (!l || (r.lote === l && r.plantacion_actual !== false)) && (!s || (fen ? r.fase : r.momento) === s)
     && ($('#cBajas').checked || r.estado !== 'BAJA') && (!fen || !$('#cAbiertas').checked || !r.fecha_fin));
 
   // Revisión (faltantes / atípicos) y resumen
-  const rev = fen ? null : revisarEquilibrio(rows);
+  const rev = fen ? null : revisarEquilibrio(rows, cfg);
   const conAlerta = r => { const i = rev && rev.info.get(r.id); return !!i && (i.faltan.length > 0 || i.atip.size > 0 || !!(i.kpis && i.kpis.length)); };
   const nAlertas = rev ? rows.filter(conAlerta).length : 0;
   if (rev && $('#cAlertas').checked) rows = rows.filter(conAlerta);
@@ -1702,7 +1807,8 @@ $('#fUsr').onsubmit = async e => {
 const PLANTILLAS = {
   Lotes: ['empresa', 'finca', 'lote', 'cultivo', 'variedad', 'seleccion', 'anio_plantacion', 'portainjerto', 'superficie_ha', 'dist_hileras_m', 'dist_plantas_m', 'activo'],
   Fenologia: ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'hilera', 'planta', 'fase', 'fecha_inicio', 'fecha_fin', 'lat', 'lon', 'error_h_m', 'altitud_m', 'observaciones'],
-  Equilibrio: ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'hilera', 'planta', 'momento', 'unidad', 'fecha_medicion', ...NUMS, 'lat', 'lon', 'error_h_m', 'altitud_m', 'observaciones']
+  Equilibrio: ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'hilera', 'planta', 'momento', 'unidad', 'fecha_medicion', ...NUMS, 'lat', 'lon', 'error_h_m', 'altitud_m', 'observaciones'],
+  Raleo: ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'hilera', 'fecha_medicion', ...NUMS_RAL, 'lat', 'lon', 'error_h_m', 'altitud_m', 'observaciones']
 };
 $('#bPlantilla').onclick = () => { const t = $('#iTabla').value; descargar(`plantilla_${t}.csv`, PLANTILLAS[t].join(';') + '\n'); };
 
@@ -1732,7 +1838,7 @@ $('#iFile').onchange = async e => {
   const hdr = rows[0].map(h => ({ obs: 'observaciones', observacion: 'observaciones', variedad_lote: 'variedad', ano_plantacion: 'anio_plantacion', ano_de_plantacion: 'anio_plantacion', anio_de_plantacion: 'anio_plantacion', seleccion_clonal: 'seleccion' }[normH(h)] || normH(h)));
   const ok = hdr.filter(h => validos.includes(h)), ign = hdr.filter(h => h && !validos.includes(h));
   impFilas = rows.slice(1).map(r => { const o = {}; hdr.forEach((h, i) => { if (validos.includes(h)) o[h] = (r[i] ?? '').trim(); }); return o; });
-  const falt = (tabla === 'Lotes' ? ['finca', 'lote'] : tabla === 'Fenologia' ? ['finca', 'lote', 'fase', 'fecha_inicio'] : ['finca', 'lote', 'momento', 'unidad', 'fecha_medicion']).filter(h => !ok.includes(h));
+  const falt = (tabla === 'Lotes' ? ['finca', 'lote'] : tabla === 'Fenologia' ? ['finca', 'lote', 'fase', 'fecha_inicio'] : tabla === 'Raleo' ? ['finca', 'lote', 'fecha_medicion'] : ['finca', 'lote', 'momento', 'unidad', 'fecha_medicion']).filter(h => !ok.includes(h));
   $('#iPrev').innerHTML = `<p><small><b>${impFilas.length}</b> filas · columnas reconocidas: ${esc(ok.join(', '))}
     ${ign.length ? '<br>Ignoradas: ' + esc(ign.join(', ')) : ''}${falt.length ? '<br><b style="color:var(--bad)">Faltan obligatorias: ' + esc(falt.join(', ')) + '</b>' : ''}</small></p>`;
   $('#bImportar').disabled = !impFilas.length || falt.length > 0;
@@ -1805,11 +1911,11 @@ function valoresForm(f, sinContexto) {
   });
   return o;
 }
-const deCampo = f => f === fFen || f === fEqu;
+const deCampo = f => f === fFen || f === fEqu || f === fRal;
 function marcarLimpio(f) { f._limpio = JSON.stringify(valoresForm(f, deCampo(f))); }
 const formSucio = f => f._limpio !== undefined && JSON.stringify(valoresForm(f, deCampo(f))) !== f._limpio;
 function trabajoEnCurso() {
-  if (edit.Fenologia || edit.Equilibrio) return 'edición';
+  if (edit.Fenologia || edit.Equilibrio || edit.Raleo) return 'edición';
   if (importando) return 'importación';
   const f = $$('form').find(formSucio);
   return f ? 'formulario ' + f.id : '';
@@ -1849,7 +1955,7 @@ const FILTROS = ['cEmp', 'cTabla', 'cFinca', 'cCul', 'cVar', 'cSel', 'cLote', 'c
 function guardarPantalla() {
   try {
     sessionStorage.setItem('pantalla', JSON.stringify({ ts: Date.now(), tab: ($('nav button.on') || {}).dataset.tab,
-      fFen: valoresForm(fFen), fEqu: valoresForm(fEqu),
+      fFen: valoresForm(fFen), fEqu: valoresForm(fEqu), fRal: valoresForm(fRal),
       filtros: Object.fromEntries(FILTROS.map(id => [id, $('#' + id).type === 'checkbox' ? $('#' + id).checked : $('#' + id).value])) }));
   } catch (e) { }
 }
@@ -1857,7 +1963,7 @@ function restaurarPantalla() {
   let p = null;
   try { p = JSON.parse(sessionStorage.getItem('pantalla')); sessionStorage.removeItem('pantalla'); } catch (e) { }
   if (!p || Date.now() - p.ts > 120000) return;
-  [fFen, fEqu].forEach(f => {
+  [fFen, fEqu, fRal].forEach(f => {
     const o = p[f.id] || {};
     if (o.finca !== undefined) { f.finca.value = o.finca; llenarLotes(f, o.lote); f.lote.value = o.lote || ''; }
     $$('input[type=radio]', f).forEach(r => r.checked = o[r.name] === r.value);
@@ -1866,6 +1972,7 @@ function restaurarPantalla() {
       if (!['finca', 'lote'].includes(el.name) && el.name in o) el.value = o[el.name];
     });
     if (f === fEqu) aplicarMomento();
+    if (f === fRal) tasaRaleo();
   });
   const fl = p.filtros || {};
   ['cEmp', 'cTabla', 'cFinca', 'cCul', 'cVar', 'cSel', 'cLote', 'cSub', 'cInd'].forEach(id => { if (fl[id] !== undefined) { $('#' + id).value = fl[id]; renderConsulta(id === 'cTabla' ? '#cTabla' : undefined); $('#' + id).value = fl[id]; } });
@@ -1941,7 +2048,8 @@ renderInstalar();
 (async () => {
   try { await idb.open(); espejo = (await idb.get('espejo')) || espejo; } catch (e) { console.warn(e); }
   renderStatus();
-  fFen.fecha_inicio.value = hoy(); fEqu.fecha_medicion.value = hoy();
+  if (!espejo.Raleo) espejo.Raleo = [];
+  fFen.fecha_inicio.value = hoy(); fEqu.fecha_medicion.value = hoy(); fRal.fecha_medicion.value = hoy(); tasaRaleo();
   // Aviso después de actualizar
   const verUlt = LS.get('verUlt', null);
   if (verUlt !== VERSION) { if (verUlt || ses) toast(`App actualizada a la versión ${VERSION}`, 4000, true); LS.set('verUlt', VERSION); }

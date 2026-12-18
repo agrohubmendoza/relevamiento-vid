@@ -5,6 +5,9 @@ Al empezar una versión, se toman **varios pendientes del mismo tema juntos** y 
 Cuando algo se publica en la app real, se mueve a "Hecho".
 
 ## Para la próxima versión
+- [ ] **v2.26 en `pruebas`** (falta "publicalo"): momento **Posraleo** en Equilibrio (metros, brotes, brotes con racimos, racimos; Claro o Planta) y pestaña nueva **Raleo** (Evaluación de raleo, hoja `Raleo` aparte, muestra la tasa de raleo al cargar). Las dos con tarjetas y cajas en Consulta, Excel e importación. **Cambia el servidor (2.26)**: pegar en la planilla de prueba + `setup()` + nueva versión; con el "publicalo", lo mismo en la real antes de `main`.
+- [ ] Manual de uso (v2.26): **Equilibrio** (momento Posraleo), sección nueva **Raleo** y **Consulta** (Tabla "Evaluación de raleo").
+- [ ] Confirmar con Pablo: en Raleo los índices por metro usan **metros totales** (y aparte "Brotes/m de cordón"); la fertilidad usa racimos **preraleo**.
 - [ ] Manual de uso (v2.25): sección **Instalar la app** (botón en el ingreso y en Cuenta, franja arriba).
 - [ ] Manual de uso (v2.23): **Consulta › Mapa** (colores por cuartiles: rojo < Q1, amarillo > Q3) y **Fenología/Equilibrio** (selector Empresa del admin).
 - [ ] Propuesto: comparar el cultivo sin mayúsculas en los filtros (hoy "VID" y "Vid" salen como dos opciones). Falta que Pablo confirme.

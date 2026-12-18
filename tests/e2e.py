@@ -119,6 +119,22 @@ check(r['resultados'][0]['ok'] and eq['pf-1']['momento'] == 'Posfloración' and 
       'Posfloración: se guarda con las variables e índices de prefloración')
 check(eq['pf-1']['fertilidad_neta'] == 1.714, 'fertilidad neta = racimos / brotes con racimos (60/35)')
 
+# ---------- momento Posraleo y Evaluación de raleo (v2.26) ----------
+r = api({'action': 'sync', 'token': T, 'ops': [{'qid': 'pr', 'op': 'alta', 'tabla': 'Equilibrio', 'id': 'pr-1', 'data': {
+    'finca': 'Santa Ana', 'lote': 'L01', 'momento': 'Posraleo', 'unidad': 'Planta', 'fecha_medicion': '2025-12-20',
+    'mts_totales': 1.2, 'brotes_totales': 12, 'brotes_racimos': 10, 'racimos_totales': 15}}]})
+eq = {x['id']: x for x in api({'action': 'consulta', 'token': T, 'filtros': {}})['datos']['Equilibrio']}
+check(r['resultados'][0]['ok'] and eq['pr-1']['momento'] == 'Posraleo' and eq['pr-1']['racimos_m'] == 12.5 and eq['pr-1']['fertilidad_neta'] == 1.5,
+      'Posraleo: se guarda en Equilibrio con sus índices')
+r = api({'action': 'sync', 'token': T, 'ops': [{'qid': 'ra', 'op': 'alta', 'tabla': 'Raleo', 'id': 'ra-1', 'data': {
+    'finca': 'Santa Ana', 'lote': 'L01', 'fecha_medicion': '2025-12-20', 'plantas_medidas': 10, 'mts_totales': 12, 'mts_cordon': 11,
+    'brotes_totales': 150, 'brotes_racimos': 120, 'racimos_preraleo': 200, 'racimos_posraleo': 150}}]})
+d = api({'action': 'consulta', 'token': T, 'filtros': {}})['datos']
+ra = {x['id']: x for x in d['Raleo']}
+check(r['resultados'][0]['ok'] and ra['ra-1']['raleo_pct'] == 25 and ra['ra-1']['racimos_pos_planta'] == 15 and ra['ra-1']['variedad'] == 'Malbec'
+      and 'ra-1' not in {x['id'] for x in d['Equilibrio']}, 'Evaluación de raleo: hoja aparte, tasa de raleo 25 % (200 → 150)')
+check(any(a[3] == 'ALTA' and a[4] == 'Raleo' for a in dump()['Auditoria']), 'Evaluación de raleo: el alta queda en Auditoría')
+
 # ---------- varias empresas ----------
 r = api({'action': 'finca_guardar', 'token': T, 'finca': {'finca': 'OTR', 'empresa': 'Otra Bodega', 'nombre': 'Otra finca'}})
 check(r.get('resultado') == 'alta', 'empresas: alta de finca de otra empresa')
@@ -309,7 +325,24 @@ with sync_playwright() as p:
     vis = pg.eval_on_selector_all('#vars [data-m]:not(.hide) input', 'els => els.map(e => e.name)')
     check(vis == ['mts_totales', 'brotes_totales', 'chupones', 'brotes_pitones', 'brotes_racimos', 'racimos_totales'],
           'Posfloración: el formulario muestra las mismas variables que Prefloración')
-    pg.click('#fEqu span:text-is("Invierno")'); pg.wait_for_timeout(100)
+    pg.click('#fEqu span:text-is("Posraleo")'); pg.wait_for_timeout(200)
+    vis = pg.eval_on_selector_all('#vars [data-m]:not(.hide) input', 'els => els.map(e => e.name)')
+    check(vis == ['mts_totales', 'brotes_totales', 'brotes_racimos', 'racimos_totales'], 'Posraleo: metros, brotes, brotes con racimos y racimos')
+    # Evaluación de raleo por la interfaz: muestra la tasa mientras se carga y va a Consulta con sus tarjetas
+    pg.click('nav button[data-tab=ral]'); pg.select_option('#fRal [name=lote]', 'L01')
+    for k, v in [('plantas_medidas', '8'), ('mts_totales', '10'), ('mts_cordon', '9.5'), ('brotes_totales', '120'), ('brotes_racimos', '100'), ('racimos_preraleo', '160'), ('racimos_posraleo', '120')]:
+        pg.fill(f'#fRal [name={k}]', v)
+    check('25 %' in pg.inner_text('#ralTasa') and 'Racimos quitados: 40' in pg.inner_text('#ralTasa'), 'Raleo: la ventana muestra la tasa de raleo (160 → 120 = 25 %)')
+    pg.click('#fRal button[type=submit]'); pg.wait_for_timeout(1500)
+    check(pg.input_value('#fRal [name=racimos_preraleo]') == '' and pg.input_value('#fRal [name=lote]') == 'L01', 'Raleo: guarda y deja finca/lote para el siguiente')
+    pg.click('nav button[data-tab=con]'); pg.wait_for_timeout(800); pg.select_option('#cTabla', 'Raleo'); pg.wait_for_timeout(300)
+    res = pg.inner_text('#cResumen')
+    check('Tasa de raleo %' in res and 'Racimos/planta posraleo' in res and pg.is_hidden('#cSub'), 'Consulta: tarjetas de Evaluación de raleo (sin filtro Momento)')
+    check(pg.locator('#cLista .card', has_text='Evaluación de raleo').count() >= 1, 'Consulta: lista los registros de raleo')
+    check('Tasa de raleo %' in pg.inner_text('#cInd'), 'Consulta: el filtro Indicador ofrece los de raleo')
+    pg.select_option('#cTabla', 'Equilibrio'); pg.wait_for_timeout(200)
+    check('Posraleo' in pg.inner_text('#cSub') and 'Tasa de raleo %' not in pg.inner_text('#cInd'), 'Consulta: Equilibrio vuelve a sus indicadores y suma el momento Posraleo')
+    pg.click('nav button[data-tab=equ]'); pg.click('#fEqu span:text-is("Invierno")'); pg.wait_for_timeout(100)
     check('fuera de rango' in pg.evaluate("rangoMts('Claro', '120')") and pg.evaluate("rangoMts('Claro', '5.5')") == ''
           and 'fuera de rango' in pg.evaluate("rangoMts('Planta', '12')") and pg.evaluate("rangoMts('Planta', '1,2')") == '',
           'Equilibrio: avisa mts totales fuera de rango (Claro 2–12 m, Planta 0,5–3 m)')
@@ -348,7 +381,7 @@ with sync_playwright() as p:
     with pg.expect_download() as dl:
         pg.click('#bExcel')
     xl = openpyxl.load_workbook(io.BytesIO(Path(dl.value.path()).read_bytes()))
-    check(xl.sheetnames == ['Fenologia', 'Equilibrio', 'Info'] and dl.value.suggested_filename.endswith('.xlsx'), 'exportar: archivo .xlsx con Fenología, Equilibrio e Info')
+    check(xl.sheetnames == ['Fenologia', 'Equilibrio', 'Raleo', 'Info'] and dl.value.suggested_filename.endswith('.xlsx'), 'exportar: archivo .xlsx con Fenología, Equilibrio, Raleo e Info')
     wf = xl['Fenologia']; hdr = [c.value for c in wf[1]]
     fincas_xl = {r[hdr.index('finca')] for r in wf.iter_rows(min_row=2, values_only=True)}
     check(fincas_xl == {'Santa Ana'} and vals('#xFinca') == ['Santa Ana'], 'exportar: archivo y lista de fincas solo con sus fincas habilitadas')

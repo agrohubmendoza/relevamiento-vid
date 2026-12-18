@@ -1,5 +1,5 @@
 /**
- * Relevamiento Viñedo — Backend Apps Script (vinculado a la planilla de Drive) · servidor para la app v2.26
+ * Relevamiento Viñedo — Backend Apps Script (vinculado a la planilla de Drive) · servidor para la app v2.28
  * (si cambia el servidor, actualizar este número para saber qué versión está pegada en cada planilla)
  * Roles: ADMIN / USUARIO · Sesiones por usuario+PIN · Auditoría de todas las gestiones
  *
@@ -184,7 +184,7 @@ let REQ_DISP = '';
 let REQ_VER = '';     // versión de la app que hizo el pedido
 let REQ_USR = null;   // {fila, version_app, ultima_sync} del usuario autenticado (para registrar versión / última sync)
 
-function doGet() { return out_({ ok: true, app: 'Relevamiento Viñedo', servidor: '2.26' }); }
+function doGet() { return out_({ ok: true, app: 'Relevamiento Viñedo', servidor: '2.28' }); }
 
 function doPost(e) {
   AUD_BUF = []; REQ_USR = null; FIN_CACHE = undefined; COS_CACHE = undefined;
@@ -808,7 +808,8 @@ function aLotesVigentes_(p) {
     if (!ve_(p, o.finca)) return;
     out.push({ finca: String(o.finca), lote: String(o.lote), variedad: String(o.variedad), seleccion: String(o.seleccion || ''),
       anio_plantacion: String(o.anio_plantacion || ''), superficie_ha: o.superficie_ha, activo: up_(o.activo) === 'NO' ? 'NO' : 'SI',
-      puede: puede_(p, o.finca), empresa: empresaDe_(o.finca), cultivo: cultivoDe_(o) });
+      puede: puede_(p, o.finca), empresa: empresaDe_(o.finca), cultivo: cultivoDe_(o),
+      portainjerto: String(o.portainjerto || ''), dist_hileras_m: o.dist_hileras_m, dist_plantas_m: o.dist_plantas_m });   // ficha varietal (v2.28)
   });
   out.sort((a, b) => key_(a.finca, a.lote).localeCompare(key_(b.finca, b.lote)));
   return { lotes: out };

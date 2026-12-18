@@ -577,4 +577,68 @@ with sync_playwright() as p:
     check(not errores, f'instalar: sin errores de JavaScript {errores}')
     b.close()
 
+# ---------- Ubicación: finca y cuartel según el GPS (v2.27) ----------
+with sync_playwright() as p:
+    b = p.chromium.launch()
+    c = b.new_context(geolocation={'latitude': -21.5995, 'longitude': -64.7095, 'accuracy': 3},
+                      permissions=['geolocation'], viewport={'width': 390, 'height': 844})
+    pg = c.new_page()
+    errores = []
+    pg.on('pageerror', lambda e: errores.append(str(e)))
+    pg.goto(BASE + '/'); pg.wait_for_selector('#fLogin')
+    pg.fill('#fLogin [name=usuario]', 'juan'); pg.fill('#fLogin [name=pin]', '1234'); pg.click('#fLogin button')
+    pg.wait_for_timeout(1200)
+    pg.click('nav button[data-tab=ubi]'); pg.wait_for_timeout(1500)
+    check('Santa Ana' in pg.text_content('#uFin') and 'L01' in pg.text_content('#uLot'), 'ubicación: dentro de un cuartel muestra finca y cuartel')
+    check(pg.locator('#uMapa path').count() >= 2 and pg.locator('#uYo').count() == 1, 'ubicación: mapa de la finca con el punto del GPS')
+    check(pg.is_visible('#uIr'), 'ubicación: botones para cargar en ese cuartel')
+    pg.click('#uIr [data-ir=fen]'); pg.wait_for_timeout(300)
+    check(pg.is_visible('#fen') and pg.input_value('#fFen [name=finca]') == 'Santa Ana' and pg.input_value('#fFen [name=lote]') == 'L01',
+          'ubicación: "Cargar Fenología acá" completa finca y cuartel')
+    c.set_geolocation({'latitude': -21.5995, 'longitude': -64.7075, 'accuracy': 3})
+    pg.click('nav button[data-tab=ubi]'); pg.wait_for_timeout(1500)
+    check(pg.get_attribute('#uCard', 'class') == 'fuera' and 'L01' in pg.text_content('#uDet') and 'oeste' in pg.text_content('#uLot'),
+          'ubicación: fuera de los cuarteles indica el más cercano, distancia y rumbo')
+    check(pg.is_hidden('#uIr'), 'ubicación: fuera de un cuartel no ofrece cargar')
+    c.set_geolocation({'latitude': -21.5995, 'longitude': -64.7091, 'accuracy': 15})
+    pg.wait_for_timeout(1500)
+    check('L01' in pg.text_content('#uLot') and 'borde' in pg.text_content('#uAviso'), 'ubicación: avisa si el borde está más cerca que el error del GPS')
+    pg.screenshot(path='/tmp/claude-0/s/206542302508/scratchpad/ubi.png')
+    w0 = float(pg.get_attribute('#uMapa', 'viewBox').split()[2])
+    pg.click('#uMas'); pg.wait_for_timeout(200); w1 = float(pg.get_attribute('#uMapa', 'viewBox').split()[2])
+    pg.click('#uMenos'); pg.click('#uMenos'); pg.wait_for_timeout(200); w2 = float(pg.get_attribute('#uMapa', 'viewBox').split()[2])
+    check(w1 < w0 < w2, f'ubicación: botones + y − acercan y alejan el mapa {w0} {w1} {w2}')
+    bx = pg.locator('#uMapa').bounding_box(); v0 = pg.get_attribute('#uMapa', 'viewBox')
+    pg.mouse.move(bx['x'] + 100, bx['y'] + 100); pg.mouse.down(); pg.mouse.move(bx['x'] + 160, bx['y'] + 140, steps=5); pg.mouse.up(); pg.wait_for_timeout(200)
+    check(pg.get_attribute('#uMapa', 'viewBox') != v0 and pg.is_hidden('#uFicha'), 'ubicación: arrastrar mueve el mapa sin abrir la ficha')
+    pg.click('#uZoom'); pg.wait_for_timeout(300)
+    pg.locator('#uMapa path[data-lote="L02"]').dispatch_event('click'); pg.wait_for_timeout(300)
+    check(pg.is_visible('#uFicha') and 'L02' in pg.text_content('#uFicha') and 'Variedad' in pg.text_content('#uFicha'), 'ubicación: tocar un cuartel muestra su ficha varietal')
+    pg.click('#uFicha .x'); pg.wait_for_timeout(200)
+    check(pg.is_hidden('#uFicha'), 'ubicación: la ficha se cierra')
+    vs = pg.eval_on_selector_all('#uVar option', 'o => o.map(x => x.value).filter(Boolean)')
+    v1 = pg.evaluate("uInfoLote('Santa Ana', 'L01').variedad")
+    pg.select_option('#uVar', v1); pg.wait_for_timeout(300)
+    est = pg.evaluate("""() => [...document.querySelectorAll('#uMapa path')].map(p => [p.dataset.lote, p.getAttribute('fill'), p.getAttribute('stroke-dasharray')])""")
+    azul = {l for l, f, d in est if f == '#1f6fd1'}; punt = {l for l, f, d in est if d}
+    check(len(vs) >= 1 and 'L01' in azul and not (azul & punt) and len(azul) + len(punt) == len(est) and pg.is_visible('#uVarLey'),
+          f'ubicación: buscar variedad pinta en azul sus cuarteles y el resto punteado {est}')
+    pg.locator(f'#uMapa path[data-lote="{next(iter(punt))}"]').click(); pg.wait_for_timeout(300)
+    check(pg.is_visible('#uFicha'), 'ubicación: la ficha se abre también tocando un cuartel punteado (sin relleno)')
+    pg.click('#uFicha .x'); pg.select_option('#uVar', ''); pg.wait_for_timeout(200)
+    c.set_geolocation({'latitude': -21.5995, 'longitude': -64.5995, 'accuracy': 3})
+    pg.wait_for_timeout(1500)
+    check(pg.evaluate("polig.items.some(x => x.finca === 'Chaguaya')") and 'Chaguaya' not in pg.text_content('#uCard')
+          and 'fuera de la finca' in pg.text_content('#uFin'), 'ubicación: solo muestra las fincas habilitadas del usuario')
+    vb = [float(x) for x in pg.get_attribute('#uMapa', 'viewBox').split()]
+    check(not (vb[0] <= 0 <= vb[0] + vb[2]) and pg.is_hidden('#uZoom') and 'km al' in pg.text_content('#uLot'),
+          f'ubicación: lejos de la finca muestra la distancia y no achica la finca para incluir el punto {vb}')
+    check(pg.is_hidden('#uFinD'), 'ubicación: con una sola finca habilitada no aparece el selector de finca')
+    c.set_geolocation({'latitude': -21.5995, 'longitude': -64.7091, 'accuracy': 15})
+    c.set_offline(True); pg.evaluate("dispatchEvent(new Event('offline'))")
+    pg.reload(); pg.wait_for_timeout(1500); pg.click('nav button[data-tab=ubi]'); pg.wait_for_timeout(1500)
+    check('L01' in pg.text_content('#uLot'), 'ubicación: funciona sin señal con lo guardado en el equipo')
+    check(not errores, f'ubicación: sin errores de JavaScript {errores}')
+    b.close()
+
 print('\nTODAS LAS PRUEBAS PASARON')

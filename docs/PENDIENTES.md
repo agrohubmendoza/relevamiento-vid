@@ -5,6 +5,7 @@ Al empezar una versión, se toman **varios pendientes del mismo tema juntos** y 
 Cuando algo se publica en la app real, se mueve a "Hecho".
 
 ## Para la próxima versión
+- [ ] Manual de uso (v2.27–v2.31): sección nueva **Ubicación** (tarjeta, mapa, Ver finca, Buscar variedad, ficha del cuartel, zoom, botones Cargar en este cuartel).
 - [ ] Manual de uso (v2.25): sección **Instalar la app** (botón en el ingreso y en Cuenta, franja arriba).
 - [ ] Manual de uso (v2.23): **Consulta › Mapa** (colores por cuartiles: rojo < Q1, amarillo > Q3) y **Fenología/Equilibrio** (selector Empresa del admin).
 - [ ] Propuesto: comparar el cultivo sin mayúsculas en los filtros (hoy "VID" y "Vid" salen como dos opciones). Falta que Pablo confirme.
@@ -26,6 +27,7 @@ Cuando algo se publica en la app real, se mueve a "Hecho".
 - [ ] Publicación automática del servidor con clasp + GitHub (Pablo prefirió seguir pegando a mano; reconsiderar si hay errores de pegado).
 
 ## Hecho
+- v2.27–v2.31 publicadas en la app real el 18/12/2026 **sin Raleo** (Raleo/Posraleo v2.26 sigue solo en `pruebas`, por pedido de Pablo): pestaña Ubicación con ficha varietal, Buscar variedad, Ver finca, zoom, solo fincas habilitadas. Servidor real 2.31 = 2.21 + portainjerto y marco en `lotes_vigentes`.
 - v2.24–v2.25 publicadas en la app real el 12/12/2026 (lista de cuarteles activos se actualiza sola; botón Instalar la app en el celular). Sin cambios de servidor.
 - v2.23 publicada en la app real el 12/12/2026 (mapa por cuartiles; Empresa en la carga del admin). Sin cambios de servidor.
 - v2.21–v2.22 publicadas en la app real el 12/12/2026 (CV, error y n necesario; filtro Indicador con atípicos en el mapa; nombre del lote en el mapa; usuario de solo consulta). Servidor 2.21 pegado en las dos planillas.

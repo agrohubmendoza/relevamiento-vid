@@ -69,6 +69,25 @@ details>div{padding:0 10px 10px}
 #login .box{background:#fff;border-radius:14px;padding:18px;width:100%;max-width:360px}
 #login h2{margin:0 0 4px;color:var(--v)}
 #cMapa{position:relative}
+#uCard{background:#fff;border:2px solid var(--v);border-radius:12px;padding:12px 14px;margin-bottom:10px;text-align:center}
+#uCard.fuera{border-color:var(--warn)}#uCard.nada{border-color:#bbb}
+#uFin{font-size:15px;color:var(--mut)}#uLot{font-size:34px;font-weight:700;color:var(--v);line-height:1.15;margin:2px 0}
+#uCard.fuera #uLot{font-size:24px;color:#8a5a00}#uCard.nada #uLot{color:#999}#uDet{font-size:14px}#uAviso{font-size:13px;color:#8a5a00;margin-top:4px}
+#uMapaBox{position:relative}#uMapa{width:100%;height:55vh;min-height:280px;background:#eef1ea;border:1px solid #ddd;border-radius:10px;display:block}
+#uMapa text{font-weight:700;paint-order:stroke;stroke:#fff;stroke-linejoin:round;text-anchor:middle;dominant-baseline:middle;pointer-events:none}
+#uMapa{touch-action:none}
+#uZm{position:absolute;right:8px;bottom:8px;display:flex;flex-direction:column;gap:6px}
+#uZm button{width:44px;height:44px;border-radius:10px;border:1px solid #bbb;background:#fff;font-size:24px;font-weight:700;color:var(--v);box-shadow:0 1px 4px rgba(0,0,0,.25);cursor:pointer;line-height:1}
+#uZoom{position:absolute;right:8px;top:8px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+#uN{position:absolute;left:10px;top:8px;font-size:12px;font-weight:700;color:#555;text-align:center;line-height:1}
+#uAcc{font-size:12px;color:var(--mut);margin:4px 0 8px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.uSel{display:flex;gap:8px;align-items:center;margin-bottom:6px}.uSel label{margin:0;white-space:nowrap;width:110px}.uSel select{padding:7px}
+#uVarLey{font-size:13px;margin:-2px 0 6px;color:#1f4f99}#uVarLey i{display:inline-block;width:14px;height:10px;margin-right:4px;vertical-align:-1px;background:#1f6fd1;opacity:.6}
+#uFicha{position:relative;background:#fff;border:1px solid #ccd;border-left:5px solid #1f6fd1;border-radius:10px;padding:8px 34px 8px 12px;margin:8px 0;font-size:14px}
+#uFicha h3{margin:0 0 4px;font-size:17px;color:var(--v)}#uFicha table{border-collapse:collapse;width:100%}#uFicha td{padding:2px 0;vertical-align:top}#uFicha td:first-child{color:var(--mut);width:42%}
+#uFicha .x{position:absolute;right:6px;top:4px;border:0;background:none;font-size:22px;color:#888;cursor:pointer}
+#uMapa path{cursor:pointer;pointer-events:all}
+#uIr{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px}#uIr span{flex-basis:100%;font-size:13px;color:var(--mut)}#uIr .btn{flex:1}
 #mapaTip{position:absolute;z-index:5;pointer-events:none;background:rgba(29,29,31,.92);color:#fff;padding:5px 9px;border-radius:7px;font-size:12px;line-height:1.35;max-width:88%;transform:translate(-50%,calc(-100% - 10px));box-shadow:0 2px 6px rgba(0,0,0,.25)}
 #cMapa svg path{cursor:pointer}#cMapa svg path.sel{stroke:#000;stroke-width:3}
 #cMapa svg{width:100%;height:320px;background:#fafafa;border:1px solid #ddd;border-radius:10px;display:block}
@@ -142,6 +161,7 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
 <nav>
   <button data-tab="fen" class="on">Fenología</button>
   <button data-tab="equ">Equilibrio</button>
+  <button data-tab="ubi">Ubicación</button>
   <button data-tab="con">Consulta</button>
   <button data-tab="cola">Sincronización</button>
   <button data-tab="adm" class="hide" id="navAdm">Admin</button>
@@ -226,6 +246,18 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
   <fieldset><legend>Observaciones</legend><textarea name="observaciones"></textarea></fieldset>
   <button class="btn" type="submit">Guardar registro</button>
 </form>
+</section>
+
+<!-- ================= UBICACIÓN (navegación con GPS) ================= -->
+<section id="ubi" class="tab">
+  <div id="uCard" class="nada"><div id="uFin">Buscando GPS…</div><div id="uLot">—</div><div id="uDet"></div><div id="uAviso"></div></div>
+  <div id="uIr" class="hide"><span>Cargar en este cuartel:</span><button class="btn sec sm" type="button" data-ir="fen">Fenología</button><button class="btn sec sm" type="button" data-ir="equ">Equilibrio</button></div>
+  <div id="uFinD" class="uSel"><label for="uFinca">Ver finca</label><select id="uFinca"><option value="">Según el GPS</option></select></div>
+  <div id="uFil" class="uSel"><label for="uVar">Buscar variedad</label><select id="uVar"><option value="">Todas</option></select></div>
+  <div id="uVarLey" class="hide"></div>
+  <div id="uMapaBox"><svg id="uMapa" xmlns="http://www.w3.org/2000/svg"></svg><div id="uN">▲<br>N</div><button class="btn sec sm hide" type="button" id="uZoom">Ver finca entera</button><div id="uZm"><button type="button" id="uMas" aria-label="Acercar">+</button><button type="button" id="uMenos" aria-label="Alejar">−</button></div></div>
+  <div id="uAcc"></div>
+  <div id="uFicha" class="hide"></div>
 </section>
 
 <!-- ================= CONSULTA ================= -->
@@ -446,7 +478,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.25';
+const VERSION = '2.31';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -559,7 +591,7 @@ function iniciarSesion() {
   // usuario de consulta: solo las pestañas Consulta y Cuenta; sin exportar ni lista de registros
   $$('nav button[data-tab="fen"], nav button[data-tab="equ"], nav button[data-tab="cola"]').forEach(b => b.classList.toggle('hide', esConsulta()));
   $$('#dExp, #cLista, #gps, #pend').forEach(x => x.classList.toggle('hide', esConsulta()));
-  if (esConsulta()) { if (!$('#con').classList.contains('on') && !$('#cta').classList.contains('on')) irTab('con'); }
+  if (esConsulta()) { if (!['con', 'cta', 'ubi'].some(t => $('#' + t).classList.contains('on'))) irTab('con'); }
   else iniciarGPS();
   $('#ctaInfo').innerHTML = `<b>${esc(p.nombre)}</b> (${esc(p.usuario)})<br>Rol: ${esc(p.rol)}<br>
     Empresa: ${esc(esAdmin() ? 'todas (administrador general)' : p.empresa || '—')}<br>
@@ -575,10 +607,12 @@ function irTab(t) {
   $$('.tab').forEach(x => x.classList.toggle('on', x.id === t));
   if (t === 'con') { renderConsulta(); autoDescarga(); cargarPoligonos(); refrescarVigentes(); }
   if (t === 'cola') renderCola();
+  if (t === 'ubi') { iniciarGPS(); cargarPoligonos(); refrescarVigentes(); renderUbi(); }
+  pantallaEncendida(t === 'ubi');
 }
 
 /* =============================== GPS =============================== */
-let fix = null, best = null;
+let fix = null, best = null, gpsErr = null;
 function onPos(p) {
   const c = p.coords;
   fix = { lat: c.latitude, lon: c.longitude, acc: Math.round(c.accuracy * 10) / 10,
@@ -587,8 +621,9 @@ function onPos(p) {
   const max = Number(pref.accMax) || 2;
   $('#gps').textContent = `GPS ±${fix.acc} m`;
   $('#gps').className = 'pill ' + (fix.acc <= max ? 'ok' : fix.acc <= max * 3 ? 'warn' : 'bad');
+  gpsErr = null; if ($('#ubi').classList.contains('on')) renderUbi();
 }
-function onPosErr(e) { $('#gps').textContent = 'GPS: ' + (e.code === 1 ? 'sin permiso' : 'sin señal'); $('#gps').className = 'pill bad'; }
+function onPosErr(e) { gpsErr = e.code; if ($('#ubi').classList.contains('on')) renderUbi(); $('#gps').textContent = 'GPS: ' + (e.code === 1 ? 'sin permiso' : 'sin señal'); $('#gps').className = 'pill bad'; }
 // GPS: no se enciende para el usuario de consulta (no carga datos)
 let gpsOn = false;
 function iniciarGPS() {
@@ -1091,6 +1126,7 @@ async function cargarPoligonos(forzar) {
   cargandoPol = api('poligonos').then(j => {
     polig = { fecha: Date.now(), items: j.poligonos || [] }; geoCache.clear(); LS.set('polig', polig);
     if ($('#con').classList.contains('on')) renderConsulta();
+    if ($('#ubi').classList.contains('on')) renderUbi();
   }).catch(() => { }).finally(() => { cargandoPol = null; });
   return cargandoPol;
 }
@@ -1203,6 +1239,268 @@ function animarVB(svg, vb) {
   };
   vbAnim = requestAnimationFrame(paso);
 }
+
+/* =============================== UBICACIÓN (v2.27) ===============================
+   Con el GPS del celular dice en qué finca y cuartel está quien recorre. Funciona sin señal con los polígonos y la lista de
+   cuarteles guardados en el equipo (se actualizan al entrar con señal). Dentro de un cuartel: nombre, variedad y distancia al
+   borde; si el borde está más cerca que el error del GPS avisa el cuartel vecino posible. Fuera: cuartel más cercano, a
+   cuántos metros y hacia dónde. Mapa de la finca (norte arriba) con el punto y el círculo de error.
+   Cálculos en metros con una proyección local (x = este, y = norte) centrada en el punto del GPS. */
+const U_FINCA_MAX = 3000, U_CERCA = 150;   // más lejos que U_FINCA_MAX = fuera de la finca · hasta U_CERCA se ofrece "Acercar a mi ubicación"
+let uZ = 1, uPan = [0, 0], uBase = null, uCercaYo = false;   // zoom y desplazamiento a mano (botones +/−, pellizcar, arrastrar), sobre la vista calculada
+let uFincaSel = '', uVista = 'cerca', uRes = null, uVarSel = '', uFichaK = '';   // uVarSel = variedad buscada · uFichaK = finca|lote de la ficha abierta           // 'cerca' = ~250 m alrededor del punto · 'finca' = finca entera
+const uRumbo = (dx, dy) => ['norte', 'noreste', 'este', 'sudeste', 'sur', 'sudoeste', 'oeste', 'noroeste'][Math.round(((Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360) / 45) % 8];
+const uMts = m => m < 1000 ? Math.round(m) + ' m' : m < 100000 ? (m / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(m / 1000).toLocaleString('es-AR') + ' km';
+const uNum = v => String(v).replace('.', ',');
+function uDentro(x, y, rings) {              // par-impar sobre todos los anillos (respeta huecos)
+  let d = false;
+  rings.forEach(r => { for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const [xi, yi] = r[i], [xj, yj] = r[j];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) d = !d; } });
+  return d;
+}
+function uBorde(x, y, rings) {               // distancia al borde y punto del borde más cercano
+  let b = { d: Infinity, px: x, py: y };
+  rings.forEach(r => { for (let i = 1; i < r.length; i++) {
+    const [ax, ay] = r[i - 1], [bx, by] = r[i], vx = bx - ax, vy = by - ay, L = vx * vx + vy * vy;
+    const t = L ? Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / L)) : 0, px = ax + t * vx, py = ay + t * vy, d = Math.hypot(x - px, y - py);
+    if (d < b.d) b = { d, px, py }; } });
+  return b;
+}
+function uArea(r) { let a = 0; for (let i = 1; i < r.length; i++) a += r[i - 1][0] * r[i][1] - r[i][0] * r[i - 1][1]; return a / 2; }
+function uCentro(rings) {                    // centroide del anillo más grande (para el rótulo)
+  const r = rings.slice().sort((a, b) => Math.abs(uArea(b)) - Math.abs(uArea(a)))[0]; if (!r) return null;
+  let a = 0, cx = 0, cy = 0;
+  for (let i = 1; i < r.length; i++) { const f = r[i - 1][0] * r[i][1] - r[i][0] * r[i - 1][1]; a += f; cx += (r[i - 1][0] + r[i][0]) * f; cy += (r[i - 1][1] + r[i][1]) * f; }
+  return a ? [cx / (3 * a), cy / (3 * a)] : r[0];
+}
+function uInfoLote(finca, lote) {
+  const vs = Array.isArray(vigentes) ? vigentes : [];
+  return vs.find(l => UP(l.finca) === UP(finca) && UP(l.lote) === UP(lote)) || cat.find(c => UP(c.finca) === UP(finca) && UP(c.lote) === UP(lote)) || null;
+}
+/* Solo las fincas habilitadas del usuario (v2.29); el admin ve todas y el rol CONSULTA (sin fincas asignadas) las de su empresa */
+const uHabil = finca => esConsulta() || puede(finca);
+function renderUbi() {
+  const card = $('#uCard'), svg = $('#uMapa');
+  const f = fix && Date.now() - fix.ts < 120000 ? fix : null;
+  const items = polig.items.filter(it => uHabil(it.finca) && anillos(geomDe(it)).length);
+  const inac = new Set((Array.isArray(vigentes) ? vigentes : []).filter(l => l.activo === 'NO').map(l => UP(l.finca) + '|' + UP(l.lote)));
+  $('#uIr').classList.add('hide'); $('#uAviso').innerHTML = ''; uRes = null;
+  const estado = (cls, fin, lot, det) => { card.className = cls; $('#uFin').innerHTML = fin; $('#uLot').innerHTML = lot; $('#uDet').innerHTML = det || ''; };
+  if (!items.length) {
+    $('#uMapaBox').classList.add('hide'); $('#uAcc').textContent = '';
+    return estado('nada', 'Sin mapa de cuarteles', '—', navigator.onLine ? (polig.items.length ? 'Tus fincas habilitadas todavía no tienen polígonos de cuarteles' : 'Todavía no hay polígonos de cuarteles cargados para tus fincas') + ' (los carga el administrador en Admin › Polígonos de cuarteles).'
+      : 'Este equipo todavía no tiene el mapa. Abrí esta pestaña una vez con señal y después funciona sin señal.');
+  }
+  $('#uMapaBox').classList.remove('hide');
+  // proyección local en metros (x este, y norte) alrededor del GPS o, sin GPS, del centro de los polígonos
+  const c0 = f ? [f.lon, f.lat] : (() => { const cs = items.flatMap(it => anillos(geomDe(it)).flat()); return [cs.reduce((a, c) => a + c[0], 0) / cs.length, cs.reduce((a, c) => a + c[1], 0) / cs.length]; })();
+  const kx = 111320 * Math.cos(c0[1] * Math.PI / 180), ky = 110574;
+  const P = c => [(c[0] - c0[0]) * kx, (c[1] - c0[1]) * ky];
+  const cs = items.map(it => {
+    const rs = anillos(geomDe(it)).map(r => r.map(P));
+    return { it, rs, inactivo: inac.has(UP(it.finca) + '|' + UP(it.lote)), dentro: f ? uDentro(0, 0, rs) : false, borde: f ? uBorde(0, 0, rs) : null };
+  });
+  // finca a mostrar: la elegida o, "Según el GPS", la del cuartel donde estás / la más cercana
+  const fincas = [...new Set(items.map(it => it.finca))].sort((a, b) => a.localeCompare(b));
+  if (uFincaSel && !fincas.includes(uFincaSel)) uFincaSel = '';
+  const selF = $('#uFinca'), optF = '<option value="">Según el GPS</option>' + fincas.map(x => `<option>${esc(x)}</option>`).join('');
+  if (selF.dataset.o !== optF) { selF.innerHTML = optF; selF.dataset.o = optF; }
+  selF.value = uFincaSel; $('#uFinD').classList.toggle('hide', fincas.length < 2);
+  if (!f) {
+    $('#uAcc').textContent = '';
+    estado('nada', gpsErr === 1 ? 'El GPS no tiene permiso' : 'Buscando GPS…', '—', gpsErr === 1 ? 'Dale permiso de ubicación a la app en los ajustes del navegador o del celular.' : 'Esperá unos segundos, mejor a cielo abierto.');
+    const fin = uFincaSel || fincas[0];
+    return uDibujar(cs.filter(c => c.it.finca === fin), null);
+  }
+  const dentro = cs.filter(c => c.dentro).sort((a, b) => a.inactivo - b.inactivo || Math.abs(uArea(a.rs[0])) - Math.abs(uArea(b.rs[0])))[0];
+  const cerca = cs.filter(c => !c.dentro).sort((a, b) => a.borde.d - b.borde.d)[0];
+  $('#uAcc').innerHTML = `<span>GPS ±${uNum(f.acc)} m</span><span>${f.lat.toFixed(6)}, ${f.lon.toFixed(6)}</span>`;
+  const finca = uFincaSel || (dentro || cerca).it.finca, o = { yo: f.acc };
+  if (dentro) {                                  // la tarjeta dice siempre dónde estás
+    const { it } = dentro, info = uInfoLote(it.finca, it.lote) || {};
+    if (it.finca === finca) o.dentro = dentro;
+    uRes = { finca: it.finca, lote: it.lote };
+    const det = [info.variedad, info.seleccion, info.anio_plantacion ? 'plantado en ' + info.anio_plantacion : '', info.superficie_ha ? uNum(info.superficie_ha) + ' ha' : ''].filter(Boolean).map(esc).join(' · ');
+    estado('', `Finca <b>${esc(it.finca)}</b>`, `Cuartel ${esc(it.lote)}`, det + (dentro.inactivo ? ' <b>(inactivo)</b>' : '') + `<br><small>a ${uMts(dentro.borde.d)} del borde</small>`);
+    if (dentro.borde.d <= f.acc) {
+      const vec = cs.filter(c => c !== dentro && c.borde.d <= f.acc).sort((a, b) => a.borde.d - b.borde.d)[0];
+      $('#uAviso').innerHTML = `⚠ Estás cerca del borde y el GPS tiene ±${uNum(f.acc)} m${vec ? `: podrías estar en el cuartel <b>${esc(vec.it.lote)}</b>` : ''}.`;
+    }
+    if (!esConsulta() && !dentro.inactivo && puede(it.finca) && cat.some(c => UP(c.finca) === UP(it.finca) && UP(c.lote) === UP(it.lote))) $('#uIr').classList.remove('hide');
+    if (it.finca !== finca) $('#uAviso').innerHTML += `<br>El mapa muestra la finca <b>${esc(finca)}</b>.`;
+  } else {                                       // fuera: distancia y rumbo al cuartel más cercano de la finca mostrada
+    const cf = cs.filter(c => c.it.finca === finca).sort((a, b) => a.borde.d - b.borde.d)[0];
+    o.cerca = cf;
+    const lejos = cf.borde.d > U_FINCA_MAX;
+    estado(lejos ? 'nada' : 'fuera', `Finca <b>${esc(finca)}</b> · estás fuera ${lejos ? 'de la finca' : 'de los cuarteles'}`,
+      `${uMts(cf.borde.d)} al ${uRumbo(cf.borde.px, cf.borde.py)}`, `Cuartel más cercano: <b>${esc(cf.it.lote)}</b>`);
+  }
+  uDibujar(cs.filter(c => c.it.finca === finca), o);
+}
+function uDibujar(cs, o) {
+  const svg = $('#uMapa'), zb = $('#uZoom');
+  // filtro de variedad: opciones = variedades de los cuarteles activos de la finca dibujada
+  const vInfo = c => uInfoLote(c.it.finca, c.it.lote) || {};
+  const vars = [...new Set(cs.filter(c => !c.inactivo).map(c => vInfo(c).variedad).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const selV = $('#uVar'), opts = '<option value="">Todas</option>' + vars.map(v => `<option>${esc(v)}</option>`).join('');
+  if (selV.dataset.o !== opts) { selV.innerHTML = opts; selV.dataset.o = opts; }
+  if (uVarSel && !vars.some(v => UP(v) === UP(uVarSel))) uVarSel = '';
+  selV.value = vars.find(v => UP(v) === UP(uVarSel)) || '';
+  $('#uFil').classList.toggle('hide', !vars.length);
+  const coincide = c => !!uVarSel && !c.inactivo && UP(vInfo(c).variedad) === UP(uVarSel);
+  if (uVarSel) {
+    const m = cs.filter(coincide), ha = m.reduce((a, c) => a + (Number(String(vInfo(c).superficie_ha).replace(',', '.')) || 0), 0);
+    $('#uVarLey').innerHTML = `<i></i><b>${esc(uVarSel)}</b>: ${m.length} cuartel${m.length === 1 ? '' : 'es'}${ha ? ' · ' + uNum(Math.round(ha * 100) / 100) + ' ha' : ''} · ${esc(m.map(c => c.it.lote).join(', '))}`;
+  }
+  $('#uVarLey').classList.toggle('hide', !uVarSel);
+  const S = p => [p[0], -p[1]];                // a coordenadas del SVG (y hacia abajo)
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  const ext = ([x, y]) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); };
+  cs.forEach(c => c.rs.forEach(r => r.forEach(p => ext(S(p)))));
+  const yo = !!o;                              // el punto propio está en (0,0); si queda fuera del recuadro no se ve
+  const cercaYo = yo && (o.dentro || (o.cerca && o.cerca.borde.d <= U_CERCA)), acercar = cercaYo && uVista === 'cerca';
+  let vb;
+  if (acercar) {
+    const w = Math.max(250, o.cerca ? o.cerca.borde.d * 2.6 : 0, o.yo * 3);
+    vb = [-w / 2, -w / 2, w, w];
+  } else {
+    const w = Math.max(x1 - x0, 60), h = Math.max(y1 - y0, 60), m = 0.06;
+    vb = [(x0 + x1) / 2 - w * (0.5 + m), (y0 + y1) / 2 - h * (0.5 + m), w * (1 + 2 * m), h * (1 + 2 * m)];
+  }
+  // misma escala en x e y: completa el recuadro según su forma en pantalla
+  const R = svg.getBoundingClientRect(), asp = R.width && R.height ? R.width / R.height : 0.8;
+  if (vb[2] / vb[3] < asp) { const nw = vb[3] * asp; vb[0] -= (nw - vb[2]) / 2; vb[2] = nw; } else { const nh = vb[2] / asp; vb[1] -= (nh - vb[3]) / 2; vb[3] = nh; }
+  uBase = vb.slice(); vb = uVB();
+  const px = vb[2] / (R.width || 360), fs = 15 * px;   // tamaño de letra ≈ 15 px en pantalla
+  const aqui = o && o.dentro, prox = o && o.cerca;
+  const d = c => c.rs.map(r => 'M' + r.map(p => { const q = S(p); return q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join('L') + 'Z').join('');
+  // con variedad buscada: azul = de esa variedad, borde punteado = el resto; el cuartel propio conserva el borde bordó y el tocado, borde negro
+  const relleno = c => uVarSel ? (coincide(c) ? 'fill="#1f6fd1" fill-opacity=".55"' : 'fill="none"') : null;
+  const estilo = c => {
+    const fichaC = uFichaK === UP(c.it.finca) + '|' + UP(c.it.lote);
+    let st;
+    if (uVarSel) st = relleno(c) + (coincide(c) ? ' stroke="#1f4f99" stroke-width="2"' : ' stroke="#8a8a8a" stroke-width="1.2" stroke-dasharray="5 4"');
+    else st = c === aqui ? 'fill="#5b2a3c" fill-opacity=".3" stroke="#5b2a3c" stroke-width="3"'
+      : c.inactivo ? 'fill="none" stroke="#9a9a9a" stroke-width="1" stroke-dasharray="4 3"'
+      : c === prox ? 'fill="#e69500" fill-opacity=".2" stroke="#b77400" stroke-width="2.5"' : 'fill="#fff" fill-opacity=".75" stroke="#5f7d4a" stroke-width="1.5"';
+    if (uVarSel && c === aqui) st = st.replace(/ stroke="[^"]*" stroke-width="[^"]*"( stroke-dasharray="[^"]*")?/, ' stroke="#5b2a3c" stroke-width="3.5"');
+    if (fichaC) st = st.replace(/ stroke="[^"]*" stroke-width="[^"]*"( stroke-dasharray="[^"]*")?/, ' stroke="#000" stroke-width="3.5"');
+    return st;
+  };
+  // primero los demás, al final el cuartel propio / el más cercano (borde encima)
+  const pri = c => (c === aqui || c === prox ? 1 : 0) + (coincide(c) ? 1 : 0) + (uFichaK === UP(c.it.finca) + '|' + UP(c.it.lote) ? 4 : 0);
+  const orden = cs.slice().sort((a, b) => pri(a) - pri(b));
+  let h = orden.map(c => `<path data-k="${esc(c.it.finca + '|' + c.it.lote)}" data-lote="${esc(c.it.lote)}" d="${d(c)}" fill-rule="evenodd" vector-effect="non-scaling-stroke" ${estilo(c)}></path>`).join('');
+  h += orden.map(c => { const k = uCentro(c.rs); if (!k) return ''; const q = S(k), ys = c.rs.flat().map(p => p[1]), alto = Math.max(...ys) - Math.min(...ys), z = c === aqui && alto > fs * 5 ? 1.3 : 1, corr = Math.min(fs * z * 1.6, alto / 2 - fs * 0.55);
+    if (yo && corr > fs * 0.9 && Math.hypot(q[0], q[1]) < corr) q[1] = (q[1] < 0 ? -corr : corr);   // que el rótulo no tape el punto
+    return `<text x="${q[0].toFixed(1)}" y="${q[1].toFixed(1)}" font-size="${(fs * z).toFixed(2)}" stroke-width="${(fs * z / 4).toFixed(2)}" fill="${c === aqui ? '#5b2a3c' : uVarSel && !coincide(c) ? '#777' : c.inactivo ? '#888' : '#33402a'}">${esc(c.it.lote)}</text>`; }).join('');
+  if (yo) {
+    if (prox) { const q = S([prox.borde.px, prox.borde.py]); h += `<line x1="0" y1="0" x2="${q[0].toFixed(1)}" y2="${q[1].toFixed(1)}" stroke="#b77400" stroke-width="2.5" stroke-dasharray="6 4" vector-effect="non-scaling-stroke"></line>`; }
+    h += `<circle cx="0" cy="0" r="${Math.max(o.yo, 0.1)}" fill="#e8541e" fill-opacity=".15" stroke="#e8541e" stroke-width="1" vector-effect="non-scaling-stroke"></circle>`
+      + `<circle id="uYo" cx="0" cy="0" r="${(8 * px).toFixed(2)}" fill="#e8541e" stroke="#fff" stroke-width="3" vector-effect="non-scaling-stroke"></circle>`;
+  }
+  svg.setAttribute('viewBox', vb.map(v => v.toFixed(1)).join(' '));
+  svg.innerHTML = h;
+  uCercaYo = cercaYo;
+  zb.classList.toggle('hide', !cercaYo && uZ === 1 && !uPan[0] && !uPan[1]);
+  if (!cercaYo) zb.textContent = 'Ver finca entera';
+  if (cercaYo) zb.textContent = uVista === 'cerca' ? 'Ver finca entera' : 'Acercar a mi ubicación';
+  uFicha();
+}
+/* Ficha varietal del cuartel tocado en el mapa (datos de la plantación vigente) */
+function uFicha() {
+  const box = $('#uFicha');
+  if (!uFichaK) return box.classList.add('hide');
+  const [fi, lo] = uFichaK.split('|'), it = polig.items.find(x => UP(x.finca) === fi && UP(x.lote) === lo && uHabil(x.finca));
+  if (!it) { uFichaK = ''; return box.classList.add('hide'); }
+  const l = uInfoLote(it.finca, it.lote) || {}, n = v => Number(String(v == null ? '' : v).replace(',', '.')) || 0;
+  const anio = n(l.anio_plantacion), edad = anio ? new Date().getFullYear() - anio : 0, dh = n(l.dist_hileras_m), dp = n(l.dist_plantas_m);
+  const filas = [
+    ['Cultivo', l.cultivo], ['Variedad', l.variedad], ['Selección / clon', l.seleccion], ['Portainjerto', l.portainjerto],
+    ['Año de plantación', anio ? `${anio} (${edad} año${edad === 1 ? '' : 's'})` : ''],
+    ['Superficie', n(l.superficie_ha) ? uNum(l.superficie_ha) + ' ha' : ''],
+    ['Marco de plantación', dh && dp ? `${uNum(dh)} × ${uNum(dp)} m` : dh ? `${uNum(dh)} m entre hileras` : ''],
+    ['Densidad', dh && dp ? Math.round(10000 / (dh * dp)).toLocaleString('es-AR') + ' plantas/ha' : ''],
+    ['Estado', l.activo === 'NO' ? 'Inactivo' : l.variedad ? 'Activo' : 'Sin datos en este equipo']
+  ].filter(x => x[1] !== undefined && x[1] !== null && String(x[1]) !== '');
+  box.innerHTML = `<button type="button" class="x" aria-label="Cerrar">×</button><h3>Cuartel ${esc(it.lote)} <small style="color:var(--mut);font-weight:400">· Finca ${esc(it.finca)}</small></h3>`
+    + `<table>${filas.map(x => `<tr><td>${esc(x[0])}</td><td><b>${esc(String(x[1]))}</b></td></tr>`).join('')}</table>`;
+  box.querySelector('.x').onclick = () => { uFichaK = ''; renderUbi(); };
+  box.classList.remove('hide');
+}
+/* Zoom a mano: el recuadro calculado (uBase) se achica / agranda por uZ y se corre uPan metros */
+function uVB() {
+  const b = uBase; if (!b) return null;
+  const w = b[2] / uZ, h = b[3] / uZ, cx = b[0] + b[2] / 2 + uPan[0], cy = b[1] + b[3] / 2 + uPan[1];
+  return [cx - w / 2, cy - h / 2, w, h];
+}
+const uSetVB = () => { const v = uVB(); if (v) $('#uMapa').setAttribute('viewBox', v.map(x => x.toFixed(1)).join(' ')); };
+function uZoomA(k, fx, fy) {               // fx, fy: punto fijo (fracción del recuadro, 0–1); por defecto el centro
+  const v = uVB(); if (!v) return;
+  const nz = Math.min(60, Math.max(0.2, uZ * k)); k = nz / uZ;
+  if (fx != null) { const px = v[0] + v[2] * fx, py = v[1] + v[3] * fy; uPan[0] += (px - (v[0] + v[2] / 2)) * (1 - 1 / k); uPan[1] += (py - (v[1] + v[3] / 2)) * (1 - 1 / k); }
+  uZ = nz;
+}
+$('#uMas').onclick = () => { uZoomA(1.6); renderUbi(); };
+$('#uMenos').onclick = () => { uZoomA(1 / 1.6); renderUbi(); };
+(() => {                                    // arrastrar con un dedo, pellizcar con dos, rueda del mouse
+  const svg = $('#uMapa'), ptr = new Map();
+  let mov = 0, d0 = 0, z0 = 1, fin = 0;
+  const frac = e => { const r = svg.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+  svg.addEventListener('pointerdown', e => { ptr.set(e.pointerId, [e.clientX, e.clientY]); mov = ptr.size > 1 ? 99 : 0;
+    if (ptr.size === 2) { const [a, b] = [...ptr.values()]; d0 = Math.hypot(a[0] - b[0], a[1] - b[1]); z0 = uZ; } });
+  // en window y sin pointer capture: así el toque simple sigue llegando al cuartel (ficha)
+  addEventListener('pointermove', e => {
+    if (!ptr.has(e.pointerId)) return;
+    const prev = ptr.get(e.pointerId), v = uVB(); ptr.set(e.pointerId, [e.clientX, e.clientY]);
+    if (!v) return;
+    const r = svg.getBoundingClientRect(), k = v[2] / r.width;
+    if (ptr.size === 1) {
+      const dx = e.clientX - prev[0], dy = e.clientY - prev[1]; mov += Math.abs(dx) + Math.abs(dy);
+      if (mov > 6) { uPan[0] -= dx * k; uPan[1] -= dy * k; uSetVB(); }
+    } else if (ptr.size === 2 && d0) {
+      const [a, b] = [...ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      const m = frac({ clientX: (a[0] + b[0]) / 2, clientY: (a[1] + b[1]) / 2 });
+      uZoomA(z0 * d / d0 / uZ, m[0], m[1]); uSetVB();
+    }
+  });
+  const soltar = e => { if (!ptr.delete(e.pointerId)) return; if (ptr.size < 2) d0 = 0; if (!ptr.size && mov > 6) { fin = Date.now(); renderUbi(); } };
+  addEventListener('pointerup', soltar); addEventListener('pointercancel', soltar);
+  svg.addEventListener('wheel', e => { e.preventDefault(); const m = frac(e); uZoomA(e.deltaY < 0 ? 1.25 : 0.8, m[0], m[1]); uSetVB(); clearTimeout(svg._t); svg._t = setTimeout(renderUbi, 150); }, { passive: false });
+  svg.addEventListener('click', e => { if (Date.now() - fin < 300) e.stopImmediatePropagation(); }, true);   // después de arrastrar no abre la ficha
+})();
+$('#uMapa').addEventListener('click', e => {
+  const p = e.target.closest('path[data-k]'); if (!p) return;
+  const k = p.dataset.k.split('|').map(UP).join('|');
+  uFichaK = uFichaK === k ? '' : k; renderUbi();
+  if (uFichaK) setTimeout(() => $('#uFicha').scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50);
+});
+const uZReset = () => { uZ = 1; uPan = [0, 0]; };
+$('#uFinca').onchange = e => { uZReset(); uFincaSel = e.target.value; uVarSel = ''; uFichaK = ''; renderUbi(); };
+$('#uVar').onchange = e => { uVarSel = e.target.value; if (uVarSel) { uVista = 'finca'; uZReset(); } renderUbi(); };
+$('#uZoom').onclick = () => { uZReset(); if (uCercaYo) uVista = uVista === 'cerca' ? 'finca' : 'cerca'; renderUbi(); };
+$$('#uIr [data-ir]').forEach(b => b.onclick = () => {
+  if (!uRes) return;
+  const fm = { fen: fFen, equ: fEqu }[b.dataset.ir];
+  if (!fm.querySelector('.edit').classList.contains('hide')) { irTab(b.dataset.ir); return toast('Terminá o cancelá la edición primero', 3000); }
+  const l = cat.find(c => UP(c.finca) === UP(uRes.finca) && UP(c.lote) === UP(uRes.lote)); if (!l) return;
+  const se = fm.querySelector('.fEmp'); if (se && se.value) { se.value = ''; llenarFincas(); }
+  fm.finca.value = l.finca; llenarLotes(fm); fm.lote.value = l.lote;
+  fm.lote.dispatchEvent(new Event('change', { bubbles: true }));
+  irTab(b.dataset.ir); toast(`Finca ${l.finca} · cuartel ${l.lote}`);
+});
+addEventListener('resize', () => { if ($('#ubi').classList.contains('on')) renderUbi(); });
+/* Pantalla encendida mientras se navega (si el celular lo permite) */
+let wakeLock = null, quiereWake = false;
+async function pantallaEncendida(on) {
+  quiereWake = on;
+  try {
+    if (on && !wakeLock && 'wakeLock' in navigator && document.visibilityState === 'visible') { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); }
+    if (!on && wakeLock) { const w = wakeLock; wakeLock = null; await w.release(); }
+  } catch (e) { wakeLock = null; }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && quiereWake) pantallaEncendida(true); });
 
 /* Conversión UTM (WGS84) → lat/long. sur = hemisferio sur (EPSG 327zz) */
 function utmAGeo(E, N, zona, sur) {
@@ -1515,7 +1813,7 @@ let vigentes = LS.get('vigentes', []), vigFecha = LS.get('vigFecha', 0), cargand
    cambia lotes; antes quedaba guardada en el equipo y el mapa no dibujaba los cuarteles nuevos. */
 function refrescarVigentes(forzar) {
   if (!ses || !ses.token || !navigator.onLine || cargandoVig || (!forzar && Date.now() - (vigFecha || 0) < AUTO_MIN)) return cargandoVig;
-  cargandoVig = cargarVigentes(true).then(() => { if ($('#con').classList.contains('on')) renderConsulta(); }).finally(() => { cargandoVig = null; });
+  cargandoVig = cargarVigentes(true).then(() => { if ($('#con').classList.contains('on')) renderConsulta(); if ($('#ubi').classList.contains('on')) renderUbi(); }).finally(() => { cargandoVig = null; });
   return cargandoVig;
 }
 const vigViejos = () => { vigFecha = 0; LS.set('vigFecha', 0); };
@@ -1870,7 +2168,7 @@ function restaurarPantalla() {
   const fl = p.filtros || {};
   ['cEmp', 'cTabla', 'cFinca', 'cCul', 'cVar', 'cSel', 'cLote', 'cSub', 'cInd'].forEach(id => { if (fl[id] !== undefined) { $('#' + id).value = fl[id]; renderConsulta(id === 'cTabla' ? '#cTabla' : undefined); $('#' + id).value = fl[id]; } });
   ['cAbiertas', 'cBajas', 'cAlertas'].forEach(id => $('#' + id).checked = !!fl[id]);
-  if (p.tab && (p.tab !== 'adm' || esAdmin()) && (!esConsulta() || ['con', 'cta'].includes(p.tab))) irTab(p.tab);
+  if (p.tab && (p.tab !== 'adm' || esAdmin()) && (!esConsulta() || ['con', 'cta', 'ubi'].includes(p.tab))) irTab(p.tab);
 }
 
 if ('serviceWorker' in navigator) {

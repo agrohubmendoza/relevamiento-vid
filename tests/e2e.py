@@ -649,11 +649,17 @@ with sync_playwright() as p:
     azul = {l for l, f, d in est if f == '#1f6fd1'}; punt = {l for l, f, d in est if d}
     check(len(vs) >= 1 and 'L01' in azul and not (azul & punt) and len(azul) + len(punt) == len(est) and pg.is_visible('#uVarLey'),
           f'ubicación: buscar variedad pinta en azul sus cuarteles y el resto punteado {est}')
-    pg.select_option('#uVar', ''); pg.wait_for_timeout(200)
+    pg.locator(f'#uMapa path[data-lote="{next(iter(punt))}"]').click(); pg.wait_for_timeout(300)
+    check(pg.is_visible('#uFicha'), 'ubicación: la ficha se abre también tocando un cuartel punteado (sin relleno)')
+    pg.click('#uFicha .x'); pg.select_option('#uVar', ''); pg.wait_for_timeout(200)
     c.set_geolocation({'latitude': -21.5995, 'longitude': -64.5995, 'accuracy': 3})
     pg.wait_for_timeout(1500)
     check(pg.evaluate("polig.items.some(x => x.finca === 'Chaguaya')") and 'Chaguaya' not in pg.text_content('#uCard')
-          and 'Fuera de las fincas' in pg.text_content('#uFin'), 'ubicación: solo muestra las fincas habilitadas del usuario')
+          and 'fuera de la finca' in pg.text_content('#uFin'), 'ubicación: solo muestra las fincas habilitadas del usuario')
+    vb = [float(x) for x in pg.get_attribute('#uMapa', 'viewBox').split()]
+    check(not (vb[0] <= 0 <= vb[0] + vb[2]) and pg.is_hidden('#uZoom') and 'km al' in pg.text_content('#uLot'),
+          f'ubicación: lejos de la finca muestra la distancia y no achica la finca para incluir el punto {vb}')
+    check(pg.is_hidden('#uFinD'), 'ubicación: con una sola finca habilitada no aparece el selector de finca')
     c.set_geolocation({'latitude': -21.5995, 'longitude': -64.7091, 'accuracy': 15})
     c.set_offline(True); pg.evaluate("dispatchEvent(new Event('offline'))")
     pg.reload(); pg.wait_for_timeout(1500); pg.click('nav button[data-tab=ubi]'); pg.wait_for_timeout(1500)

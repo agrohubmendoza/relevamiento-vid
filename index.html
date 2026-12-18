@@ -79,12 +79,12 @@ details>div{padding:0 10px 10px}
 #uZoom{position:absolute;right:8px;top:8px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25)}
 #uN{position:absolute;left:10px;top:8px;font-size:12px;font-weight:700;color:#555;text-align:center;line-height:1}
 #uAcc{font-size:12px;color:var(--mut);margin:4px 0 8px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
-#uFil{display:flex;gap:8px;align-items:center;margin-bottom:6px}#uFil label{margin:0;white-space:nowrap}#uFil select{padding:7px}
+.uSel{display:flex;gap:8px;align-items:center;margin-bottom:6px}.uSel label{margin:0;white-space:nowrap;width:110px}.uSel select{padding:7px}
 #uVarLey{font-size:13px;margin:-2px 0 6px;color:#1f4f99}#uVarLey i{display:inline-block;width:14px;height:10px;margin-right:4px;vertical-align:-1px;background:#1f6fd1;opacity:.6}
 #uFicha{position:relative;background:#fff;border:1px solid #ccd;border-left:5px solid #1f6fd1;border-radius:10px;padding:8px 34px 8px 12px;margin:8px 0;font-size:14px}
 #uFicha h3{margin:0 0 4px;font-size:17px;color:var(--v)}#uFicha table{border-collapse:collapse;width:100%}#uFicha td{padding:2px 0;vertical-align:top}#uFicha td:first-child{color:var(--mut);width:42%}
 #uFicha .x{position:absolute;right:6px;top:4px;border:0;background:none;font-size:22px;color:#888;cursor:pointer}
-#uMapa path{cursor:pointer}
+#uMapa path{cursor:pointer;pointer-events:all}
 #uIr{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px}#uIr span{flex-basis:100%;font-size:13px;color:var(--mut)}#uIr .btn{flex:1}
 #mapaTip{position:absolute;z-index:5;pointer-events:none;background:rgba(29,29,31,.92);color:#fff;padding:5px 9px;border-radius:7px;font-size:12px;line-height:1.35;max-width:88%;transform:translate(-50%,calc(-100% - 10px));box-shadow:0 2px 6px rgba(0,0,0,.25)}
 #cMapa svg path{cursor:pointer}#cMapa svg path.sel{stroke:#000;stroke-width:3}
@@ -284,7 +284,8 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
 <section id="ubi" class="tab">
   <div id="uCard" class="nada"><div id="uFin">Buscando GPS…</div><div id="uLot">—</div><div id="uDet"></div><div id="uAviso"></div></div>
   <div id="uIr" class="hide"><span>Cargar en este cuartel:</span><button class="btn sec sm" type="button" data-ir="fen">Fenología</button><button class="btn sec sm" type="button" data-ir="equ">Equilibrio</button><button class="btn sec sm" type="button" data-ir="ral">Raleo</button></div>
-  <div id="uFil"><label for="uVar">Buscar variedad</label><select id="uVar"><option value="">Todas</option></select></div>
+  <div id="uFinD" class="uSel"><label for="uFinca">Ver finca</label><select id="uFinca"><option value="">Según el GPS</option></select></div>
+  <div id="uFil" class="uSel"><label for="uVar">Buscar variedad</label><select id="uVar"><option value="">Todas</option></select></div>
   <div id="uVarLey" class="hide"></div>
   <div id="uMapaBox"><svg id="uMapa" xmlns="http://www.w3.org/2000/svg"></svg><div id="uN">▲<br>N</div><button class="btn sec sm hide" type="button" id="uZoom">Ver finca entera</button></div>
   <div id="uAcc"></div>
@@ -509,7 +510,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.29';
+const VERSION = '2.30';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -1331,10 +1332,10 @@ function animarVB(svg, vb) {
    borde; si el borde está más cerca que el error del GPS avisa el cuartel vecino posible. Fuera: cuartel más cercano, a
    cuántos metros y hacia dónde. Mapa de la finca (norte arriba) con el punto y el círculo de error.
    Cálculos en metros con una proyección local (x = este, y = norte) centrada en el punto del GPS. */
-const U_FINCA_MAX = 3000;                    // más lejos que esto del cuartel más cercano = fuera de las fincas cargadas
-let uVista = 'cerca', uRes = null, uVarSel = '', uFichaK = '';   // uVarSel = variedad buscada · uFichaK = finca|lote de la ficha abierta           // 'cerca' = ~250 m alrededor del punto · 'finca' = finca entera
+const U_FINCA_MAX = 3000, U_CERCA = 150;   // más lejos que U_FINCA_MAX = fuera de la finca · hasta U_CERCA se ofrece "Acercar a mi ubicación"
+let uFincaSel = '', uVista = 'cerca', uRes = null, uVarSel = '', uFichaK = '';   // uVarSel = variedad buscada · uFichaK = finca|lote de la ficha abierta           // 'cerca' = ~250 m alrededor del punto · 'finca' = finca entera
 const uRumbo = (dx, dy) => ['norte', 'noreste', 'este', 'sudeste', 'sur', 'sudoeste', 'oeste', 'noroeste'][Math.round(((Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360) / 45) % 8];
-const uMts = m => m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(1).replace('.', ',') + ' km';
+const uMts = m => m < 1000 ? Math.round(m) + ' m' : m < 100000 ? (m / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(m / 1000).toLocaleString('es-AR') + ' km';
 const uNum = v => String(v).replace('.', ',');
 function uDentro(x, y, rings) {              // par-impar sobre todos los anillos (respeta huecos)
   let d = false;
@@ -1385,19 +1386,26 @@ function renderUbi() {
     const rs = anillos(geomDe(it)).map(r => r.map(P));
     return { it, rs, inactivo: inac.has(UP(it.finca) + '|' + UP(it.lote)), dentro: f ? uDentro(0, 0, rs) : false, borde: f ? uBorde(0, 0, rs) : null };
   });
+  // finca a mostrar: la elegida o, "Según el GPS", la del cuartel donde estás / la más cercana
+  const fincas = [...new Set(items.map(it => it.finca))].sort((a, b) => a.localeCompare(b));
+  if (uFincaSel && !fincas.includes(uFincaSel)) uFincaSel = '';
+  const selF = $('#uFinca'), optF = '<option value="">Según el GPS</option>' + fincas.map(x => `<option>${esc(x)}</option>`).join('');
+  if (selF.dataset.o !== optF) { selF.innerHTML = optF; selF.dataset.o = optF; }
+  selF.value = uFincaSel; $('#uFinD').classList.toggle('hide', fincas.length < 2);
   if (!f) {
     $('#uAcc').textContent = '';
     estado('nada', gpsErr === 1 ? 'El GPS no tiene permiso' : 'Buscando GPS…', '—', gpsErr === 1 ? 'Dale permiso de ubicación a la app en los ajustes del navegador o del celular.' : 'Esperá unos segundos, mejor a cielo abierto.');
-    const fin = cs[0].it.finca;
+    const fin = uFincaSel || fincas[0];
     return uDibujar(cs.filter(c => c.it.finca === fin), null);
   }
   const dentro = cs.filter(c => c.dentro).sort((a, b) => a.inactivo - b.inactivo || Math.abs(uArea(a.rs[0])) - Math.abs(uArea(b.rs[0])))[0];
   const cerca = cs.filter(c => !c.dentro).sort((a, b) => a.borde.d - b.borde.d)[0];
   $('#uAcc').innerHTML = `<span>GPS ±${uNum(f.acc)} m</span><span>${f.lat.toFixed(6)}, ${f.lon.toFixed(6)}</span>`;
-  let finca = null, o = { yo: f.acc };
-  if (dentro) {
+  const finca = uFincaSel || (dentro || cerca).it.finca, o = { yo: f.acc };
+  if (dentro) {                                  // la tarjeta dice siempre dónde estás
     const { it } = dentro, info = uInfoLote(it.finca, it.lote) || {};
-    finca = it.finca; o.dentro = dentro; uRes = { finca, lote: it.lote };
+    if (it.finca === finca) o.dentro = dentro;
+    uRes = { finca: it.finca, lote: it.lote };
     const det = [info.variedad, info.seleccion, info.anio_plantacion ? 'plantado en ' + info.anio_plantacion : '', info.superficie_ha ? uNum(info.superficie_ha) + ' ha' : ''].filter(Boolean).map(esc).join(' · ');
     estado('', `Finca <b>${esc(it.finca)}</b>`, `Cuartel ${esc(it.lote)}`, det + (dentro.inactivo ? ' <b>(inactivo)</b>' : '') + `<br><small>a ${uMts(dentro.borde.d)} del borde</small>`);
     if (dentro.borde.d <= f.acc) {
@@ -1405,12 +1413,13 @@ function renderUbi() {
       $('#uAviso').innerHTML = `⚠ Estás cerca del borde y el GPS tiene ±${uNum(f.acc)} m${vec ? `: podrías estar en el cuartel <b>${esc(vec.it.lote)}</b>` : ''}.`;
     }
     if (!esConsulta() && !dentro.inactivo && puede(it.finca) && cat.some(c => UP(c.finca) === UP(it.finca) && UP(c.lote) === UP(it.lote))) $('#uIr').classList.remove('hide');
-  } else if (cerca && cerca.borde.d <= U_FINCA_MAX) {
-    finca = cerca.it.finca; o.cerca = cerca;
-    estado('fuera', `Finca <b>${esc(finca)}</b> · fuera de los cuarteles`, `${uMts(cerca.borde.d)} al ${uRumbo(cerca.borde.px, cerca.borde.py)}`, `Cuartel más cercano: <b>${esc(cerca.it.lote)}</b>`);
-  } else {
-    estado('nada', 'Fuera de las fincas cargadas', '—', cerca ? `Lo más cercano: cuartel ${esc(cerca.it.lote)} de ${esc(cerca.it.finca)}, a ${uMts(cerca.borde.d)} al ${uRumbo(cerca.borde.px, cerca.borde.py)}.` : '');
-    finca = cerca && cerca.it.finca; o.lejos = true;
+    if (it.finca !== finca) $('#uAviso').innerHTML += `<br>El mapa muestra la finca <b>${esc(finca)}</b>.`;
+  } else {                                       // fuera: distancia y rumbo al cuartel más cercano de la finca mostrada
+    const cf = cs.filter(c => c.it.finca === finca).sort((a, b) => a.borde.d - b.borde.d)[0];
+    o.cerca = cf;
+    const lejos = cf.borde.d > U_FINCA_MAX;
+    estado(lejos ? 'nada' : 'fuera', `Finca <b>${esc(finca)}</b> · estás fuera ${lejos ? 'de la finca' : 'de los cuarteles'}`,
+      `${uMts(cf.borde.d)} al ${uRumbo(cf.borde.px, cf.borde.py)}`, `Cuartel más cercano: <b>${esc(cf.it.lote)}</b>`);
   }
   uDibujar(cs.filter(c => c.it.finca === finca), o);
 }
@@ -1434,14 +1443,13 @@ function uDibujar(cs, o) {
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
   const ext = ([x, y]) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); };
   cs.forEach(c => c.rs.forEach(r => r.forEach(p => ext(S(p)))));
-  const yo = o && !o.lejos;                    // el punto propio está en (0,0)
-  const acercar = yo && uVista === 'cerca';
+  const yo = !!o;                              // el punto propio está en (0,0); si queda fuera del recuadro no se ve
+  const cercaYo = yo && (o.dentro || (o.cerca && o.cerca.borde.d <= U_CERCA)), acercar = cercaYo && uVista === 'cerca';
   let vb;
   if (acercar) {
     const w = Math.max(250, o.cerca ? o.cerca.borde.d * 2.6 : 0, o.yo * 3);
     vb = [-w / 2, -w / 2, w, w];
   } else {
-    if (yo) ext([0, 0]);
     const w = Math.max(x1 - x0, 60), h = Math.max(y1 - y0, 60), m = 0.06;
     vb = [(x0 + x1) / 2 - w * (0.5 + m), (y0 + y1) / 2 - h * (0.5 + m), w * (1 + 2 * m), h * (1 + 2 * m)];
   }
@@ -1478,7 +1486,7 @@ function uDibujar(cs, o) {
   }
   svg.setAttribute('viewBox', vb.map(v => v.toFixed(1)).join(' '));
   svg.innerHTML = h;
-  zb.classList.toggle('hide', !yo);
+  zb.classList.toggle('hide', !cercaYo);
   zb.textContent = uVista === 'cerca' ? 'Ver finca entera' : 'Acercar a mi ubicación';
   uFicha();
 }
@@ -1509,6 +1517,7 @@ $('#uMapa').addEventListener('click', e => {
   uFichaK = uFichaK === k ? '' : k; renderUbi();
   if (uFichaK) setTimeout(() => $('#uFicha').scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50);
 });
+$('#uFinca').onchange = e => { uFincaSel = e.target.value; uVarSel = ''; uFichaK = ''; renderUbi(); };
 $('#uVar').onchange = e => { uVarSel = e.target.value; if (uVarSel) uVista = 'finca'; renderUbi(); };
 $('#uZoom').onclick = () => { uVista = uVista === 'cerca' ? 'finca' : 'cerca'; renderUbi(); };
 $$('#uIr [data-ir]').forEach(b => b.onclick = () => {

@@ -650,6 +650,11 @@ with sync_playwright() as p:
     check(len(vs) >= 1 and 'L01' in azul and not (azul & punt) and len(azul) + len(punt) == len(est) and pg.is_visible('#uVarLey'),
           f'ubicación: buscar variedad pinta en azul sus cuarteles y el resto punteado {est}')
     pg.select_option('#uVar', ''); pg.wait_for_timeout(200)
+    c.set_geolocation({'latitude': -21.5995, 'longitude': -64.5995, 'accuracy': 3})
+    pg.wait_for_timeout(1500)
+    check(pg.evaluate("polig.items.some(x => x.finca === 'Chaguaya')") and 'Chaguaya' not in pg.text_content('#uCard')
+          and 'Fuera de las fincas' in pg.text_content('#uFin'), 'ubicación: solo muestra las fincas habilitadas del usuario')
+    c.set_geolocation({'latitude': -21.5995, 'longitude': -64.7091, 'accuracy': 15})
     c.set_offline(True); pg.evaluate("dispatchEvent(new Event('offline'))")
     pg.reload(); pg.wait_for_timeout(1500); pg.click('nav button[data-tab=ubi]'); pg.wait_for_timeout(1500)
     check('L01' in pg.text_content('#uLot'), 'ubicación: funciona sin señal con lo guardado en el equipo')

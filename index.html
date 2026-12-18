@@ -509,7 +509,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.28';
+const VERSION = '2.29';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -1362,16 +1362,18 @@ function uInfoLote(finca, lote) {
   const vs = Array.isArray(vigentes) ? vigentes : [];
   return vs.find(l => UP(l.finca) === UP(finca) && UP(l.lote) === UP(lote)) || cat.find(c => UP(c.finca) === UP(finca) && UP(c.lote) === UP(lote)) || null;
 }
+/* Solo las fincas habilitadas del usuario (v2.29); el admin ve todas y el rol CONSULTA (sin fincas asignadas) las de su empresa */
+const uHabil = finca => esConsulta() || puede(finca);
 function renderUbi() {
   const card = $('#uCard'), svg = $('#uMapa');
   const f = fix && Date.now() - fix.ts < 120000 ? fix : null;
-  const items = polig.items.filter(it => anillos(geomDe(it)).length);
+  const items = polig.items.filter(it => uHabil(it.finca) && anillos(geomDe(it)).length);
   const inac = new Set((Array.isArray(vigentes) ? vigentes : []).filter(l => l.activo === 'NO').map(l => UP(l.finca) + '|' + UP(l.lote)));
   $('#uIr').classList.add('hide'); $('#uAviso').innerHTML = ''; uRes = null;
   const estado = (cls, fin, lot, det) => { card.className = cls; $('#uFin').innerHTML = fin; $('#uLot').innerHTML = lot; $('#uDet').innerHTML = det || ''; };
   if (!items.length) {
     $('#uMapaBox').classList.add('hide'); $('#uAcc').textContent = '';
-    return estado('nada', 'Sin mapa de cuarteles', '—', navigator.onLine ? 'Todavía no hay polígonos de cuarteles cargados para tus fincas (los carga el administrador en Admin › Polígonos de cuarteles).'
+    return estado('nada', 'Sin mapa de cuarteles', '—', navigator.onLine ? (polig.items.length ? 'Tus fincas habilitadas todavía no tienen polígonos de cuarteles' : 'Todavía no hay polígonos de cuarteles cargados para tus fincas') + ' (los carga el administrador en Admin › Polígonos de cuarteles).'
       : 'Este equipo todavía no tiene el mapa. Abrí esta pestaña una vez con señal y después funciona sin señal.');
   }
   $('#uMapaBox').classList.remove('hide');
@@ -1484,7 +1486,7 @@ function uDibujar(cs, o) {
 function uFicha() {
   const box = $('#uFicha');
   if (!uFichaK) return box.classList.add('hide');
-  const [fi, lo] = uFichaK.split('|'), it = polig.items.find(x => UP(x.finca) === fi && UP(x.lote) === lo);
+  const [fi, lo] = uFichaK.split('|'), it = polig.items.find(x => UP(x.finca) === fi && UP(x.lote) === lo && uHabil(x.finca));
   if (!it) { uFichaK = ''; return box.classList.add('hide'); }
   const l = uInfoLote(it.finca, it.lote) || {}, n = v => Number(String(v == null ? '' : v).replace(',', '.')) || 0;
   const anio = n(l.anio_plantacion), edad = anio ? new Date().getFullYear() - anio : 0, dh = n(l.dist_hileras_m), dp = n(l.dist_plantas_m);

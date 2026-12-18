@@ -68,6 +68,7 @@ No hay despliegue automático. Al modificar `servidor/Code.gs`:
 - Bajas lógicas (`estado = BAJA`), nunca borrado físico. Las modificaciones conservan fecha, GPS y autor originales.
 
 ## Flujo de trabajo (obligatorio)
+> **Situación al 18/12/2026:** `main` (v2.31) tiene Ubicación pero **no** Raleo/Posraleo (v2.26), por pedido de Pablo; `pruebas` (v2.32) = `main` + Raleo. Al publicar Raleo se vuelve al flujo normal (merge de `pruebas` en `main`).
 1. **Todo cambio va primero a la rama `pruebas`** → la publica el Worker `relevamiento-vid-pruebas` en `https://relevamiento-vid-pruebas.agrohub-mendoza.workers.dev` (planilla de prueba, franja MODO PRUEBA). Verificar el check "Workers Builds: relevamiento-vid-pruebas" del commit.
 2. Pablo lo prueba en su celular. **Recién cuando escribe "publicalo"** se pasa a `main` (merge de `pruebas` en `main`, sin cambios nuevos en el medio) y se publica en `relevamiento-vid.agrohub-mendoza.workers.dev`.
 3. Cambios de servidor: se pegan primero en la planilla de prueba (con la preview), y con el "publicalo" en la planilla real. Orden al publicar: primero el servidor real (es compatible con la app anterior), después `main`.
@@ -86,7 +87,7 @@ No hay despliegue automático. Al modificar `servidor/Code.gs`:
 - `tests/simulador.js`: ejecuta `servidor/Code.gs` con un SpreadsheetApp en memoria (dos instancias: real en `/exec`, prueba en `/exec-pruebas`) y sirve la app imitando Cloudflare Pages (308 de `/index.html`, fallback de subrutas). `http://localhost:8790` hace de app real y `http://127.0.0.1:8790` de preview (MODO PRUEBA). Controles: `/__version?v=X` (publica una versión nueva), `/__min?v=X` (VERSION_MIN del servidor real), `/__dump`. Admin = `admin` / PIN de `ADMIN_PIN_INICIAL`.
 - Pestaña "Sincronización" = id interno `cola` (antes se llamaba Cola). GPS: error horizontal máximo por defecto 2 m (`pref.accMax`, por equipo; quien tenía 15 pasa a 2).
 - `tests/e2e.py`: Playwright. Cubre plantaciones/replante, selección, permisos en servidor, login, alta sin señal + sincronización, consulta, edición, baja, rutas, recursos, auditoría, franja MODO PRUEBA y servidor por dominio, actualización automática (no recarga con formulario a medio completar), versión mínima (rechazo, autoactualización y reenvío) y compatibilidad con la app 2.3.
-- Encabezado de `servidor/Code.gs` y `doGet()` llevan la versión del servidor (hoy 2.28): actualizarla cuando cambie el servidor.
+- Encabezado de `servidor/Code.gs` y `doGet()` llevan la versión del servidor (hoy 2.32 en `pruebas`, con Raleo; 2.31 en `main`, sin Raleo): actualizarla cuando cambie el servidor.
 - Python Playwright debe ser la misma versión que el Playwright de Node instalado (`pip install playwright==<versión>`), así usa el Chromium que ya está en el entorno.
 
 ## Documentación

@@ -76,6 +76,9 @@ details>div{padding:0 10px 10px}
 #uCard.fuera #uLot{font-size:24px;color:#8a5a00}#uCard.nada #uLot{color:#999}#uDet{font-size:14px}#uAviso{font-size:13px;color:#8a5a00;margin-top:4px}
 #uMapaBox{position:relative}#uMapa{width:100%;height:55vh;min-height:280px;background:#eef1ea;border:1px solid #ddd;border-radius:10px;display:block}
 #uMapa text{font-weight:700;paint-order:stroke;stroke:#fff;stroke-linejoin:round;text-anchor:middle;dominant-baseline:middle;pointer-events:none}
+#uMapa{touch-action:none}
+#uZm{position:absolute;right:8px;bottom:8px;display:flex;flex-direction:column;gap:6px}
+#uZm button{width:44px;height:44px;border-radius:10px;border:1px solid #bbb;background:#fff;font-size:24px;font-weight:700;color:var(--v);box-shadow:0 1px 4px rgba(0,0,0,.25);cursor:pointer;line-height:1}
 #uZoom{position:absolute;right:8px;top:8px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25)}
 #uN{position:absolute;left:10px;top:8px;font-size:12px;font-weight:700;color:#555;text-align:center;line-height:1}
 #uAcc{font-size:12px;color:var(--mut);margin:4px 0 8px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
@@ -287,7 +290,7 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
   <div id="uFinD" class="uSel"><label for="uFinca">Ver finca</label><select id="uFinca"><option value="">Según el GPS</option></select></div>
   <div id="uFil" class="uSel"><label for="uVar">Buscar variedad</label><select id="uVar"><option value="">Todas</option></select></div>
   <div id="uVarLey" class="hide"></div>
-  <div id="uMapaBox"><svg id="uMapa" xmlns="http://www.w3.org/2000/svg"></svg><div id="uN">▲<br>N</div><button class="btn sec sm hide" type="button" id="uZoom">Ver finca entera</button></div>
+  <div id="uMapaBox"><svg id="uMapa" xmlns="http://www.w3.org/2000/svg"></svg><div id="uN">▲<br>N</div><button class="btn sec sm hide" type="button" id="uZoom">Ver finca entera</button><div id="uZm"><button type="button" id="uMas" aria-label="Acercar">+</button><button type="button" id="uMenos" aria-label="Alejar">−</button></div></div>
   <div id="uAcc"></div>
   <div id="uFicha" class="hide"></div>
 </section>
@@ -510,7 +513,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.30';
+const VERSION = '2.31';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -1333,6 +1336,7 @@ function animarVB(svg, vb) {
    cuántos metros y hacia dónde. Mapa de la finca (norte arriba) con el punto y el círculo de error.
    Cálculos en metros con una proyección local (x = este, y = norte) centrada en el punto del GPS. */
 const U_FINCA_MAX = 3000, U_CERCA = 150;   // más lejos que U_FINCA_MAX = fuera de la finca · hasta U_CERCA se ofrece "Acercar a mi ubicación"
+let uZ = 1, uPan = [0, 0], uBase = null, uCercaYo = false;   // zoom y desplazamiento a mano (botones +/−, pellizcar, arrastrar), sobre la vista calculada
 let uFincaSel = '', uVista = 'cerca', uRes = null, uVarSel = '', uFichaK = '';   // uVarSel = variedad buscada · uFichaK = finca|lote de la ficha abierta           // 'cerca' = ~250 m alrededor del punto · 'finca' = finca entera
 const uRumbo = (dx, dy) => ['norte', 'noreste', 'este', 'sudeste', 'sur', 'sudoeste', 'oeste', 'noroeste'][Math.round(((Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360) / 45) % 8];
 const uMts = m => m < 1000 ? Math.round(m) + ' m' : m < 100000 ? (m / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(m / 1000).toLocaleString('es-AR') + ' km';
@@ -1456,6 +1460,7 @@ function uDibujar(cs, o) {
   // misma escala en x e y: completa el recuadro según su forma en pantalla
   const R = svg.getBoundingClientRect(), asp = R.width && R.height ? R.width / R.height : 0.8;
   if (vb[2] / vb[3] < asp) { const nw = vb[3] * asp; vb[0] -= (nw - vb[2]) / 2; vb[2] = nw; } else { const nh = vb[2] / asp; vb[1] -= (nh - vb[3]) / 2; vb[3] = nh; }
+  uBase = vb.slice(); vb = uVB();
   const px = vb[2] / (R.width || 360), fs = 15 * px;   // tamaño de letra ≈ 15 px en pantalla
   const aqui = o && o.dentro, prox = o && o.cerca;
   const d = c => c.rs.map(r => 'M' + r.map(p => { const q = S(p); return q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join('L') + 'Z').join('');
@@ -1486,8 +1491,10 @@ function uDibujar(cs, o) {
   }
   svg.setAttribute('viewBox', vb.map(v => v.toFixed(1)).join(' '));
   svg.innerHTML = h;
-  zb.classList.toggle('hide', !cercaYo);
-  zb.textContent = uVista === 'cerca' ? 'Ver finca entera' : 'Acercar a mi ubicación';
+  uCercaYo = cercaYo;
+  zb.classList.toggle('hide', !cercaYo && uZ === 1 && !uPan[0] && !uPan[1]);
+  if (!cercaYo) zb.textContent = 'Ver finca entera';
+  if (cercaYo) zb.textContent = uVista === 'cerca' ? 'Ver finca entera' : 'Acercar a mi ubicación';
   uFicha();
 }
 /* Ficha varietal del cuartel tocado en el mapa (datos de la plantación vigente) */
@@ -1511,15 +1518,57 @@ function uFicha() {
   box.querySelector('.x').onclick = () => { uFichaK = ''; renderUbi(); };
   box.classList.remove('hide');
 }
+/* Zoom a mano: el recuadro calculado (uBase) se achica / agranda por uZ y se corre uPan metros */
+function uVB() {
+  const b = uBase; if (!b) return null;
+  const w = b[2] / uZ, h = b[3] / uZ, cx = b[0] + b[2] / 2 + uPan[0], cy = b[1] + b[3] / 2 + uPan[1];
+  return [cx - w / 2, cy - h / 2, w, h];
+}
+const uSetVB = () => { const v = uVB(); if (v) $('#uMapa').setAttribute('viewBox', v.map(x => x.toFixed(1)).join(' ')); };
+function uZoomA(k, fx, fy) {               // fx, fy: punto fijo (fracción del recuadro, 0–1); por defecto el centro
+  const v = uVB(); if (!v) return;
+  const nz = Math.min(60, Math.max(0.2, uZ * k)); k = nz / uZ;
+  if (fx != null) { const px = v[0] + v[2] * fx, py = v[1] + v[3] * fy; uPan[0] += (px - (v[0] + v[2] / 2)) * (1 - 1 / k); uPan[1] += (py - (v[1] + v[3] / 2)) * (1 - 1 / k); }
+  uZ = nz;
+}
+$('#uMas').onclick = () => { uZoomA(1.6); renderUbi(); };
+$('#uMenos').onclick = () => { uZoomA(1 / 1.6); renderUbi(); };
+(() => {                                    // arrastrar con un dedo, pellizcar con dos, rueda del mouse
+  const svg = $('#uMapa'), ptr = new Map();
+  let mov = 0, d0 = 0, z0 = 1, fin = 0;
+  const frac = e => { const r = svg.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+  svg.addEventListener('pointerdown', e => { ptr.set(e.pointerId, [e.clientX, e.clientY]); mov = ptr.size > 1 ? 99 : 0;
+    if (ptr.size === 2) { const [a, b] = [...ptr.values()]; d0 = Math.hypot(a[0] - b[0], a[1] - b[1]); z0 = uZ; } });
+  // en window y sin pointer capture: así el toque simple sigue llegando al cuartel (ficha)
+  addEventListener('pointermove', e => {
+    if (!ptr.has(e.pointerId)) return;
+    const prev = ptr.get(e.pointerId), v = uVB(); ptr.set(e.pointerId, [e.clientX, e.clientY]);
+    if (!v) return;
+    const r = svg.getBoundingClientRect(), k = v[2] / r.width;
+    if (ptr.size === 1) {
+      const dx = e.clientX - prev[0], dy = e.clientY - prev[1]; mov += Math.abs(dx) + Math.abs(dy);
+      if (mov > 6) { uPan[0] -= dx * k; uPan[1] -= dy * k; uSetVB(); }
+    } else if (ptr.size === 2 && d0) {
+      const [a, b] = [...ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      const m = frac({ clientX: (a[0] + b[0]) / 2, clientY: (a[1] + b[1]) / 2 });
+      uZoomA(z0 * d / d0 / uZ, m[0], m[1]); uSetVB();
+    }
+  });
+  const soltar = e => { if (!ptr.delete(e.pointerId)) return; if (ptr.size < 2) d0 = 0; if (!ptr.size && mov > 6) { fin = Date.now(); renderUbi(); } };
+  addEventListener('pointerup', soltar); addEventListener('pointercancel', soltar);
+  svg.addEventListener('wheel', e => { e.preventDefault(); const m = frac(e); uZoomA(e.deltaY < 0 ? 1.25 : 0.8, m[0], m[1]); uSetVB(); clearTimeout(svg._t); svg._t = setTimeout(renderUbi, 150); }, { passive: false });
+  svg.addEventListener('click', e => { if (Date.now() - fin < 300) e.stopImmediatePropagation(); }, true);   // después de arrastrar no abre la ficha
+})();
 $('#uMapa').addEventListener('click', e => {
   const p = e.target.closest('path[data-k]'); if (!p) return;
   const k = p.dataset.k.split('|').map(UP).join('|');
   uFichaK = uFichaK === k ? '' : k; renderUbi();
   if (uFichaK) setTimeout(() => $('#uFicha').scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50);
 });
-$('#uFinca').onchange = e => { uFincaSel = e.target.value; uVarSel = ''; uFichaK = ''; renderUbi(); };
-$('#uVar').onchange = e => { uVarSel = e.target.value; if (uVarSel) uVista = 'finca'; renderUbi(); };
-$('#uZoom').onclick = () => { uVista = uVista === 'cerca' ? 'finca' : 'cerca'; renderUbi(); };
+const uZReset = () => { uZ = 1; uPan = [0, 0]; };
+$('#uFinca').onchange = e => { uZReset(); uFincaSel = e.target.value; uVarSel = ''; uFichaK = ''; renderUbi(); };
+$('#uVar').onchange = e => { uVarSel = e.target.value; if (uVarSel) { uVista = 'finca'; uZReset(); } renderUbi(); };
+$('#uZoom').onclick = () => { uZReset(); if (uCercaYo) uVista = uVista === 'cerca' ? 'finca' : 'cerca'; renderUbi(); };
 $$('#uIr [data-ir]').forEach(b => b.onclick = () => {
   if (!uRes) return;
   const fm = { fen: fFen, equ: fEqu, ral: fRal }[b.dataset.ir];

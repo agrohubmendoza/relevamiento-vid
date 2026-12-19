@@ -87,6 +87,7 @@ details>div{padding:0 10px 10px}
 #uFicha{position:relative;background:#fff;border:1px solid #ccd;border-left:5px solid #1f6fd1;border-radius:10px;padding:8px 34px 8px 12px;margin:8px 0;font-size:14px}
 #uFicha h4{margin:10px 0 4px;font-size:15px;color:var(--v);border-top:1px solid #e3e3e3;padding-top:8px}#uFicha select{padding:4px 6px;font-size:14px;width:auto;margin-top:2px}#uFicha .nota{font-size:12px;color:var(--mut);margin:4px 0 0}
 #uFicha h3{margin:0 0 4px;font-size:17px;color:var(--v)}#uFicha table{border-collapse:collapse;width:100%}#uFicha td{padding:2px 0;vertical-align:top}#uFicha td:first-child{color:var(--mut);width:42%}
+#uResu{background:#fff;border:1px solid #ccd;border-left:5px solid var(--v);border-radius:10px;padding:8px 12px;margin:8px 0;font-size:14px}#uResu h3{margin:0;font-size:16px;color:var(--v)}#uResu .sub{font-size:13px;color:#1f4f99;margin:0 0 4px}#uResu table{border-collapse:collapse;width:100%}#uResu td{padding:2px 0;vertical-align:top}#uResu td:first-child{color:var(--mut);width:42%}#uResu select{padding:4px 6px;font-size:14px;width:auto}#uResu .nota{font-size:12px;color:var(--mut);margin:4px 0 0}#uResu .cj{margin-top:6px;border-top:1px solid #e3e3e3;padding-top:6px}#uResu .cj svg{width:100%;height:auto;display:block}#uResu .q{font-size:12px;color:var(--mut)}
 #uFicha .x{position:absolute;right:6px;top:4px;border:0;background:none;font-size:22px;color:#888;cursor:pointer}
 #uMapa path{cursor:pointer;pointer-events:all}
 #uIr{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px}#uIr span{flex-basis:100%;font-size:13px;color:var(--mut)}#uIr .btn{flex:1}
@@ -290,10 +291,12 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
   <div id="uIr" class="hide"><span>Cargar en este cuartel:</span><button class="btn sec sm" type="button" data-ir="fen">Fenología</button><button class="btn sec sm" type="button" data-ir="equ">Equilibrio</button><button class="btn sec sm" type="button" data-ir="ral">Raleo</button></div>
   <div id="uFinD" class="uSel"><label for="uFinca">Ver finca</label><select id="uFinca"><option value="">Según el GPS</option></select></div>
   <div id="uFil" class="uSel"><label for="uVar">Buscar variedad</label><select id="uVar"><option value="">Todas</option></select></div>
+  <div id="uFilC" class="uSel hide"><label for="uCal">Calidad</label><select id="uCal"><option value="">Todas</option></select></div>
   <div id="uVarLey" class="hide"></div>
   <div id="uMapaBox"><svg id="uMapa" xmlns="http://www.w3.org/2000/svg"></svg><div id="uN">▲<br>N</div><button class="btn sec sm hide" type="button" id="uZoom">Ver finca entera</button><div id="uZm"><button type="button" id="uMas" aria-label="Acercar">+</button><button type="button" id="uMenos" aria-label="Alejar">−</button></div></div>
   <div id="uAcc"></div>
   <div id="uFicha" class="hide"></div>
+  <div id="uResu" class="hide"></div>
 </section>
 
 <!-- ================= CONSULTA ================= -->
@@ -522,7 +525,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.34';
+const VERSION = '2.35';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -1346,7 +1349,7 @@ function animarVB(svg, vb) {
    Cálculos en metros con una proyección local (x = este, y = norte) centrada en el punto del GPS. */
 const U_FINCA_MAX = 3000, U_CERCA = 150;   // más lejos que U_FINCA_MAX = fuera de la finca · hasta U_CERCA se ofrece "Acercar a mi ubicación"
 let uZ = 1, uPan = [0, 0], uBase = null, uCercaYo = false;   // zoom y desplazamiento a mano (botones +/−, pellizcar, arrastrar), sobre la vista calculada
-let uFincaSel = '', uVista = 'cerca', uRes = null, uVarSel = '', uFichaK = '';   // uVarSel = variedad buscada · uFichaK = finca|lote de la ficha abierta           // 'cerca' = ~250 m alrededor del punto · 'finca' = finca entera
+let uFincaSel = '', uVista = 'cerca', uRes = null, uVarSel = '', uCalSel = '', uFichaK = '';   // uVarSel = variedad buscada · uFichaK = finca|lote de la ficha abierta           // 'cerca' = ~250 m alrededor del punto · 'finca' = finca entera
 const uRumbo = (dx, dy) => ['norte', 'noreste', 'este', 'sudeste', 'sur', 'sudoeste', 'oeste', 'noroeste'][Math.round(((Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360) / 45) % 8];
 const uMts = m => m < 1000 ? Math.round(m) + ' m' : m < 100000 ? (m / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(m / 1000).toLocaleString('es-AR') + ' km';
 const uNum = v => String(v).replace('.', ',');
@@ -1446,12 +1449,21 @@ function uDibujar(cs, o) {
   if (uVarSel && !vars.some(v => UP(v) === UP(uVarSel))) uVarSel = '';
   selV.value = vars.find(v => UP(v) === UP(uVarSel)) || '';
   $('#uFil').classList.toggle('hide', !vars.length);
-  const coincide = c => !!uVarSel && !c.inactivo && UP(vInfo(c).variedad) === UP(uVarSel);
-  if (uVarSel) {
+  // filtro de calidad (v2.35): calidades del pronóstico vigente de los cuarteles activos de la finca dibujada
+  const calDe = c => (proDe(c.it.finca, c.it.lote) || {}).calidad || '';
+  const cals = [...new Set(cs.filter(c => !c.inactivo).map(calDe).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));
+  const selC = $('#uCal'), optC = '<option value="">Todas</option>' + cals.map(v => `<option>${esc(v)}</option>`).join('');
+  if (selC.dataset.o !== optC) { selC.innerHTML = optC; selC.dataset.o = optC; }
+  if (uCalSel && !cals.some(v => UP(v) === UP(uCalSel))) uCalSel = '';
+  selC.value = cals.find(v => UP(v) === UP(uCalSel)) || '';
+  $('#uFilC').classList.toggle('hide', !cals.length);
+  const filtro = !!(uVarSel || uCalSel);
+  const coincide = c => filtro && !c.inactivo && (!uVarSel || UP(vInfo(c).variedad) === UP(uVarSel)) && (!uCalSel || UP(calDe(c)) === UP(uCalSel));
+  if (filtro) {
     const m = cs.filter(coincide), ha = m.reduce((a, c) => a + (Number(String(vInfo(c).superficie_ha).replace(',', '.')) || 0), 0);
-    $('#uVarLey').innerHTML = `<i></i><b>${esc(uVarSel)}</b>: ${m.length} cuartel${m.length === 1 ? '' : 'es'}${ha ? ' · ' + uNum(Math.round(ha * 100) / 100) + ' ha' : ''} · ${esc(m.map(c => c.it.lote).join(', '))}`;
+    $('#uVarLey').innerHTML = `<i></i><b>${esc([uVarSel, uCalSel && 'calidad ' + uCalSel].filter(Boolean).join(' · '))}</b>: ${m.length} cuartel${m.length === 1 ? '' : 'es'}${ha ? ' · ' + uNum(Math.round(ha * 100) / 100) + ' ha' : ''} · ${esc(m.map(c => c.it.lote).join(', '))}`;
   }
-  $('#uVarLey').classList.toggle('hide', !uVarSel);
+  $('#uVarLey').classList.toggle('hide', !filtro);
   const S = p => [p[0], -p[1]];                // a coordenadas del SVG (y hacia abajo)
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
   const ext = ([x, y]) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); };
@@ -1474,15 +1486,15 @@ function uDibujar(cs, o) {
   const aqui = o && o.dentro, prox = o && o.cerca;
   const d = c => c.rs.map(r => 'M' + r.map(p => { const q = S(p); return q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join('L') + 'Z').join('');
   // con variedad buscada: azul = de esa variedad, borde punteado = el resto; el cuartel propio conserva el borde bordó y el tocado, borde negro
-  const relleno = c => uVarSel ? (coincide(c) ? 'fill="#1f6fd1" fill-opacity=".55"' : 'fill="none"') : null;
+  const relleno = c => filtro ? (coincide(c) ? 'fill="#1f6fd1" fill-opacity=".55"' : 'fill="none"') : null;
   const estilo = c => {
     const fichaC = uFichaK === UP(c.it.finca) + '|' + UP(c.it.lote);
     let st;
-    if (uVarSel) st = relleno(c) + (coincide(c) ? ' stroke="#1f4f99" stroke-width="2"' : ' stroke="#8a8a8a" stroke-width="1.2" stroke-dasharray="5 4"');
+    if (filtro) st = relleno(c) + (coincide(c) ? ' stroke="#1f4f99" stroke-width="2"' : ' stroke="#8a8a8a" stroke-width="1.2" stroke-dasharray="5 4"');
     else st = c === aqui ? 'fill="#5b2a3c" fill-opacity=".3" stroke="#5b2a3c" stroke-width="3"'
       : c.inactivo ? 'fill="none" stroke="#9a9a9a" stroke-width="1" stroke-dasharray="4 3"'
       : c === prox ? 'fill="#e69500" fill-opacity=".2" stroke="#b77400" stroke-width="2.5"' : 'fill="#fff" fill-opacity=".75" stroke="#5f7d4a" stroke-width="1.5"';
-    if (uVarSel && c === aqui) st = st.replace(/ stroke="[^"]*" stroke-width="[^"]*"( stroke-dasharray="[^"]*")?/, ' stroke="#5b2a3c" stroke-width="3.5"');
+    if (filtro && c === aqui) st = st.replace(/ stroke="[^"]*" stroke-width="[^"]*"( stroke-dasharray="[^"]*")?/, ' stroke="#5b2a3c" stroke-width="3.5"');
     if (fichaC) st = st.replace(/ stroke="[^"]*" stroke-width="[^"]*"( stroke-dasharray="[^"]*")?/, ' stroke="#000" stroke-width="3.5"');
     return st;
   };
@@ -1492,7 +1504,7 @@ function uDibujar(cs, o) {
   let h = orden.map(c => `<path data-k="${esc(c.it.finca + '|' + c.it.lote)}" data-lote="${esc(c.it.lote)}" d="${d(c)}" fill-rule="evenodd" vector-effect="non-scaling-stroke" ${estilo(c)}></path>`).join('');
   h += orden.map(c => { const k = uCentro(c.rs); if (!k) return ''; const q = S(k), ys = c.rs.flat().map(p => p[1]), alto = Math.max(...ys) - Math.min(...ys), z = c === aqui && alto > fs * 5 ? 1.3 : 1, corr = Math.min(fs * z * 1.6, alto / 2 - fs * 0.55);
     if (yo && corr > fs * 0.9 && Math.hypot(q[0], q[1]) < corr) q[1] = (q[1] < 0 ? -corr : corr);   // que el rótulo no tape el punto
-    return `<text x="${q[0].toFixed(1)}" y="${q[1].toFixed(1)}" font-size="${(fs * z).toFixed(2)}" stroke-width="${(fs * z / 4).toFixed(2)}" fill="${c === aqui ? '#5b2a3c' : uVarSel && !coincide(c) ? '#777' : c.inactivo ? '#888' : '#33402a'}">${esc(c.it.lote)}</text>`; }).join('');
+    return `<text x="${q[0].toFixed(1)}" y="${q[1].toFixed(1)}" font-size="${(fs * z).toFixed(2)}" stroke-width="${(fs * z / 4).toFixed(2)}" fill="${c === aqui ? '#5b2a3c' : filtro && !coincide(c) ? '#777' : c.inactivo ? '#888' : '#33402a'}">${esc(c.it.lote)}</text>`; }).join('');
   if (yo) {
     if (prox) { const q = S([prox.borde.px, prox.borde.py]); h += `<line x1="0" y1="0" x2="${q[0].toFixed(1)}" y2="${q[1].toFixed(1)}" stroke="#b77400" stroke-width="2.5" stroke-dasharray="6 4" vector-effect="non-scaling-stroke"></line>`; }
     h += `<circle cx="0" cy="0" r="${Math.max(o.yo, 0.1)}" fill="#e8541e" fill-opacity=".15" stroke="#e8541e" stroke-width="1" vector-effect="non-scaling-stroke"></circle>`
@@ -1505,6 +1517,7 @@ function uDibujar(cs, o) {
   if (!cercaYo) zb.textContent = 'Ver finca entera';
   if (cercaYo) zb.textContent = uVista === 'cerca' ? 'Ver finca entera' : 'Acercar a mi ubicación';
   uFicha();
+  uResumen(cs.length ? cs[0].it.finca : '');
 }
 /* Lista de cuarteles guardada con un servidor anterior al 2.28 (sin portainjerto ni distancias): se vuelve a pedir al entrar (v2.33) */
 /* =============================== PRONÓSTICO DE COSECHA (v2.34) ===============================
@@ -1526,15 +1539,21 @@ const plantasTeo = l => { const sup = numL(l.superficie_ha), dh = numL(l.dist_hi
 const fmtMil = (x, dec = 0) => Number(x).toLocaleString('es-AR', { minimumFractionDigits: dec, maximumFractionDigits: dec });
 const fDMA = iso => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1]}` : String(iso || ''); };
 // unidades de rendimiento: qq = quintal métrico (100 kg); qq boliviano = 100 libras = 46 kg
+const KG_U = { kgha: 1, qqha: 100, qqbha: 46, kgpl: 1 }, DEC_U = { kgha: 0, qqha: 1, qqbha: 1, kgpl: 2 };
+const TOT_U = { kgha: 'kg', qqha: 'qq', qqbha: 'qq bolivianos', kgpl: 'kg' }, REN_U = { kgha: 'kg/ha', qqha: 'qq/ha', qqbha: 'qq bol./ha', kgpl: 'kg/planta' };
+const plantasDe = (pr, l) => numL(pr && pr.plantas_inventario) || plantasTeo(l);
+function rindeU(pr, l, u) {                  // rendimiento de un cuartel en la unidad elegida (null si falta superficie o plantas)
+  const kg = numL(pr.kg_totales), sup = numL(l.superficie_ha), pl = plantasDe(pr, l);
+  return u === 'kgpl' ? (pl ? kg / pl : null) : (sup ? kg / sup / KG_U[u] : null);
+}
 const UNIDADES = [['kgha', 'kg/ha'], ['qqha', 'qq/ha (100 kg)'], ['qqbha', 'qq bolivianos/ha (46 kg)'], ['kgpl', 'kg/planta']];
 function proFicha(finca, lote, l) {
   const pr = proDe(finca, lote), teo = plantasTeo(l), u = LS.get('uUni', 'kgha');
   const fila = (t, v) => `<tr><td>${esc(t)}</td><td>${v === '' || v == null ? '<span style="color:var(--mut)">—</span>' : v}</td></tr>`;
   let h = '<h4>Pronóstico de cosecha</h4>';
   if (!pr) return h + `<table>${fila('Plantas teóricas', teo ? `<b>${fmtMil(teo)}</b>` : '')}</table><p class="nota">Sin pronóstico cargado para la cosecha en curso.</p>`;
-  const kg = numL(pr.kg_totales), inv = numL(pr.plantas_inventario), sup = numL(l.superficie_ha), pl = inv || teo;
-  const val = { kgha: sup ? kg / sup : null, qqha: sup ? kg / sup / 100 : null, qqbha: sup ? kg / sup / 46 : null, kgpl: pl ? kg / pl : null }[u];
-  const dec = u === 'kgha' ? 0 : u === 'kgpl' ? 2 : 1;
+  const kg = numL(pr.kg_totales), inv = numL(pr.plantas_inventario);
+  const val = rindeU(pr, l, u), dec = DEC_U[u];
   const sel = `<select id="uUni" aria-label="Unidad">${UNIDADES.map(([k, t]) => `<option value="${k}"${k === u ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
   const rinde = pr.kg_totales === '' || pr.kg_totales == null ? '' : val == null ? `<span style="color:var(--mut)">${u === 'kgpl' ? 'sin plantas' : 'sin superficie'}</span>` : `<b>${fmtMil(val, dec)}</b>`;
   return h + '<table>'
@@ -1676,6 +1695,58 @@ $('#bProCargar').onclick = async () => {
   } catch (err) { $('#proRes').innerHTML = `<p style="color:var(--bad)">${esc(err.message || err)}</p>`; b.disabled = false; }
 };
 
+/* Resumen del pronóstico de la finca dibujada (v2.35): con variedad y/o calidad elegidas, solo esos cuarteles.
+   Total y rendimiento medio ponderado (Σ kg / Σ ha o Σ plantas) en la unidad elegida + diagrama de cajas del rendimiento por cuartel */
+function uResumen(finca) {
+  const box = $('#uResu'), u = LS.get('uUni', 'kgha');
+  const ls = finca ? (Array.isArray(vigentes) ? vigentes : []).filter(l => UP(l.finca) === UP(finca) && l.activo !== 'NO' && uHabil(l.finca)) : [];
+  const conPro = ls.filter(l => proDe(l.finca, l.lote));
+  if (!conPro.length) { box.dataset.h = ''; return box.classList.add('hide'); }
+  const sel = ls.filter(l => (!uVarSel || UP(l.variedad) === UP(uVarSel)) && (!uCalSel || UP((proDe(l.finca, l.lote) || {}).calidad) === UP(uCalSel)));
+  const xs = sel.map(l => ({ l, pr: proDe(l.finca, l.lote) })).filter(x => x.pr && String(x.pr.kg_totales).trim() !== '');
+  const kg = xs.reduce((a, x) => a + numL(x.pr.kg_totales), 0), haT = sel.reduce((a, l) => a + numL(l.superficie_ha), 0);
+  const conSup = xs.filter(x => numL(x.l.superficie_ha)), haP = conSup.reduce((a, x) => a + numL(x.l.superficie_ha), 0);
+  const conPl = xs.filter(x => plantasDe(x.pr, x.l)), pl = conPl.reduce((a, x) => a + plantasDe(x.pr, x.l), 0);
+  const inv = xs.reduce((a, x) => a + numL(x.pr.plantas_inventario), 0), teo = sel.reduce((a, l) => a + plantasTeo(l), 0);
+  const medio = u === 'kgpl' ? (pl ? conPl.reduce((a, x) => a + numL(x.pr.kg_totales), 0) / pl : null)
+    : (haP ? conSup.reduce((a, x) => a + numL(x.pr.kg_totales), 0) / haP / KG_U[u] : null);
+  const fila = (t, v) => `<tr><td>${t}</td><td>${v === '' || v == null ? '<span style="color:var(--mut)">—</span>' : v}</td></tr>`;
+  const ha = x => uNum(Math.round(x * 100) / 100);
+  // por calidad (sin calidad elegida y con más de una)
+  const porCal = {}; xs.forEach(x => { const k = x.pr.calidad || 'sin calidad'; porCal[k] = (porCal[k] || 0) + numL(x.pr.kg_totales); });
+  const calTxt = !uCalSel && Object.keys(porCal).length > 1 && kg ? Object.entries(porCal).sort((a, b) => b[1] - a[1])
+    .map(([k, v]) => `<b>${esc(k)}</b> ${fmtMil(v / KG_U[u === 'kgpl' ? 'kgha' : u])} ${TOT_U[u]} (${Math.round(v / kg * 100)}%)`).join('<br>') : '';
+  // diagrama de cajas: rendimiento de cada cuartel en la unidad elegida
+  const vals = xs.map(x => ({ lote: x.l.lote, v: rindeU(x.pr, x.l, u) })).filter(x => x.v != null && isFinite(x.v)).sort((a, b) => a.v - b.v);
+  let cj = '';
+  if (vals.length >= 3) {
+    const c = caja(vals.map(x => x.v)), f = x => fmtMil(x, DEC_U[u]);
+    const bajos = vals.filter(x => x.v < c.lo), altos = vals.filter(x => x.v > c.hi);
+    cj = `<div class="cj"><b>Rendimiento por cuartel</b> <small style="color:var(--mut)">(${REN_U[u]}, n = ${vals.length})</small>${cajaSVG(c, 'Rendimiento ' + REN_U[u])}`
+      + `<div class="q">mín. ${f(c.min)} · Q1 ${f(c.q1)} · mediana <b>${f(c.med)}</b> · Q3 ${f(c.q3)} · máx. ${f(c.max)}</div>`
+      + (bajos.length ? `<div class="q"><i style="color:${COL_BAJO}">●</i> Bajos: ${bajos.map(x => `<b>${esc(x.lote)}</b> ${f(x.v)}`).join(', ')}</div>` : '')
+      + (altos.length ? `<div class="q"><i style="color:#c9a000">●</i> Altos: ${altos.map(x => `<b>${esc(x.lote)}</b> ${f(x.v)}`).join(', ')}</div>` : '') + '</div>';
+  } else if (xs.length) cj = `<p class="nota">El diagrama de cajas necesita al menos 3 cuarteles con pronóstico${u === 'kgpl' ? ' y plantas' : ' y superficie'}.</p>`;
+  const fechas = xs.map(x => String(x.pr.fecha_pronostico || '').slice(0, 10)).filter(Boolean).sort();
+  const sub = [uVarSel, uCalSel && 'Calidad ' + uCalSel].filter(Boolean).map(esc).join(' · ');
+  const uSel = `<select id="uUniR" aria-label="Unidad">${UNIDADES.map(([k, t]) => `<option value="${k}"${k === u ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+  const html = `<h3>Pronóstico de cosecha · ${esc(finca)}</h3><p class="sub">${sub || 'Toda la finca'}</p>`
+    + (!xs.length ? `<p class="nota">Ningún cuartel de esta selección tiene pronóstico en la cosecha en curso.</p>` : '<table>'
+      + fila('Unidad', uSel)
+      + fila('Producción total', `<b>${fmtMil(kg / KG_U[u === 'kgpl' ? 'kgha' : u])}</b> ${TOT_U[u]}`)
+      + fila(`Rendimiento medio`, medio == null ? '' : `<b>${fmtMil(medio, DEC_U[u])}</b> ${REN_U[u]}${u === 'kgpl' && !inv ? ' <small style="color:var(--mut)">(plantas teóricas)</small>' : ''}`)
+      + fila('Cuarteles con pronóstico', `<b>${xs.length}</b> de ${sel.length}`)
+      + fila('Superficie', haT ? `<b>${ha(haP)}</b> de ${ha(haT)} ha` : '')
+      + fila('Plantas de inventario', inv ? `<b>${fmtMil(inv)}</b>` : '')
+      + fila('Plantas teóricas', teo ? `<b>${fmtMil(teo)}</b>` : '')
+      + (calTxt ? fila('Por calidad', calTxt) : '')
+      + '</table>' + cj
+      + `<p class="nota">Última versión de cada cuartel en la cosecha en curso${fechas.length ? ` · pronósticos del ${fDMA(fechas[0])}${fechas[0] !== fechas[fechas.length - 1] ? ' al ' + fDMA(fechas[fechas.length - 1]) : ''}` : ''}. Rendimiento medio = total ÷ ${u === 'kgpl' ? 'plantas' : 'superficie'} de los cuarteles con pronóstico.</p>`);
+  box.classList.remove('hide');
+  if (box.dataset.h === html) return;        // el GPS redibuja seguido: no cerrar el selector de unidad
+  box.dataset.h = html; box.innerHTML = html;
+  const su = box.querySelector('#uUniR'); if (su) su.onchange = () => { LS.set('uUni', su.value); uFicha(); uResumen(finca); };
+}
 const uListaVieja = () => Array.isArray(vigentes) && vigentes.length > 0 && !('portainjerto' in vigentes[0]);
 /* Ficha varietal del cuartel tocado en el mapa (datos de la plantación vigente) */
 function uFicha() {
@@ -1703,7 +1774,7 @@ function uFicha() {
   box.classList.remove('hide');
   if (box.dataset.h === html) return;        // sin cambios: no rehacer (el GPS redibuja cada segundo y cerraría el selector de unidad)
   box.dataset.h = html; box.innerHTML = html;
-  const su = box.querySelector('#uUni'); if (su) su.onchange = () => { LS.set('uUni', su.value); uFicha(); };
+  const su = box.querySelector('#uUni'); if (su) su.onchange = () => { LS.set('uUni', su.value); renderUbi(); };
   box.querySelector('.x').onclick = () => { uFichaK = ''; renderUbi(); };
   const ba = box.querySelector('#uFichaAct');
   if (ba) ba.onclick = async () => {
@@ -1760,8 +1831,9 @@ $('#uMapa').addEventListener('click', e => {
   if (uFichaK) setTimeout(() => $('#uFicha').scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50);
 });
 const uZReset = () => { uZ = 1; uPan = [0, 0]; };
-$('#uFinca').onchange = e => { uZReset(); uFincaSel = e.target.value; uVarSel = ''; uFichaK = ''; renderUbi(); };
+$('#uFinca').onchange = e => { uZReset(); uFincaSel = e.target.value; uVarSel = ''; uCalSel = ''; uFichaK = ''; renderUbi(); };
 $('#uVar').onchange = e => { uVarSel = e.target.value; if (uVarSel) { uVista = 'finca'; uZReset(); } renderUbi(); };
+$('#uCal').onchange = e => { uCalSel = e.target.value; if (uCalSel) { uVista = 'finca'; uZReset(); } renderUbi(); };
 $('#uZoom').onclick = () => { uZReset(); if (uCercaYo) uVista = uVista === 'cerca' ? 'finca' : 'cerca'; renderUbi(); };
 $$('#uIr [data-ir]').forEach(b => b.onclick = () => {
   if (!uRes) return;

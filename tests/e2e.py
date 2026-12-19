@@ -749,6 +749,37 @@ with sync_playwright() as p:
           f'pronóstico: rendimiento en kg/ha, qq/ha, qq bolivianos/ha y kg/planta {vals}')
     pg.locator('#uMapa path[data-lote="L01"]').dispatch_event('click'); pg.wait_for_timeout(300)
     check('Sin pronóstico' in pg.text_content('#uFicha'), 'pronóstico: cuartel sin pronóstico lo dice')
+    # ---------- resumen de la finca, filtro de calidad y diagrama de cajas (v2.35) ----------
+    pg.click('#uFicha .x'); pg.wait_for_timeout(200)
+    check(pg.is_visible('#uResu') and 'Toda la finca' in pg.text_content('#uResu') and '20.000' in pg.text_content('#uResu'),
+          f"resumen: con una finca muestra la producción total ({pg.text_content('#uResu')})")
+    vg = {l['lote']: l for l in api({'action': 'lotes_vigentes', 'token': U})['lotes'] if l['finca'] == 'Santa Ana'}
+    for lo, sup in [('L01', '1.5'), ('L03', '1')]:
+        api({'action': 'lote_guardar', 'token': T, 'lote': {'finca': 'Santa Ana', 'lote': lo, 'variedad': vg[lo]['variedad'], 'superficie_ha': sup}})
+    r = api({'action': 'pronosticos_guardar', 'token': U, 'filas': [
+        {'fila': 2, 'finca': 'Santa Ana', 'lote': 'L01', 'fecha_pronostico': '2026-12-10', 'kg_totales': '15000', 'calidad': 'A'},
+        {'fila': 3, 'finca': 'Santa Ana', 'lote': 'L03', 'fecha_pronostico': '2026-12-10', 'kg_totales': '3000', 'calidad': 'A'}]})
+    check(r.get('guardados') == 2, 'resumen: más pronósticos cargados')
+    pg.evaluate("refrescarVigentes(true).then(() => cargarPronosticos(true)).then(renderUbi)"); pg.wait_for_timeout(1500)
+    pg.select_option('#uUniR', 'kgha'); pg.wait_for_timeout(200)
+    tx = pg.text_content('#uResu')
+    check('38.000' in tx and '8.444' in tx and '3 de 3' in tx and pg.locator('#uResu .cj svg').count() == 1,
+          f'resumen: total, rendimiento medio ponderado y diagrama de cajas de los cuarteles {tx}')
+    check('Por calidad' in tx and 'Premium' in tx, 'resumen: reparto por calidad')
+    pg.select_option('#uUniR', 'qqbha'); pg.wait_for_timeout(200)
+    tx = pg.text_content('#uResu')
+    check('826 qq bolivianos' in tx and '183,6' in tx, f'resumen: en qq bolivianos {tx}')
+    check('qq bol' in pg.text_content('#uResu .cj'), 'resumen: el diagrama usa la unidad elegida')
+    pg.select_option('#uCal', 'A'); pg.wait_for_timeout(300)
+    tx = pg.text_content('#uResu')
+    est = pg.evaluate("""() => [...document.querySelectorAll('#uMapa path')].filter(p => p.getAttribute('fill') === '#1f6fd1').map(p => p.dataset.lote).sort()""")
+    check('Calidad A' in tx and '391 qq bolivianos' in tx and est == ['L01', 'L03'], f'resumen: filtro de calidad en la tarjeta y en el mapa {est} {tx}')
+    pg.select_option('#uCal', ''); pg.select_option('#uVar', 'Syrah'); pg.wait_for_timeout(300)
+    tx = pg.text_content('#uResu')
+    check('Syrah' in tx and '500 qq bolivianos' in tx and '2 de 2' in tx and 'al menos 3' in tx, f'resumen: con variedad, solo sus cuarteles {tx}')
+    pg.select_option('#uVar', ''); pg.select_option('#uUniR', 'kgha'); pg.wait_for_timeout(300)
+    pg.locator('#uResu').scroll_into_view_if_needed()
+    pg.screenshot(path=SC + 'resu.png')
     check(not errores, f'pronóstico: sin errores de JavaScript {errores}')
     b.close()
 

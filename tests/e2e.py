@@ -680,4 +680,76 @@ with sync_playwright() as p:
     check(not errores, f'ubicación: sin errores de JavaScript {errores}')
     b.close()
 
+# ---------- pronóstico de cosecha (v2.34) ----------
+import datetime, openpyxl
+SC = '/tmp/claude-0/s/206542302508/scratchpad/' if Path('/tmp/claude-0/s/206542302508/scratchpad').exists() else '/tmp/'
+api({'action': 'lote_guardar', 'token': T, 'lote': {'finca': 'Santa Ana', 'lote': 'L02', 'variedad': 'Syrah', 'superficie_ha': '2', 'dist_hileras_m': '2.5', 'dist_plantas_m': '1'}})
+U = api({'action': 'login', 'usuario': 'juan', 'pin': '1234'})['token']
+r = api({'action': 'pronosticos_guardar', 'token': U, 'filas': [
+    {'fila': 2, 'finca': 'Santa Ana', 'lote': 'L02', 'fecha_pronostico': '2026-12-01', 'kg_totales': '10000', 'calidad': 'B'},
+    {'fila': 3, 'finca': 'Chaguaya', 'lote': 'L01', 'fecha_pronostico': '2026-12-01', 'kg_totales': '5000'},
+    {'fila': 4, 'finca': 'Santa Ana', 'lote': 'L99', 'fecha_pronostico': '2026-12-01', 'kg_totales': '5000'},
+    {'fila': 5, 'finca': 'Santa Ana', 'lote': 'L01', 'fecha_pronostico': '', 'kg_totales': '5000'}]})
+check(r.get('ok') and r['guardados'] == 1 and len(r['rechazadas']) == 3, f'pronóstico: el usuario carga solo cuarteles de sus fincas, el resto se rechaza {r}')
+check(any('Chaguaya' in x for x in r['rechazadas']), 'pronóstico: rechaza la finca no habilitada')
+r = api({'action': 'pronosticos_guardar', 'token': U, 'filas': [{'fila': 2, 'finca': 'Chaguaya', 'lote': 'L01', 'fecha_pronostico': '2026-12-01', 'kg_totales': '1'}]})
+check(r.get('ok') is False, 'pronóstico: si no queda nada válido, no carga nada')
+r = api({'action': 'pronosticos_guardar', 'token': V, 'filas': [{'fila': 2, 'finca': 'Santa Ana', 'lote': 'L02', 'fecha_pronostico': '2026-12-01', 'kg_totales': '1'}]})
+check(r.get('ok') is False, 'pronóstico: el usuario de consulta no puede cargar')
+pv = api({'action': 'pronosticos', 'token': V})
+check(pv.get('ok') and any(x['lote'] == 'L02' and x['finca'] == 'Santa Ana' for x in pv['pronosticos']), 'pronóstico: el usuario de consulta lo ve')
+check(contiene(dump()['Auditoria'], 'PRONOSTICO_CARGA'), 'pronóstico: la carga queda en Auditoría')
+
+with sync_playwright() as p:
+    b = p.chromium.launch()
+    c = b.new_context(geolocation={'latitude': -21.5995, 'longitude': -64.7095, 'accuracy': 3},
+                      permissions=['geolocation'], viewport={'width': 390, 'height': 844}, accept_downloads=True)
+    pg = c.new_page()
+    errores = []
+    pg.on('pageerror', lambda e: errores.append(str(e)))
+    pg.goto(BASE + '/'); pg.wait_for_selector('#fLogin')
+    pg.fill('#fLogin [name=usuario]', 'juan'); pg.fill('#fLogin [name=pin]', '1234'); pg.click('#fLogin button')
+    pg.wait_for_timeout(1200)
+    pg.click('nav button[data-tab=con]'); pg.wait_for_timeout(1200)
+    pg.click('#dPro summary')
+    with pg.expect_download() as d:
+        pg.click('#bProPlant')
+    xp = SC + 'plantilla_pro.xlsx'; d.value.save_as(xp)
+    wb = openpyxl.load_workbook(xp); ws = wb['Pronostico']
+    H = [x.value for x in ws[1]]
+    filas = [dict(zip(H, [x.value for x in row])) for row in ws.iter_rows(min_row=2)]
+    check(H[:3] == ['empresa', 'finca', 'lote'] and all(c in H for c in ['plantas_inventario', 'kg_totales', 'calidad', 'fecha_pronostico']),
+          f'pronóstico: la planilla trae las columnas a completar {H}')
+    check(filas and all(f['finca'] == 'Santa Ana' for f in filas) and {'L01', 'L02'} <= {str(f['lote']) for f in filas},
+          'pronóstico: la planilla trae en filas los cuarteles activos de las fincas habilitadas')
+    l2 = next(f for f in filas if str(f['lote']) == 'L02')
+    check(int(l2['plantas_teoricas']) == 8000 and not l2['kg_totales'], f'pronóstico: plantas teóricas según el marco, datos vacíos {l2}')
+    # completar como en Excel (archivo comprimido, textos compartidos, fecha de Excel)
+    j = {h: i + 1 for i, h in enumerate(H)}
+    for i, row in enumerate(ws.iter_rows(min_row=2), start=2):
+        if str(row[j['lote'] - 1].value) == 'L02':
+            ws.cell(i, j['kg_totales'], 20000); ws.cell(i, j['calidad'], 'Premium')
+            ws.cell(i, j['fecha_pronostico'], datetime.datetime(2026, 12, 18)).number_format = 'dd/mm/yyyy'
+    xc = SC + 'pronostico_completo.xlsx'; wb.save(xc)
+    pg.set_input_files('#proFile', xc); pg.wait_for_timeout(800)
+    check('1' in pg.text_content('#proPrev') and pg.is_enabled('#bProCargar'), f"pronóstico: lee el Excel completado ({pg.text_content('#proPrev')})")
+    pg.click('#bProCargar'); pg.wait_for_timeout(1500)
+    check('Cargados 1' in pg.text_content('#proRes'), f"pronóstico: carga desde la app ({pg.text_content('#proRes')})")
+    pg.click('nav button[data-tab=ubi]'); pg.wait_for_timeout(1500)
+    pg.locator('#uMapa path[data-lote="L02"]').dispatch_event('click'); pg.wait_for_timeout(400)
+    tx = pg.text_content('#uFicha')
+    check('Premium' in tx and '20.000' in tx and '8.000' in tx and '18/12/2026' in tx and '2 cargadas' in tx,
+          f'pronóstico: la ficha muestra calidad, kilos, plantas teóricas y la última versión {tx}')
+    pg.screenshot(path=SC + 'pro_ficha.png', full_page=True)
+    vals = {}
+    for u in ['kgha', 'qqha', 'qqbha', 'kgpl']:
+        pg.select_option('#uUni', u); pg.wait_for_timeout(150)
+        vals[u] = pg.locator('#uFicha tr', has=pg.locator('#uUni')).locator('td').nth(1).text_content()
+    check(vals['kgha'].startswith('10.000') and vals['qqha'].startswith('100,0') and vals['qqbha'].startswith('217,4') and vals['kgpl'].startswith('2,50'),
+          f'pronóstico: rendimiento en kg/ha, qq/ha, qq bolivianos/ha y kg/planta {vals}')
+    pg.locator('#uMapa path[data-lote="L01"]').dispatch_event('click'); pg.wait_for_timeout(300)
+    check('Sin pronóstico' in pg.text_content('#uFicha'), 'pronóstico: cuartel sin pronóstico lo dice')
+    check(not errores, f'pronóstico: sin errores de JavaScript {errores}')
+    b.close()
+
 print('\nTODAS LAS PRUEBAS PASARON')

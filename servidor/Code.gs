@@ -1,5 +1,5 @@
 /**
- * Relevamiento Viñedo — Backend Apps Script (vinculado a la planilla de Drive) · servidor para la app v2.32
+ * Relevamiento Viñedo — Backend Apps Script (vinculado a la planilla de Drive) · servidor para la app v2.34
  * (si cambia el servidor, actualizar este número para saber qué versión está pegada en cada planilla)
  * Roles: ADMIN / USUARIO · Sesiones por usuario+PIN · Auditoría de todas las gestiones
  *
@@ -34,7 +34,7 @@ const CONFIG = {
   CULTIVO_DEFECTO: 'Vid'
 };
 
-const SH = { FEN: 'Fenologia', EQU: 'Equilibrio', LOT: 'Lotes', USR: 'Usuarios', SES: 'Sesiones', AUD: 'Auditoria', FIN: 'Fincas', COS: 'Cosechas', POL: 'Poligonos', RAL: 'Raleo',
+const SH = { FEN: 'Fenologia', EQU: 'Equilibrio', LOT: 'Lotes', USR: 'Usuarios', SES: 'Sesiones', AUD: 'Auditoria', FIN: 'Fincas', COS: 'Cosechas', POL: 'Poligonos', RAL: 'Raleo', PRO: 'Pronosticos',
   RFEN: 'Resumen_Fenologia', REQU: 'Resumen_Equilibrio' };
 
 const FASES = ['Brotación', 'Floración', 'Cuaje', 'Envero', 'Cosecha', 'Caída de hojas'];
@@ -63,6 +63,8 @@ const HDR = {
   Fincas: ['finca', 'empresa', 'nombre', 'activo', 'actualizado_por', 'fecha_actualizacion'],
   Cosechas: ['finca', 'cultivo', 'inicio', 'actualizado_por', 'fecha_actualizacion'],
   Poligonos: ['finca', 'lote', 'geometria', 'actualizado_por', 'fecha_actualizacion'],
+  // Pronóstico de cosecha (v2.34): una fila por cuartel y carga; se conservan todas las versiones (la app muestra la última de la cosecha en curso)
+  Pronosticos: ['id', 'finca', 'lote', 'fecha_pronostico', 'plantas_inventario', 'kg_totales', 'calidad', 'cargado_por', 'fecha_carga', 'archivo'],
   Sesiones: ['token_hash', 'usuario', 'creada', 'expira', 'dispositivo', 'activa'],
   Auditoria: ['fecha_hora_servidor', 'usuario', 'rol', 'accion', 'tabla', 'id_registro', 'finca', 'resultado', 'detalle', 'dispositivo', 'version_app']
 };
@@ -74,7 +76,7 @@ const INPUT = {
   Raleo: ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'hilera', 'planta', 'fecha_medicion', ...NUM_RAL, ...GPS, 'observaciones', 'dispositivo'],
   Lotes: ['finca', 'lote', 'variedad', 'seleccion', 'anio_plantacion', 'portainjerto', 'superficie_ha', 'dist_hileras_m', 'dist_plantas_m', 'activo', 'cultivo']
 };
-const F_DATE = ['fecha_inicio', 'fecha_fin', 'fecha_medicion'];
+const F_DATE = ['fecha_inicio', 'fecha_fin', 'fecha_medicion', 'fecha_pronostico'];
 // Plantaciones: cada fila de Lotes es una plantación (finca + lote + año). La nueva rige desde el 1° de octubre de su año.
 const INICIO_PLANTACION = '-10-01';
 const F_DATETIME = ['fecha_hora_registro', 'fecha_hora_gps', 'recibido_servidor', 'fecha_modificacion', 'fecha_actualizacion', 'ultimo_acceso', 'creada', 'expira', 'fecha_hora_servidor', 'ultima_sync'];
@@ -86,16 +88,16 @@ function setup() {
   Object.keys(HDR).forEach(n => ensureSheet_(ss, n, HDR[n]));
 
   // Formatos
-  [SH.FEN, SH.EQU, SH.RAL, SH.LOT, SH.USR, SH.SES, SH.AUD, SH.FIN, SH.COS, SH.POL].forEach(n => {
+  [SH.FEN, SH.EQU, SH.RAL, SH.LOT, SH.USR, SH.SES, SH.AUD, SH.FIN, SH.COS, SH.POL, SH.PRO].forEach(n => {
     const sh = ss.getSheetByName(n), h = HDR[n];
     h.forEach((c, i) => {
       const r = sh.getRange(2, i + 1, sh.getMaxRows() - 1, 1);
       if (F_DATE.includes(c)) r.setNumberFormat('yyyy-mm-dd');
-      else if (F_DATETIME.includes(c)) r.setNumberFormat('yyyy-mm-dd hh:mm:ss');
+      else if (F_DATETIME.includes(c) || c === 'fecha_carga') r.setNumberFormat('yyyy-mm-dd hh:mm:ss');
       else if (c === 'lat' || c === 'lon') r.setNumberFormat('0.0000000');
       else if (c === 'anio_plantacion') r.setNumberFormat('0');            // si no, una columna vecina con formato fecha muestra 2026 como 1905-07-18
       else if (c === 'fertilidad_neta') r.setNumberFormat('0.000');         // columna agregada al final: heredaba formato de fecha (v2.20)
-      else if (['id', 'hilera', 'planta', 'lote', 'usuario', 'fincas', 'version_app', 'seleccion', 'inicio', 'geometria'].includes(c)) r.setNumberFormat('@');
+      else if (['id', 'hilera', 'planta', 'lote', 'usuario', 'fincas', 'version_app', 'seleccion', 'inicio', 'geometria', 'calidad'].includes(c)) r.setNumberFormat('@');
     });
   });
 
@@ -176,7 +178,9 @@ const ACCIONES = {
   finca_guardar: { admin: true, write: true, fn: aFincaGuardar_ },
   cosecha_guardar: { admin: true, write: true, fn: aCosechaGuardar_ },
   poligonos: { fn: aPoligonos_ },
-  poligonos_guardar: { admin: true, write: true, fn: aPoligonosGuardar_ }
+  poligonos_guardar: { admin: true, write: true, fn: aPoligonosGuardar_ },
+  pronosticos: { fn: aPronosticos_ },
+  pronosticos_guardar: { write: true, fn: aPronosticosGuardar_ }
 };
 
 let AUD_BUF = [];
@@ -184,7 +188,7 @@ let REQ_DISP = '';
 let REQ_VER = '';     // versión de la app que hizo el pedido
 let REQ_USR = null;   // {fila, version_app, ultima_sync} del usuario autenticado (para registrar versión / última sync)
 
-function doGet() { return out_({ ok: true, app: 'Relevamiento Viñedo', servidor: '2.32' }); }
+function doGet() { return out_({ ok: true, app: 'Relevamiento Viñedo', servidor: '2.34' }); }
 
 function doPost(e) {
   AUD_BUF = []; REQ_USR = null; FIN_CACHE = undefined; COS_CACHE = undefined;
@@ -359,7 +363,7 @@ function perfilDe_(u) {
 }
 /* Roles: ADMIN (todo) · USUARIO (carga y edita sus fincas) · CONSULTA (desde v2.21: solo ve Consulta de su empresa; no carga, no edita, no exporta) */
 function rolDe_(r) { const x = up_(r); return x === 'ADMIN' || x === 'CONSULTA' ? x : 'USUARIO'; }
-const SOLO_LECTURA = ['logout', 'cambiar_pin', 'catalogo', 'consulta', 'lotes_vigentes', 'poligonos'];
+const SOLO_LECTURA = ['logout', 'cambiar_pin', 'catalogo', 'consulta', 'lotes_vigentes', 'poligonos', 'pronosticos'];
 function soloLectura_(p, b) {
   if (!p || p.rol !== 'CONSULTA') return '';
   if (!SOLO_LECTURA.includes(b.action)) return 'Usuario de consulta: no puede cargar ni modificar datos';
@@ -1035,6 +1039,68 @@ function aPoligonosGuardar_(p, b) {
   const fincas = [...new Set([...nuevas.values()].map(r => r[0]))];
   aud_(p, 'POLIGONOS_CARGA', SH.POL, '', fincas.join(', '), 'OK', { cuarteles: nuevas.size, archivo: String(b.archivo || '') });
   return { guardados: nuevas.size, fincas };
+}
+
+/* =================================================================== PRONÓSTICO DE COSECHA (v2.34)
+   Hoja Pronosticos: cada carga agrega filas (no pisa las anteriores: quedan como historial de versiones).
+   Lectura: por cuartel, la última versión de la cosecha en curso (fecha_pronostico ≥ inicio de la cosecha de su finca + cultivo;
+   desempate por fecha de carga). Carga: ADMIN todas las fincas; USUARIO solo sus fincas habilitadas (puede_); las filas de otras
+   fincas o de cuarteles inexistentes se rechazan y se informan, las demás se guardan. CONSULTA solo lee. */
+function aPronosticos_(p, b) {
+  if (!SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH.PRO)) return { pronosticos: [] };
+  const T = tabla_(SH.PRO), lotes = lotesHist_(), ult = new Map(), nver = new Map();
+  T.vals.forEach((r, i) => {
+    const o = obj_(T, i);
+    if (o.finca === '' || !ve_(p, o.finca) || !isDate_(o.fecha_pronostico)) return;
+    const arr = lotes.get(key_(o.finca, o.lote)); if (!arr) return;
+    const vig = arr[arr.length - 1];
+    if (o.fecha_pronostico.getTime() < inicioCosechaActual_(vig.finca, cultivoDe_(vig)).getTime()) return;   // de cosechas anteriores
+    const k = key_(o.finca, o.lote), prev = ult.get(k);
+    nver.set(k, (nver.get(k) || 0) + 1);
+    const t = o => [o.fecha_pronostico.getTime(), isDate_(o.fecha_carga) ? o.fecha_carga.getTime() : 0];
+    if (!prev || t(o)[0] > t(prev)[0] || (t(o)[0] === t(prev)[0] && t(o)[1] >= t(prev)[1])) ult.set(k, Object.assign(o, { finca: vig.finca, lote: String(vig.lote) }));
+  });
+  const out = [];
+  ult.forEach((o, k) => out.push({ finca: String(o.finca), lote: String(o.lote), fecha_pronostico: fmtOut_('fecha_pronostico', o.fecha_pronostico),
+    plantas_inventario: o.plantas_inventario, kg_totales: o.kg_totales, calidad: String(o.calidad || ''), cargado_por: String(o.cargado_por || ''),
+    fecha_carga: fmtOut_('fecha_carga', o.fecha_carga), versiones: nver.get(k) }));
+  return { pronosticos: out };
+}
+/* b.filas: [{finca, lote, fecha_pronostico, plantas_inventario, kg_totales, calidad, fila}] · b.archivo: nombre del archivo */
+function aPronosticosGuardar_(p, b) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss.getSheetByName(SH.PRO)) throw new Error('Falta la hoja Pronosticos: ejecutá setup() en Apps Script');
+  const filas = Array.isArray(b.filas) ? b.filas : [];
+  if (!filas.length) throw new Error('El archivo no tiene pronósticos para cargar');
+  const lotes = lotesHist_(), ahora = new Date(), vistos = new Set(), nuevas = [], rech = [];
+  filas.forEach((f, j) => {
+    const ref = `Fila ${f.fila || j + 2} (${f.finca || '?'} / ${f.lote || '?'})`;
+    try {
+      const arr = lotes.get(key_(f.finca, f.lote));
+      if (!arr) throw new Error('cuartel inexistente en Lotes');
+      const vig = arr[arr.length - 1];
+      if (!puede_(p, vig.finca)) throw new Error('finca fuera de tus fincas habilitadas');
+      const fp = fecha_(f.fecha_pronostico);
+      if (!fp) throw new Error('falta la fecha del pronóstico');
+      const kg = num_(f.kg_totales), pl = num_(f.plantas_inventario), cal = String(f.calidad == null ? '' : f.calidad).trim();
+      if (Number.isNaN(kg) || kg < 0) throw new Error('kilos totales inválidos');
+      if (Number.isNaN(pl) || pl < 0 || (pl !== '' && Math.round(pl) !== pl)) throw new Error('plantas de inventario inválidas (número entero)');
+      if (kg === '' && pl === '' && !cal) throw new Error('sin datos: completá kilos, plantas o calidad');
+      const k = key_(vig.finca, vig.lote);
+      if (vistos.has(k)) throw new Error('cuartel repetido en el archivo');
+      vistos.add(k);
+      nuevas.push([Utilities.getUuid(), vig.finca, String(vig.lote), fp, pl, kg, cal, p.usuario, ahora, String(b.archivo || '').slice(0, 200)]);
+    } catch (e) { rech.push(`${ref}: ${String(e.message || e)}`); }
+  });
+  if (!nuevas.length) {
+    aud_(p, 'PRONOSTICO_CARGA', SH.PRO, '', '', 'ERROR', { rechazadas: rech.slice(0, 30), archivo: String(b.archivo || '') });
+    throw new Error('No se cargó nada. ' + rech.slice(0, 10).join(' · ') + (rech.length > 10 ? ` · y ${rech.length - 10} más` : ''));
+  }
+  const sh = ss.getSheetByName(SH.PRO);
+  sh.getRange(sh.getLastRow() + 1, 1, nuevas.length, HDR.Pronosticos.length).setValues(nuevas);
+  const fincas = [...new Set(nuevas.map(r => r[1]))];
+  aud_(p, 'PRONOSTICO_CARGA', SH.PRO, '', fincas.join(', '), rech.length ? 'PARCIAL' : 'OK', { guardados: nuevas.length, rechazadas: rech.slice(0, 30), archivo: String(b.archivo || '') });
+  return { guardados: nuevas.length, rechazadas: rech, fincas };
 }
 
 /* =================================================================== ADMIN: IMPORTACIÓN */

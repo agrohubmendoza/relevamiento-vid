@@ -34,6 +34,7 @@ App de campo (PWA, funciona sin señal) para relevar viñedos de alta gama en Ta
 8. Si cambia algo que ve el relevador, avisar a Pablo que hay que actualizar el **Manual de uso** (Claude Docs, fuera del repo) y decirle qué sección.
 
 ## Cambios en el servidor (Apps Script)
+**Copiar datos de la real a la de prueba** (19/12/2026): `servidor/CopiarDesdeReal.gs` es un archivo **aparte**, solo para el proyecto Apps Script de la planilla de PRUEBA (no se pega en la real). Pablo pega el ID de la real en `ID_PLANILLA_REAL` (**no subir ese ID al repo**) y ejecuta `copiarDesdeReal()`: lee la real sin modificarla, reemplaza Fenologia, Equilibrio, Raleo, Lotes, Fincas, Cosechas, Poligonos y Pronosticos (columnas por nombre; hoja inexistente en la real → vacía en prueba), deja solo el usuario admin de prueba, cierra Sesiones, registra `COPIA_DESDE_REAL` en Auditoria y corre `setup()`. No corre si el nombre de la planilla activa no dice PRUEBA.
 No hay despliegue automático. Al modificar `servidor/Code.gs`:
 0. **Primero en la planilla de PRUEBA** (`Relevamiento_Vid_PRUEBA`), probar con la preview, y recién después en la real (pasos 1–3 en cada una).
 1. Entregar a Pablo el archivo completo y pedirle: planilla › Extensiones › Apps Script › reemplazar todo › **volver a poner su PIN en `ADMIN_PIN_INICIAL` solo si es instalación nueva** › guardar.
@@ -89,6 +90,7 @@ No hay despliegue automático. Al modificar `servidor/Code.gs`:
 - Pestaña "Sincronización" = id interno `cola` (antes se llamaba Cola). GPS: error horizontal máximo por defecto 2 m (`pref.accMax`, por equipo; quien tenía 15 pasa a 2).
 - `tests/e2e.py`: Playwright. Cubre plantaciones/replante, selección, permisos en servidor, login, alta sin señal + sincronización, consulta, edición, baja, rutas, recursos, auditoría, franja MODO PRUEBA y servidor por dominio, actualización automática (no recarga con formulario a medio completar), versión mínima (rechazo, autoactualización y reenvío) y compatibilidad con la app 2.3.
 - Encabezado de `servidor/Code.gs` y `doGet()` llevan la versión del servidor (hoy 2.34 en `pruebas`, con Raleo y Pronósticos; 2.31 en `main`, sin Raleo): actualizarla cuando cambie el servidor.
+- `tests/copiar_real.js` (`node tests/copiar_real.js`, sin simulador levantado): prueba `servidor/CopiarDesdeReal.gs` con dos planillas simuladas. `simulador.js` exporta `crearBackend(nombre, códigoExtra, otrasPlanillas)` cuando se usa con `require`.
 - Python Playwright debe ser la misma versión que el Playwright de Node instalado (`pip install playwright==<versión>`), así usa el Chromium que ya está en el entorno.
 
 ## Documentación

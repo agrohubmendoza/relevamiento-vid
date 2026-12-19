@@ -18,6 +18,7 @@ function mkSheet(name) {
     name, data,
     getLastRow: () => { for (let i = data.length - 1; i >= 0; i--) if (data[i] && data[i].some(v => v !== '' && v != null)) return i + 1; return 0; },
     getMaxRows: () => 1000,
+    getLastColumn: () => Math.max(0, ...data.map(r => r ? r.length : 0)),
     getRange(r, c, nr = 1, nc = 1) {
       if (typeof r === 'string') return { setFormula: f => { sh.formula = f; return this; } };
       return {
@@ -26,6 +27,7 @@ function mkSheet(name) {
           if (v.length !== nr || v.some(row => row.length !== nc)) throw new Error(`setValues: tamaño ${v.length}x${v[0] && v[0].length} distinto del rango ${nr}x${nc}`);
           v.forEach((row, i) => { data[r - 1 + i] = data[r - 1 + i] || []; row.forEach((x, j) => data[r - 1 + i][c - 1 + j] = x); }); return this;
         },
+        clearContent() { for (let i = 0; i < nr; i++) if (data[r - 1 + i]) for (let j = 0; j < nc; j++) data[r - 1 + i][c - 1 + j] = ''; return this; },
         setFontWeight() { return this; }, setBackground() { return this; }, setNumberFormat() { return this; }, setFormula(f) { sh.formula = f; return this; }
       };
     },
@@ -36,13 +38,14 @@ function mkSheet(name) {
   return sh;
 }
 
-function crearBackend() {
-  const sheets = {};
-  const ss = { setSpreadsheetTimeZone() { }, getSheetByName: n => sheets[n] || null, insertSheet: n => (sheets[n] = mkSheet(n)) };
+function crearBackend(nombre = 'Relevamiento_Vid', extra = '', otras = {}) {
+  const sheets = {}, id = crypto.randomUUID();
+  const ss = { getName: () => nombre, getId: () => id, setSpreadsheetTimeZone() { }, getSheetByName: n => sheets[n] || null, insertSheet: n => (sheets[n] = mkSheet(n)) };
   const ctx = {
-    SpreadsheetApp: { getActiveSpreadsheet: () => ss, ProtectionType: { SHEET: 1 }, flush() { } },
+    SpreadsheetApp: { getActiveSpreadsheet: () => ss, openById: i => { if (!otras[i]) throw new Error('No existe la planilla ' + i); return otras[i]; }, ProtectionType: { SHEET: 1 }, flush() { } },
     LockService: { getScriptLock: () => ({ waitLock() { }, releaseLock() { } }) },
     ContentService: { createTextOutput: s => ({ s, setMimeType() { return this; } }), MimeType: { JSON: 1 } },
+    Logger: { log() { } },
     Utilities: {
       getUuid: () => crypto.randomUUID(),
       computeDigest: (_, s) => [...crypto.createHash('sha256').update(s, 'utf8').digest()].map(b => b > 127 ? b - 256 : b),
@@ -53,11 +56,12 @@ function crearBackend() {
     console
   };
   vm.createContext(ctx);
-  vm.runInContext(fs.readFileSync(path.join(APP, 'servidor', 'Code.gs'), 'utf8') + '\n;this.setup=setup;this.doPost=doPost;this.SH=SH;this.CONFIG=CONFIG;', ctx);
+  vm.runInContext(fs.readFileSync(path.join(APP, 'servidor', 'Code.gs'), 'utf8') + '\n' + extra + '\n;this.setup=setup;this.doPost=doPost;this.SH=SH;this.CONFIG=CONFIG;', ctx);
   ctx.setup();
-  ctx.sheets = sheets;
+  ctx.sheets = sheets; ctx.ss = ss;
   return ctx;
 }
+if (require.main !== module) { module.exports = { crearBackend }; return; }
 const backends = { '/exec': crearBackend(), '/exec-pruebas': crearBackend() };
 
 let versionServida = null;   // null = la del código

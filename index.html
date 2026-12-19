@@ -88,6 +88,7 @@ details>div{padding:0 10px 10px}
 #uFicha h4{margin:10px 0 4px;font-size:15px;color:var(--v);border-top:1px solid #e3e3e3;padding-top:8px}#uFicha select{padding:4px 6px;font-size:14px;width:auto;margin-top:2px}#uFicha .nota{font-size:12px;color:var(--mut);margin:4px 0 0}
 #uFicha h3{margin:0 0 4px;font-size:17px;color:var(--v)}#uFicha table{border-collapse:collapse;width:100%}#uFicha td{padding:2px 0;vertical-align:top}#uFicha td:first-child{color:var(--mut);width:42%}
 #uResu{background:#fff;border:1px solid #ccd;border-left:5px solid var(--v);border-radius:10px;padding:8px 12px;margin:8px 0;font-size:14px}#uResu h3{margin:0;font-size:16px;color:var(--v)}#uResu .sub{font-size:13px;color:#1f4f99;margin:0 0 4px}#uResu table{border-collapse:collapse;width:100%}#uResu td{padding:2px 0;vertical-align:top}#uResu td:first-child{color:var(--mut);width:42%}#uResu select{padding:4px 6px;font-size:14px;width:auto}#uResu .nota{font-size:12px;color:var(--mut);margin:4px 0 0}#uResu .cj{margin-top:6px;border-top:1px solid #e3e3e3;padding-top:6px}#uResu .cj svg{width:100%;height:auto;display:block}#uResu .q{font-size:12px;color:var(--mut)}
+#uFicha .cj{margin-top:6px;border-top:1px solid #e3e3e3;padding-top:6px}#uFicha .cj svg{width:100%;height:auto;display:block}#uFicha .q{font-size:12px;color:var(--mut)}
 #uFicha .x{position:absolute;right:6px;top:4px;border:0;background:none;font-size:22px;color:#888;cursor:pointer}
 #uMapa path{cursor:pointer;pointer-events:all}
 #uIr{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px}#uIr span{flex-basis:100%;font-size:13px;color:var(--mut)}#uIr .btn{flex:1}
@@ -525,7 +526,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.35';
+const VERSION = '2.36';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -1563,8 +1564,25 @@ function proFicha(finca, lote, l) {
     + fila('Plantas teóricas', teo ? `<b>${fmtMil(teo)}</b>` : '')
     + fila('Plantas de inventario', inv ? `<b>${fmtMil(inv)}</b>` : '')
     + fila('Fecha del pronóstico', `<b>${esc(fDMA(pr.fecha_pronostico))}</b>`)
-    + '</table>'
+    + '</table>' + proCuartil(finca, lote, l, pr, u, val)
     + `<p class="nota">Última versión de la cosecha en curso${pr.versiones > 1 ? ` (${pr.versiones} cargadas)` : ''} · cargó ${esc(pr.cargado_por || '—')} el ${esc(fDMA(pr.fecha_carga))}</p>`;
+}
+
+/* Cuartil del cuartel (v2.36): entre los cuarteles activos de la misma finca, variedad y calidad (pronóstico de la cosecha en curso),
+   con el rendimiento en la unidad elegida (por superficie o por planta). Mínimo 3 cuarteles para comparar */
+const CUARTILES = ['', 'Cuartil 1 · el 25% más bajo', 'Cuartil 2 · entre Q1 y la mediana', 'Cuartil 3 · entre la mediana y Q3', 'Cuartil 4 · el 25% más alto'];
+function proCuartil(finca, lote, l, pr, u, val) {
+  if (val == null || !l.variedad) return '';
+  const grupo = (Array.isArray(vigentes) ? vigentes : []).filter(x => UP(x.finca) === UP(finca) && x.activo !== 'NO' && UP(x.variedad) === UP(l.variedad))
+    .map(x => ({ x, p: proDe(x.finca, x.lote) })).filter(o => o.p && UP(o.p.calidad) === UP(pr.calidad) && String(o.p.kg_totales).trim() !== '')
+    .map(o => rindeU(o.p, o.x, u)).filter(v => v != null && isFinite(v)).sort((a, b) => a - b);
+  const ref = `${esc(l.variedad)}${pr.calidad ? ' calidad ' + esc(pr.calidad) : ' sin calidad'} de la finca`;
+  if (grupo.length < 3) return `<p class="nota">Cuartil: hacen falta al menos 3 cuarteles de ${ref} con pronóstico (hay ${grupo.length}).</p>`;
+  const c = caja(grupo), q = val <= c.q1 ? 1 : val <= c.med ? 2 : val <= c.q3 ? 3 : 4, f = x => fmtMil(x, DEC_U[u]);
+  const atip = val < c.lo ? ` · <b style="color:${COL_BAJO}">atípico bajo</b>` : val > c.hi ? ` · <b style="color:#b08a00">atípico alto</b>` : '';
+  return `<div class="cj"><b>Posición: ${CUARTILES[q]}</b>${atip}<br><small style="color:var(--mut)">Entre ${grupo.length} cuarteles de ${ref} (${REN_U[u]})</small>`
+    + cajaSVG(c, 'Rendimiento ' + REN_U[u], val)
+    + `<div class="q">Q1 ${f(c.q1)} · mediana ${f(c.med)} · Q3 ${f(c.q3)} · este cuartel <b style="color:#e8541e">${f(val)}</b></div></div>`;
 }
 
 /* Planilla para completar: cuarteles activos de las fincas habilitadas (admin: todas) */
@@ -1699,6 +1717,7 @@ $('#bProCargar').onclick = async () => {
    Total y rendimiento medio ponderado (Σ kg / Σ ha o Σ plantas) en la unidad elegida + diagrama de cajas del rendimiento por cuartel */
 function uResumen(finca) {
   const box = $('#uResu'), u = LS.get('uUni', 'kgha');
+  if (uFichaK) { box.dataset.h = ''; return box.classList.add('hide'); }     // con un cuartel tocado se ve solo su ficha
   const ls = finca ? (Array.isArray(vigentes) ? vigentes : []).filter(l => UP(l.finca) === UP(finca) && l.activo !== 'NO' && uHabil(l.finca)) : [];
   const conPro = ls.filter(l => proDe(l.finca, l.lote));
   if (!conPro.length) { box.dataset.h = ''; return box.classList.add('hide'); }
@@ -1990,7 +2009,7 @@ function caja(v) {                              // v ordenado de menor a mayor
   const lo = q1 - 1.5 * ric, hi = q3 + 1.5 * ric, dentro = v.filter(x => x >= lo && x <= hi);
   return { q1, med, q3, lo, hi, min: v[0], max: v[v.length - 1], bInf: dentro[0], bSup: dentro[dentro.length - 1], out: v.filter(x => x < lo || x > hi) };
 }
-function cajaSVG(c, titulo) {
+function cajaSVG(c, titulo, marca) {
   const W = 200, H = 34, pad = 6, span = (c.max - c.min) || 1, X = x => pad + (x - c.min) / span * (W - 2 * pad), y = 15;
   const t = s => `<title>${esc(titulo)}: ${s}</title>`;
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(titulo)}: Q1 ${fmtN(c.q1)}, mediana ${fmtN(c.med)}, Q3 ${fmtN(c.q3)}">
@@ -2001,6 +2020,7 @@ function cajaSVG(c, titulo) {
     <rect x="${X(c.q1)}" y="${y - 8}" width="${Math.max(X(c.q3) - X(c.q1), 1.5)}" height="16" rx="3" fill="var(--v2)" stroke="var(--v)" stroke-width="1.5">${t(`Q1 ${fmtN(c.q1)} · Q3 ${fmtN(c.q3)}`)}</rect>
     <line x1="${X(c.med)}" x2="${X(c.med)}" y1="${y - 8}" y2="${y + 8}" stroke="var(--v)" stroke-width="2.5">${t('mediana ' + fmtN(c.med))}</line>
     ${c.out.map(o => `<circle cx="${X(o)}" cy="${y}" r="4" fill="${o < c.lo ? COL_BAJO : COL_ALTO}" stroke="${o < c.lo ? '#a11' : '#9a7400'}" stroke-width="1.25">${t('atípico ' + (o < c.lo ? 'bajo ' : 'alto ') + fmtN(o))}</circle>`).join('')}
+    ${marca != null ? `<path d="M${X(marca) - 5} 1L${X(marca) + 5} 1L${X(marca)} 8Z" fill="#e8541e"></path><line x1="${X(marca)}" x2="${X(marca)}" y1="${y - 10}" y2="${y + 10}" stroke="#e8541e" stroke-width="3"><title>${esc(titulo)}: este cuartel ${fmtN(marca)}</title></line>` : ''}
     <text x="${pad}" y="${H - 1}" font-size="9" fill="#888">${fmtN(c.min)}</text>
     <text x="${W - pad}" y="${H - 1}" font-size="9" fill="#888" text-anchor="end">${fmtN(c.max)}</text>
   </svg>`;

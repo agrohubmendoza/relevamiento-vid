@@ -780,6 +780,22 @@ with sync_playwright() as p:
     pg.select_option('#uVar', ''); pg.select_option('#uUniR', 'kgha'); pg.wait_for_timeout(300)
     pg.locator('#uResu').scroll_into_view_if_needed()
     pg.screenshot(path=SC + 'resu.png')
+    # ---------- cuartil del cuartel por variedad y calidad (v2.36) ----------
+    pg.locator('#uMapa path[data-lote="L03"]').dispatch_event('click'); pg.wait_for_timeout(300)
+    check(pg.is_visible('#uFicha') and pg.is_hidden('#uResu'), 'cuartil: con un cuartel tocado se ve solo su ficha')
+    check('al menos 3 cuarteles de Syrah calidad A' in pg.text_content('#uFicha'), f"cuartil: con pocos cuarteles de la misma variedad y calidad lo avisa {pg.text_content('#uFicha')}")
+    pg.evaluate("""() => { [['X1', 1000], ['X2', 2000], ['X3', 4000]].forEach(([l, kg]) => {
+        vigentes.push({ finca: 'Santa Ana', lote: l, variedad: 'Syrah', superficie_ha: 1, activo: 'SI' });
+        pronos.items.push({ finca: 'Santa Ana', lote: l, kg_totales: kg, calidad: 'A', fecha_pronostico: '2026-12-10' }); });
+        vigentes.push({ finca: 'Santa Ana', lote: 'X4', variedad: 'Malbec', superficie_ha: 1, activo: 'SI' });
+        pronos.items.push({ finca: 'Santa Ana', lote: 'X4', kg_totales: 9000, calidad: 'A', fecha_pronostico: '2026-12-10' });
+        LS.set('uUni', 'kgha'); renderUbi(); }"""); pg.wait_for_timeout(300)
+    tx = pg.text_content('#uFicha')
+    check('Cuartil 3' in tx and 'Entre 4 cuarteles de Syrah calidad A' in tx and pg.locator('#uFicha .cj svg path').count() == 1,
+          f'cuartil: la ficha marca en qué cuartil cae entre los de su variedad y calidad {tx}')
+    pg.screenshot(path=SC + 'cuartil.png', full_page=True)
+    pg.click('#uFicha .x'); pg.wait_for_timeout(200)
+    check(pg.is_visible('#uResu'), 'cuartil: al cerrar la ficha vuelve la tarjeta de la finca')
     check(not errores, f'pronóstico: sin errores de JavaScript {errores}')
     b.close()
 

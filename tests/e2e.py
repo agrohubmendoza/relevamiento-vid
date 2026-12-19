@@ -780,6 +780,22 @@ with sync_playwright() as p:
     pg.select_option('#uVar', ''); pg.select_option('#uUniR', 'kgha'); pg.wait_for_timeout(300)
     pg.locator('#uResu').scroll_into_view_if_needed()
     pg.screenshot(path=SC + 'resu.png')
+    # ---------- peso de racimo estimado con racimos/m medidos (v2.37) ----------
+    ops = [{'qid': i + 1, 'op': 'alta', 'tabla': 'Equilibrio', 'id': f'pr-{i}', 'data': {'finca': 'Santa Ana', 'lote': 'L02', 'momento': 'Posraleo', 'unidad': 'Claro',
+            'fecha_medicion': '2026-12-05', 'mts_totales': 4, 'brotes_totales': 60, 'brotes_racimos': 30, 'racimos_totales': rac}} for i, rac in enumerate([40, 48, 44, 36, 52])]
+    ops.append({'qid': 9, 'op': 'alta', 'tabla': 'Equilibrio', 'id': 'pr-pre', 'data': {'finca': 'Santa Ana', 'lote': 'L02', 'momento': 'Prefloración', 'unidad': 'Claro',
+                'fecha_medicion': '2026-11-01', 'mts_totales': 4, 'brotes_totales': 60, 'chupones': 2, 'brotes_pitones': 5, 'brotes_racimos': 40, 'racimos_totales': 80}})
+    r = api({'action': 'sync', 'token': U, 'ops': ops})
+    check(all(x['ok'] for x in r['resultados']), f'peso de racimo: mediciones de racimos cargadas {r}')
+    pg.evaluate("bajarDatos('cosecha', true)"); pg.wait_for_timeout(1500)
+    pg.evaluate("LS.set('uUni', 'kgha')")
+    pg.locator('#uMapa path[data-lote="L02"]').dispatch_event('click'); pg.wait_for_timeout(400)
+    tx = pg.text_content('#uFicha')
+    check('Peso de racimo estimado' in tx and '227 g' in tx and '±17,8%' in tx and 'Posraleo · n = 5' in tx and '8.000 m' in tx and '88.000' in tx,
+          f'peso de racimo: kilos ÷ (racimos/m del último momento × metros de hilera), con el error de la media {tx}')
+    check(pg.locator('#uFicha .cj svg circle').count() >= 1 and '193' in tx and '277' in tx, 'peso de racimo: intervalo de confianza 95% con su marca')
+    pg.screenshot(path=SC + 'peso.png', full_page=True)
+    pg.click('#uFicha .x'); pg.wait_for_timeout(200)
     # ---------- cuartil del cuartel por variedad y calidad (v2.36) ----------
     pg.locator('#uMapa path[data-lote="L03"]').dispatch_event('click'); pg.wait_for_timeout(300)
     check(pg.is_visible('#uFicha') and pg.is_hidden('#uResu'), 'cuartil: con un cuartel tocado se ve solo su ficha')

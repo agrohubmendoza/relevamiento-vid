@@ -513,7 +513,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.32';
+const VERSION = '2.33';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -642,7 +642,7 @@ function irTab(t) {
   $$('.tab').forEach(x => x.classList.toggle('on', x.id === t));
   if (t === 'con') { renderConsulta(); autoDescarga(); cargarPoligonos(); refrescarVigentes(); }
   if (t === 'cola') renderCola();
-  if (t === 'ubi') { iniciarGPS(); cargarPoligonos(); refrescarVigentes(); renderUbi(); }
+  if (t === 'ubi') { iniciarGPS(); cargarPoligonos(); refrescarVigentes(uListaVieja()); renderUbi(); }
   pantallaEncendida(t === 'ubi');
 }
 
@@ -1497,6 +1497,8 @@ function uDibujar(cs, o) {
   if (cercaYo) zb.textContent = uVista === 'cerca' ? 'Ver finca entera' : 'Acercar a mi ubicación';
   uFicha();
 }
+/* Lista de cuarteles guardada con un servidor anterior al 2.28 (sin portainjerto ni distancias): se vuelve a pedir al entrar (v2.33) */
+const uListaVieja = () => Array.isArray(vigentes) && vigentes.length > 0 && !('portainjerto' in vigentes[0]);
 /* Ficha varietal del cuartel tocado en el mapa (datos de la plantación vigente) */
 function uFicha() {
   const box = $('#uFicha');
@@ -1505,17 +1507,27 @@ function uFicha() {
   if (!it) { uFichaK = ''; return box.classList.add('hide'); }
   const l = uInfoLote(it.finca, it.lote) || {}, n = v => Number(String(v == null ? '' : v).replace(',', '.')) || 0;
   const anio = n(l.anio_plantacion), edad = anio ? new Date().getFullYear() - anio : 0, dh = n(l.dist_hileras_m), dp = n(l.dist_plantas_m);
+  // sin el dato: "sin cargar en Lotes" si el servidor lo manda vacío; "—" si no llega (servidor viejo o lista vieja en el equipo)
+  const llega = 'portainjerto' in l, SIN = l.variedad ? (llega ? '(sin cargar en Lotes)' : '—') : '';
   const filas = [
-    ['Cultivo', l.cultivo], ['Variedad', l.variedad], ['Selección / clon', l.seleccion], ['Portainjerto', l.portainjerto],
+    ['Cultivo', l.cultivo], ['Variedad', l.variedad], ['Selección / clon', l.seleccion], ['Portainjerto', l.portainjerto || SIN],
     ['Año de plantación', anio ? `${anio} (${edad} año${edad === 1 ? '' : 's'})` : ''],
     ['Superficie', n(l.superficie_ha) ? uNum(l.superficie_ha) + ' ha' : ''],
-    ['Marco de plantación', dh && dp ? `${uNum(dh)} × ${uNum(dp)} m` : dh ? `${uNum(dh)} m entre hileras` : ''],
+    ['Marco de plantación', dh && dp ? `${uNum(dh)} × ${uNum(dp)} m` : dh ? `${uNum(dh)} m entre hileras` : SIN],
     ['Densidad', dh && dp ? Math.round(10000 / (dh * dp)).toLocaleString('es-AR') + ' plantas/ha' : ''],
     ['Estado', l.activo === 'NO' ? 'Inactivo' : l.variedad ? 'Activo' : 'Sin datos en este equipo']
   ].filter(x => x[1] !== undefined && x[1] !== null && String(x[1]) !== '');
   box.innerHTML = `<button type="button" class="x" aria-label="Cerrar">×</button><h3>Cuartel ${esc(it.lote)} <small style="color:var(--mut);font-weight:400">· Finca ${esc(it.finca)}</small></h3>`
-    + `<table>${filas.map(x => `<tr><td>${esc(x[0])}</td><td><b>${esc(String(x[1]))}</b></td></tr>`).join('')}</table>`;
+    + `<table>${filas.map(x => `<tr><td>${esc(x[0])}</td><td>${/^[(—]/.test(String(x[1])) ? `<span style="color:var(--mut)">${esc(String(x[1]))}</span>` : `<b>${esc(String(x[1]))}</b>`}</td></tr>`).join('')}</table>`
+    + (l.variedad && !llega ? `<p id="uFichaAv" style="font-size:12px;color:#8a5a00;margin:6px 0 0">Portainjerto y marco no llegan: la planilla tiene un servidor anterior a la versión 2.28, o este equipo tiene la lista vieja. `
+      + `<button type="button" class="btn sec sm" id="uFichaAct">Actualizar datos</button></p>` : '');
   box.querySelector('.x').onclick = () => { uFichaK = ''; renderUbi(); };
+  const ba = box.querySelector('#uFichaAct');
+  if (ba) ba.onclick = async () => {
+    if (!navigator.onLine) return toast('Sin señal: probá de nuevo con señal', 3000);
+    ba.disabled = true; await refrescarVigentes(true); renderUbi();
+    if (uListaVieja()) toast('El servidor todavía no manda portainjerto ni marco: revisá que el Code.gs nuevo esté implementado (Nueva versión)', 6000);
+  };
   box.classList.remove('hide');
 }
 /* Zoom a mano: el recuadro calculado (uBase) se achica / agranda por uZ y se corre uPan metros */

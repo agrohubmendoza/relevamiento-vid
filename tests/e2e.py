@@ -647,6 +647,12 @@ with sync_playwright() as p:
     pg.click('#uZoom'); pg.wait_for_timeout(300)
     pg.locator('#uMapa path[data-lote="L02"]').dispatch_event('click'); pg.wait_for_timeout(300)
     check(pg.is_visible('#uFicha') and 'L02' in pg.text_content('#uFicha') and 'Variedad' in pg.text_content('#uFicha'), 'ubicación: tocar un cuartel muestra su ficha varietal')
+    check('Portainjerto' in pg.text_content('#uFicha') and 'Marco' in pg.text_content('#uFicha') and pg.locator('#uFichaAv').count() == 0,
+          'ubicación: la ficha muestra portainjerto y marco (aunque falten en Lotes)')
+    pg.evaluate("vigentes = vigentes.map(({portainjerto, dist_hileras_m, dist_plantas_m, ...r}) => r); renderUbi()"); pg.wait_for_timeout(200)
+    check(pg.is_visible('#uFichaAv'), 'ubicación: con un servidor o una lista vieja avisa que no llegan portainjerto y marco')
+    pg.click('#uFichaAct'); pg.wait_for_timeout(1500)
+    check(pg.locator('#uFichaAv').count() == 0 and not pg.evaluate('uListaVieja()'), 'ubicación: "Actualizar datos" vuelve a pedir la lista al servidor')
     pg.click('#uFicha .x'); pg.wait_for_timeout(200)
     check(pg.is_hidden('#uFicha'), 'ubicación: la ficha se cierra')
     vs = pg.eval_on_selector_all('#uVar option', 'o => o.map(x => x.value).filter(Boolean)')

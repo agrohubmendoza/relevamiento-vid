@@ -812,6 +812,13 @@ with sync_playwright() as p:
     pg.screenshot(path=SC + 'cuartil.png', full_page=True)
     pg.click('#uFicha .x'); pg.wait_for_timeout(200)
     check(pg.is_visible('#uResu'), 'cuartil: al cerrar la ficha vuelve la tarjeta de la finca')
+    # ---------- mapa pintado por cuartil del rendimiento (v2.38) ----------
+    fills = pg.evaluate("""() => Object.fromEntries([...document.querySelectorAll('#uMapa path')].map(p => [p.dataset.lote, p.getAttribute('fill')]))""")
+    check(fills.get('L03') == '#f2c500' and fills.get('L01') == '#2b5fb4' and fills.get('L02') == '#2b5fb4' and pg.is_visible('#uCuaLey'),
+          f'mapa: cada cuartel con el color de su cuartil (rojo, amarillo, verde, azul) y leyenda {fills}')
+    pg.select_option('#uCal', 'Premium'); pg.wait_for_timeout(300)
+    check(pg.is_hidden('#uCuaLey'), 'mapa: con menos de 3 cuarteles en la selección no pinta por cuartil')
+    pg.select_option('#uCal', ''); pg.wait_for_timeout(200)
     check(not errores, f'pronóstico: sin errores de JavaScript {errores}')
     b.close()
 

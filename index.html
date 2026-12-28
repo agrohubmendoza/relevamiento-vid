@@ -87,6 +87,7 @@ details>div{padding:0 10px 10px}
 #uFicha{position:relative;background:#fff;border:1px solid #ccd;border-left:5px solid #1f6fd1;border-radius:10px;padding:8px 34px 8px 12px;margin:8px 0;font-size:14px}
 #uFicha h4{margin:10px 0 4px;font-size:15px;color:var(--v);border-top:1px solid #e3e3e3;padding-top:8px}#uFicha select{padding:4px 6px;font-size:14px;width:auto;margin-top:2px}#uFicha .nota{font-size:12px;color:var(--mut);margin:4px 0 0}
 #uFicha h3{margin:0 0 4px;font-size:17px;color:var(--v)}#uFicha table{border-collapse:collapse;width:100%}#uFicha td{padding:2px 0;vertical-align:top}#uFicha td:first-child{color:var(--mut);width:42%}
+#uCuaLey{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;margin:4px 0 2px;color:#333}#uCuaLey i{display:inline-block;width:14px;height:10px;margin-right:4px;vertical-align:-1px;border:1px solid #555}
 #uResu{background:#fff;border:1px solid #ccd;border-left:5px solid var(--v);border-radius:10px;padding:8px 12px;margin:8px 0;font-size:14px}#uResu h3{margin:0;font-size:16px;color:var(--v)}#uResu .sub{font-size:13px;color:#1f4f99;margin:0 0 4px}#uResu table{border-collapse:collapse;width:100%}#uResu td{padding:2px 0;vertical-align:top}#uResu td:first-child{color:var(--mut);width:42%}#uResu select{padding:4px 6px;font-size:14px;width:auto}#uResu .nota{font-size:12px;color:var(--mut);margin:4px 0 0}#uResu .cj{margin-top:6px;border-top:1px solid #e3e3e3;padding-top:6px}#uResu .cj svg{width:100%;height:auto;display:block}#uResu .q{font-size:12px;color:var(--mut)}
 #uFicha .cj{margin-top:6px;border-top:1px solid #e3e3e3;padding-top:6px}#uFicha .cj svg{width:100%;height:auto;display:block}#uFicha .q{font-size:12px;color:var(--mut)}
 #uFicha .x{position:absolute;right:6px;top:4px;border:0;background:none;font-size:22px;color:#888;cursor:pointer}
@@ -295,6 +296,7 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
   <div id="uFilC" class="uSel hide"><label for="uCal">Calidad</label><select id="uCal"><option value="">Todas</option></select></div>
   <div id="uVarLey" class="hide"></div>
   <div id="uMapaBox"><svg id="uMapa" xmlns="http://www.w3.org/2000/svg"></svg><div id="uN">▲<br>N</div><button class="btn sec sm hide" type="button" id="uZoom">Ver finca entera</button><div id="uZm"><button type="button" id="uMas" aria-label="Acercar">+</button><button type="button" id="uMenos" aria-label="Alejar">−</button></div></div>
+  <div id="uCuaLey" class="hide"></div>
   <div id="uAcc"></div>
   <div id="uFicha" class="hide"></div>
   <div id="uResu" class="hide"></div>
@@ -526,7 +528,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.37';
+const VERSION = '2.38';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -1487,15 +1489,32 @@ function uDibujar(cs, o) {
   const aqui = o && o.dentro, prox = o && o.cerca;
   const d = c => c.rs.map(r => 'M' + r.map(p => { const q = S(p); return q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join('L') + 'Z').join('');
   // con variedad buscada: azul = de esa variedad, borde punteado = el resto; el cuartel propio conserva el borde bordó y el tocado, borde negro
+  // color por cuartil del rendimiento (v2.38): con 3 o más cuarteles (como la caja) de la selección con pronóstico
+  const uU = LS.get('uUni', 'kgha'), SP = uSeleccion(cs.length ? cs[0].it.finca : '', uU), clase = new Map();
+  let cq = null;
+  if (SP.vals.length >= 3) { cq = caja(SP.vals.map(x => x.v)); SP.vals.forEach(x => clase.set(x.k, uClase(x.v, cq))); }
+  const kC = c => UP(c.it.finca) + '|' + UP(c.it.lote), enSel = c => !c.inactivo && (!filtro || coincide(c));
+  const ley = $('#uCuaLey');
+  if (cq) {
+    const f = x => fmtMil(x, DEC_U[uU]), lim = [cq.min, cq.q1, cq.med, cq.q3, cq.max];
+    ley.innerHTML = `<span><b>${REN_U[uU]}</b>:</span>` + U_COLS.map((col, i) => `<span><i style="background:${col}"></i>${f(lim[i])} – ${f(lim[i + 1])}</span>`).join('')
+      + `<span><i style="background:#fff"></i>sin pronóstico</span>`;
+    ley.title = U_COL_TXT.join(' · ');
+  }
+  ley.classList.toggle('hide', !cq);
+  if (cq) $('#uVarLey i') && ($('#uVarLey i').style.display = 'none');
   const relleno = c => filtro ? (coincide(c) ? 'fill="#1f6fd1" fill-opacity=".55"' : 'fill="none"') : null;
   const estilo = c => {
     const fichaC = uFichaK === UP(c.it.finca) + '|' + UP(c.it.lote);
     let st;
-    if (filtro) st = relleno(c) + (coincide(c) ? ' stroke="#1f4f99" stroke-width="2"' : ' stroke="#8a8a8a" stroke-width="1.2" stroke-dasharray="5 4"');
+    if (cq) st = clase.has(kC(c)) ? `fill="${U_COLS[clase.get(kC(c))]}" fill-opacity=".8" stroke="#333" stroke-width="1.5"`
+      : enSel(c) ? 'fill="#fff" fill-opacity=".75" stroke="#5f7d4a" stroke-width="1.5"'
+      : 'fill="none" stroke="#8a8a8a" stroke-width="1.2" stroke-dasharray="5 4"';
+    else if (filtro) st = relleno(c) + (coincide(c) ? ' stroke="#1f4f99" stroke-width="2"' : ' stroke="#8a8a8a" stroke-width="1.2" stroke-dasharray="5 4"');
     else st = c === aqui ? 'fill="#5b2a3c" fill-opacity=".3" stroke="#5b2a3c" stroke-width="3"'
       : c.inactivo ? 'fill="none" stroke="#9a9a9a" stroke-width="1" stroke-dasharray="4 3"'
       : c === prox ? 'fill="#e69500" fill-opacity=".2" stroke="#b77400" stroke-width="2.5"' : 'fill="#fff" fill-opacity=".75" stroke="#5f7d4a" stroke-width="1.5"';
-    if (filtro && c === aqui) st = st.replace(/ stroke="[^"]*" stroke-width="[^"]*"( stroke-dasharray="[^"]*")?/, ' stroke="#5b2a3c" stroke-width="3.5"');
+    if ((filtro || cq) && c === aqui) st = st.replace(/ stroke="[^"]*" stroke-width="[^"]*"( stroke-dasharray="[^"]*")?/, ' stroke="#5b2a3c" stroke-width="3.5"');
     if (fichaC) st = st.replace(/ stroke="[^"]*" stroke-width="[^"]*"( stroke-dasharray="[^"]*")?/, ' stroke="#000" stroke-width="3.5"');
     return st;
   };
@@ -1757,16 +1776,26 @@ $('#bProCargar').onclick = async () => {
   } catch (err) { $('#proRes').innerHTML = `<p style="color:var(--bad)">${esc(err.message || err)}</p>`; b.disabled = false; }
 };
 
+/* Selección del pronóstico (v2.38): cuarteles activos de la finca, filtrados por variedad y calidad, y el rendimiento de cada uno
+   en la unidad elegida. La usan la tarjeta resumen (caja) y el mapa (color por cuartil: rojo < Q1 < amarillo < mediana < verde < Q3 < azul) */
+const U_COLS = ['#d73027', '#f2c500', '#2e9e44', '#2b5fb4'], U_COL_TXT = ['mín. – Q1', 'Q1 – mediana', 'mediana – Q3', 'Q3 – máx.'];
+function uSeleccion(finca, u) {
+  const ls = finca ? (Array.isArray(vigentes) ? vigentes : []).filter(l => UP(l.finca) === UP(finca) && l.activo !== 'NO' && uHabil(l.finca)) : [];
+  const conPro = ls.filter(l => proDe(l.finca, l.lote));
+  const sel = ls.filter(l => (!uVarSel || UP(l.variedad) === UP(uVarSel)) && (!uCalSel || UP((proDe(l.finca, l.lote) || {}).calidad) === UP(uCalSel)));
+  const xs = sel.map(l => ({ l, pr: proDe(l.finca, l.lote) })).filter(x => x.pr && String(x.pr.kg_totales).trim() !== '');
+  const vals = xs.map(x => ({ lote: x.l.lote, k: UP(x.l.finca) + '|' + UP(x.l.lote), v: rindeU(x.pr, x.l, u) })).filter(x => x.v != null && isFinite(x.v)).sort((a, b) => a.v - b.v);
+  return { ls, conPro, sel, xs, vals };
+}
+const uClase = (v, c) => v <= c.q1 ? 0 : v <= c.med ? 1 : v <= c.q3 ? 2 : 3;
+
 /* Resumen del pronóstico de la finca dibujada (v2.35): con variedad y/o calidad elegidas, solo esos cuarteles.
    Total y rendimiento medio ponderado (Σ kg / Σ ha o Σ plantas) en la unidad elegida + diagrama de cajas del rendimiento por cuartel */
 function uResumen(finca) {
   const box = $('#uResu'), u = LS.get('uUni', 'kgha');
   if (uFichaK) { box.dataset.h = ''; return box.classList.add('hide'); }     // con un cuartel tocado se ve solo su ficha
-  const ls = finca ? (Array.isArray(vigentes) ? vigentes : []).filter(l => UP(l.finca) === UP(finca) && l.activo !== 'NO' && uHabil(l.finca)) : [];
-  const conPro = ls.filter(l => proDe(l.finca, l.lote));
+  const { conPro, sel, xs, vals } = uSeleccion(finca, u);
   if (!conPro.length) { box.dataset.h = ''; return box.classList.add('hide'); }
-  const sel = ls.filter(l => (!uVarSel || UP(l.variedad) === UP(uVarSel)) && (!uCalSel || UP((proDe(l.finca, l.lote) || {}).calidad) === UP(uCalSel)));
-  const xs = sel.map(l => ({ l, pr: proDe(l.finca, l.lote) })).filter(x => x.pr && String(x.pr.kg_totales).trim() !== '');
   const kg = xs.reduce((a, x) => a + numL(x.pr.kg_totales), 0), haT = sel.reduce((a, l) => a + numL(l.superficie_ha), 0);
   const conSup = xs.filter(x => numL(x.l.superficie_ha)), haP = conSup.reduce((a, x) => a + numL(x.l.superficie_ha), 0);
   const conPl = xs.filter(x => plantasDe(x.pr, x.l)), pl = conPl.reduce((a, x) => a + plantasDe(x.pr, x.l), 0);
@@ -1780,7 +1809,6 @@ function uResumen(finca) {
   const calTxt = !uCalSel && Object.keys(porCal).length > 1 && kg ? Object.entries(porCal).sort((a, b) => b[1] - a[1])
     .map(([k, v]) => `<b>${esc(k)}</b> ${fmtMil(v / KG_U[u === 'kgpl' ? 'kgha' : u])} ${TOT_U[u]} (${Math.round(v / kg * 100)}%)`).join('<br>') : '';
   // diagrama de cajas: rendimiento de cada cuartel en la unidad elegida
-  const vals = xs.map(x => ({ lote: x.l.lote, v: rindeU(x.pr, x.l, u) })).filter(x => x.v != null && isFinite(x.v)).sort((a, b) => a.v - b.v);
   let cj = '';
   if (vals.length >= 3) {
     const c = caja(vals.map(x => x.v)), f = x => fmtMil(x, DEC_U[u]);
@@ -1808,7 +1836,7 @@ function uResumen(finca) {
   box.classList.remove('hide');
   if (box.dataset.h === html) return;        // el GPS redibuja seguido: no cerrar el selector de unidad
   box.dataset.h = html; box.innerHTML = html;
-  const su = box.querySelector('#uUniR'); if (su) su.onchange = () => { LS.set('uUni', su.value); uFicha(); uResumen(finca); };
+  const su = box.querySelector('#uUniR'); if (su) su.onchange = () => { LS.set('uUni', su.value); renderUbi(); };
 }
 const uListaVieja = () => Array.isArray(vigentes) && vigentes.length > 0 && !('portainjerto' in vigentes[0]);
 /* Ficha varietal del cuartel tocado en el mapa (datos de la plantación vigente) */

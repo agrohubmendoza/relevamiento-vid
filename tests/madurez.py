@@ -1,5 +1,5 @@
 """
-Pruebas del seguimiento de madurez (v2.39) contra el simulador local. Independiente de e2e.py: puede correr a la vez en otro puerto.
+Pruebas del seguimiento de madurez (v2.39) y de la proyección a 14 días (v2.40) contra el simulador local. Independiente de e2e.py: puede correr a la vez en otro puerto.
     node tests/simulador.js 8791 &
     python tests/madurez.py 8791 [carpeta para capturas]
 """
@@ -177,6 +177,48 @@ with sync_playwright() as p:
     check(pg.evaluate("[convertir(conv.items[0], 9, 1), convertir(conv.items[0], 31, 1), convertir(conv.items[0], 10, 1), convertir(conv.items[0], 30, 2)]") == ['', '', 5.5, 17], 'conversión: fuera del rango de la tabla no convierte')
     pg.set_input_files('#cnvFile', {'name': 'mala.csv', 'mimeType': 'text/csv', 'buffer': 'brix;baume\n20;11\n20;12\n'.encode()}); pg.wait_for_timeout(200)
     check('repetido' in pg.text_content('#cnvPrev') and pg.evaluate("document.querySelector('#bCnvCargar').disabled"), 'conversión: rechaza un archivo con Brix repetidos')
+
+    # ---------- proyección a 14 días (v2.40) ----------
+    pg.select_option('#cInd', 'brix'); pg.wait_for_timeout(200)
+    check(pg.is_hidden('#cCalD'), 'calidad: sin pronóstico de cosecha cargado el filtro no aparece')
+    tx = pg.inner_text('.madPro')
+    check(pg.locator('.madPro').count() == 1 and 'Malbec' in tx and (domingo + dt.timedelta(14)).strftime('%d/%m') in tx and pg.locator('#madProV').count() == 1, f'proyección: finca + variedad a 7 y 14 días de la última muestra {tx!r}')
+    pg.select_option('#cInd', 'alcohol'); pg.wait_for_timeout(200)
+    check('% vol' in pg.inner_text('.madPro') and pg.locator('#madProV').count() == 1, 'proyección: alcohol sale del Brix con la tabla')
+    pg.select_option('#cInd', 'peso_racimo_g'); pg.wait_for_timeout(200)
+    check(pg.locator('.madPro').count() == 0, 'proyección: peso de racimo no se proyecta')
+    pg.select_option('#cInd', 'brix'); pg.select_option('#cVar', 'Syrah'); pg.wait_for_timeout(200)
+    check('sin proyección' in pg.inner_text('.madPro') and pg.locator('#madProV').count() == 0, 'proyección: con pocas muestras no se genera')
+    pg.select_option('#cVar', 'Malbec'); pg.select_option('#cLote', 'M1'); pg.wait_for_timeout(200)
+    check(pg.locator('.madPro').count() == 2 and 'Cuartel M1' in pg.inner_text('.madPro >> nth=0') and pg.locator('#madProL').count() == 1
+          and pg.locator('#madTab tr').count() == 7 and len(pg.get_attribute('#madLinL', 'points').split()) == 5, 'cuartel: su curva y su proyección, con las cajas de la variedad atrás')
+    foto('cuartel')
+    pg.select_option('#cVar', ''); pg.select_option('#cLote', 'M1'); pg.wait_for_timeout(200)
+    check('Malbec' in pg.inner_text('#madG h4') and pg.locator('#madTab tr').count() == 7, 'cuartel: sin variedad elegida usa la del cuartel')
+    pg.select_option('#cLote', 'M5'); pg.wait_for_timeout(200)
+    check('Sin muestras' in pg.inner_text('#cResumen'), 'cuartel: sin muestras lo dice')
+    pg.select_option('#cLote', ''); pg.select_option('#cVar', 'Malbec')
+    r = api(J, 'pronosticos_guardar', filas=[{'finca': 'Santa Ana', 'lote': l, 'fecha_pronostico': F(hoy), 'kg_totales': 1000, 'calidad': k} for l, k in (('M1', '10'), ('M2', '10'), ('M3', '9'), ('M4', '9'))])
+    check(r.get('guardados') == 4, f'base: pronóstico de cosecha {r}')
+    pg.evaluate('cargarPronosticos(true)'); pg.wait_for_timeout(600)
+    check(pg.is_visible('#cCal') and pg.eval_on_selector_all('#cCal option', 'o => o.map(x => x.value)') == ['', '9', '10'], 'calidad: el filtro aparece con el pronóstico cargado')
+    pg.select_option('#cCal', '9'); pg.wait_for_timeout(200)
+    check(pg.eval_on_selector_all('#cLote option', 'o => o.map(x => x.value)') == ['', 'M3', 'M4'] and 'calidad 9' in pg.inner_text('.madPro') and est()['M1'] == 'fuera' and est()['M4'] == 'rojo'
+          and pg.locator('#madTab tr').last.locator('td').nth(1).text_content() == '1', 'calidad: gráfico, proyección, mapa y lotes solo con los cuarteles de esa calidad')
+    foto('calidad')
+    pg.select_option('#cTabla', 'Equilibrio'); check(pg.is_hidden('#cCalD') and pg.input_value('#cCal') == '', 'calidad: solo en Madurez')
+    pg.select_option('#cTabla', 'Madurez'); pg.select_option('#cFinca', 'Santa Ana'); pg.select_option('#cVar', 'Malbec'); pg.wait_for_timeout(200)
+    # modelo: recupera una curva conocida, la tasa baja al acercarse a la meseta y la meseta se corrige con muestras nuevas
+    m = pg.evaluate("""() => { const f = (A, k, n) => [0, 1, 2, 3].map(l => Array.from({ length: n }, (_, i) => [i * 7, A - (A - 15 - l * .5) * Math.exp(-k * i)]));
+        const a = proyMad('brix', f(24, .35, 6)), b = proyMad('brix', f(28, .3, 3)), c = proyMad('brix', f(28, .3, 7)), t = proyMad('acidez_total', [[[0, 18], [7, 14.2], [14, 11.5], [21, 9.6]]]);
+        return { A: a.A, x14: a.v(14), real: 24 - (24 - 15.75) * Math.exp(-.35 * 7), t1: a.v(7) - a.v(0), t2: a.v(14) - a.v(7), est: a.est, b: b.A, c: c.A, at: [t.v(0), t.v(14), t.est],
+          dos: proyMad('brix', [[[0, 18], [14, 21]]]).falta, seguidas: proyMad('brix', [[[0, 18], [3, 19], [6, 20]]]).falta }; }""")
+    check(abs(m['A'] - 24) < .8 and abs(m['x14'] - m['real']) < .3 and m['t1'] > m['t2'] > 0 and m['est'] == 'meseta', f'modelo: recupera la meseta y se frena {m}')
+    check(m['b'] < m['c'] and abs(m['c'] - 28) < 1 and m['at'][1] < m['at'][0] and m['dos'] and m['seguidas'], 'modelo: la meseta se corrige con cada muestra, la acidez baja y exige 3 fechas en 10 días')
+    m = pg.evaluate("""() => { const v = espejo.Madurez, viejas = [0, 1, 2, 3].map(i => ({ id: 'v' + i, finca: 'Santa Ana', lote: 'M1', variedad: 'Malbec', cultivo: 'Vid', empresa: 'Bodega Aranjuez', en_cosecha: false,
+        fecha_medicion: diaISO(diaN(v[0].fecha_medicion) - 365 + i * 7), brix: 10 })), antes = $('.madPro').innerText; espejo.Madurez = [...v, ...viejas]; renderConsulta();
+        const desp = $('.madPro').innerText, n = $$('#madTab tr').length; espejo.Madurez = v; renderConsulta(); return [antes === desp, n]; }""")
+    check(m == [True, 7], f'cosechas: las de otros años no entran en el gráfico ni en la proyección {m}')
 
     # ---------- editar, baja y Excel ----------
     pg.select_option('#cInd', 'brix'); pg.locator('#cLista [data-editar]').first.click(); pg.wait_for_timeout(300)

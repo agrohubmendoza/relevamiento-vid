@@ -124,6 +124,8 @@ details>div{padding:0 10px 10px}
 .madP rect.h{cursor:pointer;fill:transparent}.madP rect.h.on{fill:rgba(31,111,209,.10)}
 #madTip{font-size:13px;min-height:36px;margin-top:4px;color:var(--tx)}
 .madG details{border:0;margin:4px 0 0}.madG details>summary{padding:4px 0;font-size:13px}.madG details>div{padding:0}
+.madPro{background:#fff;border:1px dashed #1f6fd1;border-radius:10px;padding:8px 12px;margin:8px 0;font-size:14px}.madPro .t{font-size:13px;color:var(--mut)}
+.madPro table{width:100%;border-collapse:collapse;margin:4px 0}.madPro td{width:50%;padding:0;border:0;text-align:left}.madPro td b{display:block;font-size:20px;color:#1f6fd1;line-height:1.25}.madPro td small{display:block;color:var(--mut)}
 .madRojo{background:#fdecec;border:1px solid var(--bad);color:#8a1c1c;border-radius:8px;padding:6px 10px;font-size:13px;margin:8px 0}
 /* Franja MODO PRUEBA (solo con el servidor de prueba) */
 body.prueba{--pb:26px;padding-top:var(--pb)}
@@ -415,6 +417,7 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
       <div><label>Cultivo</label><select id="cCul"></select></div>
       <div><label>Variedad</label><select id="cVar"></select></div>
       <div><label>Selección</label><select id="cSel"></select></div>
+      <div id="cCalD" class="hide"><label>Calidad (pronóstico)</label><select id="cCal"></select></div>
       <div><label>Lote</label><select id="cLote"></select></div>
       <div><label id="lblCSub">Fase</label><select id="cSub"></select></div>
       <div id="cIndD"><label id="lblCInd">Indicador</label><select id="cInd"></select></div>
@@ -591,7 +594,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.39';
+const VERSION = '2.40';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -1722,6 +1725,7 @@ function cargarPronosticos(forzar) {
   if (!ses || !ses.token || !navigator.onLine || cargandoPro || (!forzar && Date.now() - (pronos.fecha || 0) < AUTO_MIN)) return cargandoPro;
   cargandoPro = api('pronosticos').then(j => {
     pronos = { fecha: Date.now(), items: j.pronosticos || [] }; LS.set('pronos', pronos);
+    if ($('#con').classList.contains('on') && $('#cTabla').value === 'Madurez') renderConsulta();
     if ($('#ubi').classList.contains('on')) renderUbi();
   }).catch(() => { }).finally(() => { cargandoPro = null; });
   return cargandoPro;
@@ -1970,69 +1974,143 @@ function datosMadurez(rows) {
 }
 const media = v => v.reduce((a, b) => a + b, 0) / v.length;
 let madGrupos = [], madPar = null;
-function madurezHTML(d, finca, variedad, sel) {
+/* ---- Proyección a 14 días (v2.40) ----
+   Usa SOLO las muestras de la cosecha graficada. La tasa baja a medida que el valor se acerca a la meseta A: x(t+h) = A + (x − A)·e^(−k·h) (h en
+   semanas). A y k se ajustan con los pares de muestras consecutivas de cada cuartel y se corrigen solos con cada muestra nueva. Con pocos
+   pares manda una referencia fija (ref: meseta, su desvío y k por semana), igual para todas las variedades, que pierde peso al sumar datos.
+   err = error que no se supera en 8 de cada 10 casos a 7 y 14 días: [cuartel, finca + variedad], medido con cuatro cosechas. */
+const MOD_MAD = {
+  brix: { lim: [18, 30], ref: [25, 2.5, .3], s: 1, err: [[1.4, 1.5], [1.1, 1.3]], tasa: [1, .5] },
+  acidez_total: { lim: [2.5, 9], ref: [5.5, 1.5, .3], s: 1.2, err: [[1.2, 1.3], [.9, 1.1]], tasa: [1, .5] },
+  ph: { lim: [3.2, 4.2], ref: [3.8, .25, .14], s: .1, err: [[.12, .15], [.1, .11]], tasa: [.08, .04] } };
+const PRO_FECHAS = 3, PRO_DIAS = 10, PRO_VIVO = 10;    // mínimo de fechas y de días entre la primera y la última; cuarteles muestreados en los últimos 10 días
+function ajusteMad(k, pares) {                         // pares: [x0, x1, días] → [meseta, k por semana] (pérdida robusta soft-L1)
+  const m = MOD_MAD[k], sd = m.s * 1.2, [A0, sA, k0] = m.ref, rho = z => 2 * (Math.sqrt(1 + z * z) - 1), L = [Math.log(.05), Math.log(.9)];
+  const costo = (A, q) => { const kk = Math.exp(q); return pares.reduce((a, [x0, x1, h]) => a + rho((A + (x0 - A) * Math.exp(-kk * h / 7) - x1) / sd), rho((A - A0) / sA) + rho((q - Math.log(k0)) / .4)); };
+  let dA = (m.lim[1] - m.lim[0]) / 24, dq = (L[1] - L[0]) / 18, mej = [Infinity];
+  const probar = (A, q) => { if (A < m.lim[0] || A > m.lim[1] || q < L[0] || q > L[1]) return; const c = costo(A, q); if (c < mej[0]) mej = [c, A, q]; };
+  for (let i = 0; i <= 24; i++) for (let j = 0; j <= 18; j++) probar(m.lim[0] + i * dA, L[0] + j * dq);
+  for (let v = 0; v < 8; v++) { const [, A, q] = mej; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) probar(A + i * dA / 2, q + j * dq / 2); dA /= 2; dq /= 2; }
+  return [mej[1], Math.exp(mej[2])];
+}
+function proyMad(k, series) {                          // series: una por cuartel, [[día, valor]…] en orden. Sin muestras suficientes → { falta }
+  const dias = [...new Set(series.flatMap(s => s.map(p => p[0])))].sort((a, b) => a - b), T = dias[dias.length - 1], nf = dias.length;
+  const pares = series.flatMap(s => s.slice(1).map((p, i) => [s[i][1], p[1], p[0] - s[i][0]]));
+  if (nf < PRO_FECHAS || T - dias[0] < PRO_DIAS || pares.length < PRO_FECHAS - 1) return { falta: true, nf };
+  const [A, kk] = ajusteMad(k, pares), ult = series.map(s => s[s.length - 1]).filter(p => T - p[0] <= PRO_VIVO);
+  const v = h => cuantil(ult.map(([d, x]) => A + (x - A) * Math.exp(-kk * (T - d + h) / 7)).sort((a, b) => a - b), .5);
+  const sent = k === 'acidez_total' ? -1 : 1, tasa = sent * (v(14) - v(0)) / 2, [t1, t2] = MOD_MAD[k].tasa;
+  return { T, A, k: kk, nf, n: ult.length, v, tasa, est: tasa >= t1 ? 'sigue' : tasa >= t2 ? 'frena' : 'meseta' };
+}
+const aBrix = k => ['baume', 'alcohol'].includes(k) ? 'brix' : k;      // Baumé y alcohol se proyectan en Brix y se convierten con la tabla
+function seriesMad(rs, k) {                            // una serie por cuartel: [[día, media de las muestras de ese día]…]
+  const m = new Map();
+  rs.filter(r => r.plantacion_actual !== false).forEach(r => { const x = n_(r[k]); if (x === '') return; const L = UP(r.finca) + '|' + UP(r.lote), f = diaN(r.fecha_medicion); if (!m.has(L)) m.set(L, new Map()); const o = m.get(L); o.set(f, [...(o.get(f) || []), x]); });
+  return [...m.values()].map(o => [...o].map(([f, v]) => [f, media(v)]).sort((a, b) => a[0] - b[0]));
+}
+function proyDe(rs, k, cuartel) {                      // null = parámetro sin proyección; pts = [[día, valor, mín, máx]…] en la unidad mostrada
+  const q = aBrix(k); if (!MOD_MAD[q]) return null;
+  const ss = seriesMad(rs, q); if (!ss.length) return { falta: true, nf: 0 };
+  const p = proyMad(q, ss); if (p.falta) return p;
+  const r0 = rs[0], lc = loteCat(r0.finca, r0.lote), t = q === k ? null : tablaConv(r0.empresa || lc.empresa || (ses && ses.perfil.empresa) || '', r0.cultivo || lc.cultivo);
+  const cv = x => q === k ? x : convertir(t, Math.round(x * 1000) / 1000, k === 'baume' ? 1 : 2), e = MOD_MAD[q].err[cuartel || p.n < 3 ? 0 : 1];
+  p.pts = [];
+  for (let h = 0; h <= 14; h++) {
+    const x = p.v(h), m = h <= 7 ? e[0] * h / 7 : e[0] + (e[1] - e[0]) * (h - 7) / 7, z = [cv(x), cv(x - m), cv(x + m)];
+    if (z.some(v => v === '')) break;                  // fuera del rango de la tabla de conversión
+    p.pts.push([p.T + h, ...z]);
+  }
+  p.meseta = p.est === 'sigue' ? '' : cv(p.A);
+  return p;
+}
+const MAD_EST = { sigue: ['↗', 'Sigue subiendo', '↘', 'Sigue bajando'], frena: ['↗', 'Se está frenando', '↘', 'Se está frenando'], meseta: ['→', 'Tiende a la meseta', '→', 'Tiende a la meseta'] };
+function proyHTML(p, quien, k, u) {
+  const un = u ? ' ' + u : '', f1 = x => fmtMad(k, x);
+  if (p.falta) return `<div class="madPro"><b>${quien}</b>: sin proyección. Hacen falta al menos ${PRO_FECHAS} fechas de muestreo en ${PRO_DIAS} días o más${p.nf ? ` (hay ${p.nf})` : ''}.</div>`;
+  const e = MAD_EST[p.est], b = k === 'acidez_total' ? 2 : 0, en = h => { const z = p.pts[h]; return z ? `<td><small>${h} días · ${fDMA(diaISO(z[0])).slice(0, 5)}</small><b>${f1(z[1])}${un}</b><small>${f1(z[2])} a ${f1(z[3])}</small></td>` : `<td><small>${h} días</small><b>—</b><small>fuera de la tabla de conversión</small></td>`; };
+  return `<div class="madPro" data-est="${p.est}"><div class="t">Proyección · <b>${quien}</b></div><table><tr>${en(7)}${en(14)}</tr></table>
+    <div class="d"><b>${e[b]} ${e[b + 1]}</b>${p.meseta !== '' ? ` · meseta estimada hoy ${f1(p.meseta)}${un}` : ' · meseta todavía no definida'}<br><small>${p.nf} fechas de esta cosecha${p.n > 1 ? ` · mediana de ${p.n} cuarteles` : ''}</small></div></div>`;
+}
+let madLote = null;                                    // cuartel elegido: { lote, pts: [[día, valor]…] }
+function madurezHTML(d, finca, variedad, sel, dg = d, lote = '', cal = '') {
   // parámetros: Baumé y alcohol solo si la selección tiene tabla de conversión
   const disp = PARS_MAD.filter(([k]) => !['baume', 'alcohol'].includes(k) || d.rs.some(r => n_(r[k]) !== '')), si = $('#cInd');
   const antes = si.dataset.t === 'm' ? si.value : si.dataset.par || 'brix';
   si.innerHTML = disp.map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join(''); si.dataset.t = 'm';
   si.value = disp.some(p => p[0] === antes) ? antes : 'brix'; si.dataset.par = si.value;
   const [k, t, u] = madPar = disp.find(p => p[0] === si.value), un = u ? ' ' + u : '';
-  madGrupos = [];
+  madGrupos = []; madLote = null;
   if (!d.rs.length) return '<div class="madCard"><div class="d">Sin muestras de madurez en la selección.</div></div>';
   let h = '';
   // cuarteles de la selección sin muestra en la semana (los mismos que van en rojo en el mapa)
   const rojos = finca ? sel.filter(l => !d.conSem.has(UP(l.lote))) : [];
   if (rojos.length) h += `<div class="madRojo"><b>Sin muestra en la semana</b> del lunes ${fDMA(d.lun)} al domingo ${fDMA(d.dom)}: ${rojos.map(l => esc(l.lote)).join(', ')}</div>`;
-  const m = new Map();
-  d.rs.forEach(r => { const x = n_(r[k]); if (x === '') return; const f = String(r.fecha_medicion).slice(0, 10); if (!m.has(f)) m.set(f, []); m.get(f).push({ x, r }); });
-  madGrupos = [...m].sort((a, b) => a[0] < b[0] ? -1 : 1).map(([f, a]) => { const v = a.map(z => z.x).sort((p, q) => p - q); return { f, a, v, c: caja(v), m: media(v) }; });
-  if (!madGrupos.length) return h + `<div class="madCard"><div class="d">Sin datos de ${esc(t)} en la selección.</div></div>`;
+  const agrupar = rs => { const m = new Map();
+  rs.forEach(r => { const x = n_(r[k]); if (x === '') return; const f = String(r.fecha_medicion).slice(0, 10); if (!m.has(f)) m.set(f, []); m.get(f).push({ x, r }); });
+  return [...m].sort((a, b) => a[0] < b[0] ? -1 : 1).map(([f, a]) => { const v = a.map(z => z.x).sort((p, q) => p - q); return { f, a, v, c: caja(v), m: media(v) }; }); };
+  const propias = agrupar(d.rs);
+  if (!propias.length) return h + `<div class="madCard"><div class="d">Sin datos de ${esc(t)} en la selección.</div></div>`;
   // tarjeta: última medición del parámetro y su media
-  const g = madGrupos[madGrupos.length - 1], de = q => { const v = g.a.map(z => n_(z.r[q])).filter(x => x !== ''); return v.length === g.a.length ? media(v) : null; };
+  const g = propias[propias.length - 1], de = q => { const v = g.a.map(z => n_(z.r[q])).filter(x => x !== ''); return v.length === g.a.length ? media(v) : null; };
   const eq = k === 'brix' ? [[de('baume'), 'baume', '°Bé'], [de('alcohol'), 'alcohol', '% vol']].filter(x => x[0] !== null).map(([x, q, w]) => `${fmtMad(q, x)} ${w}`) : [];
   const nl = new Set(g.a.map(z => z.r.finca + '|' + z.r.lote)).size;
   h += `<div class="madCard" id="madCard"><div class="t">${esc(t)} · última medición <b>${fDMA(g.f)}</b></div><b class="v">${fmtMad(k, g.m, 1)}${un}</b>
     <div class="d">${eq.length ? eq.join(' · ') + '<br>' : ''}<small>Media de ${g.v.length} muestra${g.v.length === 1 ? '' : 's'} en ${nl} cuartel${nl === 1 ? '' : 'es'}</small></div></div>`;
-  h += !finca || !variedad ? '<div class="madG"><small>Elegí una <b>finca</b> y una <b>variedad</b> para ver la evolución por fecha.</small></div>' : grafMadHTML(finca, variedad);
-  if (d.otras) h += `<small>La tarjeta, el gráfico y el mapa usan una sola temporada; ${d.otras} registro${d.otras === 1 ? '' : 's'} de otras no entra${d.otras === 1 ? '' : 'n'}.</small>`;
+  if (finca && variedad) {
+    madGrupos = agrupar(dg.rs);
+    const rsV = dg.rs.filter(r => r.plantacion_actual !== false), pV = proyDe(rsV, k), pL = lote ? proyDe(d.rs, k, true) : null, nomV = esc(variedad) + (cal ? ' · calidad ' + esc(cal) : '');
+    if (lote) madLote = { lote, pts: seriesMad(d.rs, k)[0] || [] };
+    if (pL) h += proyHTML(pL, 'Cuartel ' + esc(lote), k, u);
+    h += pV ? proyHTML(pV, esc(finca) + ' · ' + nomV, k, u) : '<small>Sin proyección para este parámetro (solo Brix, Baumé, alcohol, acidez total y pH).</small>';
+    h += grafMadHTML(finca, variedad + (cal ? ' · calidad ' + cal : ''), pV && pV.pts, pL && pL.pts);
+  } else h += !finca || !variedad ? '<div class="madG"><small>Elegí una <b>finca</b> y una <b>variedad</b> para ver la evolución por fecha.</small></div>' : '';
+  if (dg.otras) h += `<small>La tarjeta, el gráfico, la proyección y el mapa usan una sola cosecha; ${dg.otras} registro${dg.otras === 1 ? '' : 's'} de otras no entra${dg.otras === 1 ? '' : 'n'}.</small>`;
   return h;
 }
 /* Cajas por fecha (Tukey, igual que las demás tarjetas) a escala de tiempo, unidas por la línea de medianas.
    Con muchas fechas el gráfico se desplaza de costado y el eje de valores queda fijo. */
-function grafMadHTML(finca, variedad) {
+function grafMadHTML(finca, variedad, pV, pL) {        // pV / pL: proyección de la finca + variedad / del cuartel
+  pV = (pV || []).length > 1 ? pV : null; pL = (pL || []).length > 1 ? pL : null;
+  const q = madLote, pr = q ? pL : pV, otras = [...(pr || []).flatMap(z => [z[2], z[3]]), ...(pV || []).map(z => z[1])];
   const G = madGrupos, [k, t, u] = madPar, H = 230, T = 12, B = 26, eje = 40;
-  const lo = Math.min(...G.map(g => g.v[0])), hi = Math.max(...G.map(g => g.v[g.v.length - 1])), sp = (hi - lo) || Math.abs(hi) * .1 || 1;
+  const lo = Math.min(...G.map(g => g.v[0]), ...otras), hi = Math.max(...G.map(g => g.v[g.v.length - 1]), ...otras), sp = (hi - lo) || Math.abs(hi) * .1 || 1;
   const bruto = sp * 1.16 / 4, pot = 10 ** Math.floor(Math.log10(bruto)), paso = [1, 2, 2.5, 5, 10].map(x => x * pot).find(x => x >= bruto);
   const y0 = Math.max(0, lo - sp * .08), y1 = hi + sp * .08, Y = v => T + (y1 - v) / (y1 - y0) * (H - T - B);
   const ticks = []; for (let i = Math.ceil(y0 / paso); i * paso <= y1 + 1e-9; i++) ticks.push(i * paso);
   const dec = Math.max(0, -Math.floor(Math.log10(paso) + 1e-9)) + (String(paso / pot).includes('.') ? 1 : 0);
-  const x0 = diaN(G[0].f), rango = diaN(G[G.length - 1].f) - x0, W0 = Math.max(240, ($('#con').clientWidth || 360) - 24 - 18 - eje), mg = 24;
+  const x0 = diaN(G[0].f), fin = Math.max(diaN(G[G.length - 1].f), ...[pV, pL].filter(Boolean).map(p => p[p.length - 1][0])), rango = fin - x0, W0 = Math.max(240, ($('#con').clientWidth || 360) - 24 - 18 - eje), mg = 24;
   const gap = G.length > 1 ? Math.min(...G.slice(1).map((g, i) => diaN(g.f) - diaN(G[i].f))) : 1;
   const px = rango ? Math.max((W0 - 2 * mg) / rango, Math.min(18 / gap, 18)) : 0, W = Math.round(rango ? Math.max(W0, rango * px + 2 * mg) : W0);
-  const X = f => rango ? mg + (diaN(f) - x0) * px : W / 2, bw = Math.max(8, Math.min(28, rango ? gap * px * .66 : 28));
+  const XD = n => rango ? mg + (n - x0) * px : W / 2, X = f => XD(diaN(f)), bw = Math.max(8, Math.min(28, rango ? gap * px * .66 : 28));
   let ultX = Infinity; const rot = new Set();
   [...G].reverse().forEach(g => { if (ultX - X(g.f) >= 36) { rot.add(g.f); ultX = X(g.f); } });
+  const cV = q ? '#9a9a9a' : '#1f6fd1', pts = a => a.map(([n, v]) => XD(n).toFixed(1) + ',' + Y(v).toFixed(1)).join(' ');
+  const proy = (p, id, col, banda) => !p ? '' : (banda ? `<polygon points="${pts(p.map(z => [z[0], z[3]]))} ${pts([...p].reverse().map(z => [z[0], z[2]]))}" fill="${col}" opacity=".13"/>` : '')
+    + `<polyline id="${id}" points="${pts(p.map(z => [z[0], z[1]]))}" fill="none" stroke="${col}" stroke-width="2" stroke-dasharray="5 4"/>`
+    + p.filter((z, h) => h === 7 || h === 14).map(z => `<circle cx="${XD(z[0])}" cy="${Y(z[1])}" r="4" fill="#fff" stroke="${col}" stroke-width="2"/>`).join('');
+  const ejePro = !pr ? '' : pr.filter((z, h) => (h === 7 || h === 14) && G.every(g => Math.abs(X(g.f) - XD(z[0])) >= 34)).map(z => `<text x="${XD(z[0])}" y="${H - 9}" font-size="11" fill="#666" font-style="italic" text-anchor="middle">${diaISO(z[0]).slice(8, 10)}/${diaISO(z[0]).slice(5, 7)}</text>`).join('');
   const cj = g => {
     const x = X(g.f), c = g.c;
     if (g.v.length < 2) return '';
     return `<path d="M${x} ${Y(c.bInf)}V${Y(c.q1)}M${x} ${Y(c.q3)}V${Y(c.bSup)}M${x - bw / 4} ${Y(c.bInf)}h${bw / 2}M${x - bw / 4} ${Y(c.bSup)}h${bw / 2}" stroke="#888" stroke-width="1.5" fill="none"/>
-      <rect x="${x - bw / 2}" y="${Y(c.q3)}" width="${bw}" height="${Math.max(Y(c.q1) - Y(c.q3), 1.5)}" rx="3" fill="var(--v2)" stroke="var(--v)" stroke-width="1.5"/>
-      <line x1="${x - bw / 2}" x2="${x + bw / 2}" y1="${Y(c.med)}" y2="${Y(c.med)}" stroke="var(--v)" stroke-width="2.5"/>`
+      <rect x="${x - bw / 2}" y="${Y(c.q3)}" width="${bw}" height="${Math.max(Y(c.q1) - Y(c.q3), 1.5)}" rx="3" fill="${q ? '#eee' : 'var(--v2)'}" stroke="${q ? '#aaa' : 'var(--v)'}" stroke-width="1.5"/>
+      <line x1="${x - bw / 2}" x2="${x + bw / 2}" y1="${Y(c.med)}" y2="${Y(c.med)}" stroke="${q ? '#888' : 'var(--v)'}" stroke-width="2.5"/>`
       + c.out.map(o => `<circle cx="${x}" cy="${Y(o)}" r="4" fill="${o < c.lo ? COL_BAJO : COL_ALTO}" stroke="${o < c.lo ? '#a11' : '#9a7400'}"/>`).join('');
   };
   const f2 = x => fmtMad(k, x, 1), ev = 'Evolución de ' + t;
-  return `<div class="madG" id="madG"><h4>${esc(t)}${u ? ` (${esc(u)})` : ''} · ${esc(finca)} · ${esc(variedad)}</h4>
+  return `<div class="madG" id="madG"><h4>${esc(t)}${u ? ` (${esc(u)})` : ''} · ${esc(finca)} · ${esc(variedad)}${q ? ' · <span style="color:#1f6fd1">Cuartel ' + esc(q.lote) + '</span>' : ''}</h4>
     <div class="madP"><svg width="${eje}" height="${H}" aria-hidden="true">${ticks.map(v => `<text x="${eje - 5}" y="${Y(v) + 3.5}" font-size="11" fill="#666" text-anchor="end">${v.toFixed(dec).replace('.', ',')}</text>`).join('')}</svg>
     <div id="madSc"><svg id="madSvg" width="${W}" height="${H}" role="img" aria-label="${esc(ev)}: cajas por fecha unidas por la mediana">
       ${ticks.map(v => `<line x1="0" x2="${W}" y1="${Y(v)}" y2="${Y(v)}" stroke="#eee"/>`).join('')}<line x1="0" x2="${W}" y1="${H - B}" y2="${H - B}" stroke="#bbb"/>
-      ${G.map(cj).join('')}
-      <polyline id="madLin" points="${G.map(g => X(g.f).toFixed(1) + ',' + Y(g.c.med).toFixed(1)).join(' ')}" fill="none" stroke="#1f6fd1" stroke-width="2" stroke-linejoin="round"/>
-      ${G.map(g => `<circle cx="${X(g.f)}" cy="${Y(g.c.med)}" r="4" fill="#1f6fd1" stroke="#fff" stroke-width="1.5"/>`).join('')}
+      ${G.map(cj).join('')}${q ? proy(pV, 'madProV', cV, false) + proy(pL, 'madProL', '#1f6fd1', true) : proy(pV, 'madProV', cV, true)}
+      <polyline id="madLin" points="${G.map(g => X(g.f).toFixed(1) + ',' + Y(g.c.med).toFixed(1)).join(' ')}" fill="none" stroke="${cV}" stroke-width="2" stroke-linejoin="round"/>
+      ${G.map(g => `<circle cx="${X(g.f)}" cy="${Y(g.c.med)}" r="4" fill="${cV}" stroke="#fff" stroke-width="1.5"/>`).join('')}
+      ${q ? `<polyline id="madLinL" points="${pts(q.pts)}" fill="none" stroke="#1f6fd1" stroke-width="2.5" stroke-linejoin="round"/>` + q.pts.map(([n, v]) => `<circle cx="${XD(n)}" cy="${Y(v)}" r="4.5" fill="#1f6fd1" stroke="#fff" stroke-width="1.5"/>`).join('') : ''}${ejePro}
       ${G.map(g => rot.has(g.f) ? `<text x="${X(g.f)}" y="${H - 9}" font-size="11" fill="#666" text-anchor="middle">${g.f.slice(8, 10)}/${g.f.slice(5, 7)}</text>` : '').join('')}
-      ${G.map((g, i) => { const a = i ? (X(G[i - 1].f) + X(g.f)) / 2 : 0, b = i < G.length - 1 ? (X(g.f) + X(G[i + 1].f)) / 2 : W; return `<rect class="h" data-i="${i}" x="${a}" y="0" width="${b - a}" height="${H - B}"/>`; }).join('')}
+      ${G.map((g, i) => { const a = i ? (X(G[i - 1].f) + X(g.f)) / 2 : 0, b = i < G.length - 1 ? (X(g.f) + X(G[i + 1].f)) / 2 : pr ? X(g.f) + bw / 2 + 4 : W; return `<rect class="h" data-i="${i}" x="${a}" y="0" width="${b - a}" height="${H - B}"/>`; }).join('')}
     </svg></div></div>
     <div id="madTip"></div>
-    <small>Caja = Q1–Q3 con la mediana; línea azul = une las medianas; punto suelto = atípico. Una fecha con una sola muestra se ve como un punto. Tocá una fecha para ver sus valores.</small>
+    <small>${q ? `Azul = cuartel ${esc(q.lote)}; gris = cajas y medianas de ${esc(variedad)} en la finca` : 'Caja = Q1–Q3 con la mediana; línea azul = une las medianas'}; punto suelto = atípico.${pr ? ' Punteada = proyección a 14 días con los datos de esta cosecha; franja = 8 de cada 10 casos caen adentro. No contempla lluvias ni golpes de calor.' : ''} Una fecha con una sola muestra se ve como un punto. Tocá una fecha para ver sus valores.</small>
     <details><summary>Ver tabla</summary><div class="scroll"><table id="madTab"><tr><th>Fecha</th><th>n</th><th>Media</th><th>Mín</th><th>Q1</th><th>Mediana</th><th>Q3</th><th>Máx</th></tr>${
       G.map(g => `<tr><td>${fDMA(g.f)}</td><td>${g.v.length}</td>${[g.m, g.c.min, g.c.q1, g.c.med, g.c.q3, g.c.max].map(x => `<td>${f2(x)}</td>`).join('')}</tr>`).join('')}</table></div></details></div>`;
 }
@@ -2041,7 +2119,8 @@ function activarGrafMad() {
   const f2 = x => fmtMad(madPar[0], x, 1);
   const ver = i => {
     const g = madGrupos[i]; $$('rect.h', svg).forEach(r => r.classList.toggle('on', +r.dataset.i === i));
-    $('#madTip').innerHTML = `<b>${fDMA(g.f)}</b> · n ${g.v.length} · media <b>${f2(g.m)}</b> · mediana <b>${f2(g.c.med)}</b>`
+    const pl = madLote && madLote.pts.find(z => z[0] === diaN(g.f));
+    $('#madTip').innerHTML = (madLote ? `<b style="color:#1f6fd1">Cuartel ${esc(madLote.lote)}: ${pl ? f2(pl[1]) : 'sin muestra ese día'}</b><br>` : '') + `<b>${fDMA(g.f)}</b> · n ${g.v.length} · media <b>${f2(g.m)}</b> · mediana <b>${f2(g.c.med)}</b>`
       + (g.v.length > 1 ? `<br>Q1 ${f2(g.c.q1)} · Q3 ${f2(g.c.q3)} · mín ${f2(g.c.min)} · máx ${f2(g.c.max)}${g.c.out.length ? ` · atípicos: ${g.c.out.map(f2).join('; ')}` : ''}` : '');
   };
   $$('rect.h', svg).forEach(r => ['click', 'pointerenter'].forEach(ev => r.addEventListener(ev, () => ver(+r.dataset.i))));
@@ -2383,7 +2462,7 @@ function autoDescarga() {
 $('#bDescargar').onclick = () => bajarDatos('manual');
 $('#bCosecha').onclick = () => bajarDatos('cosecha');
 addEventListener('online', () => { if ($('#con').classList.contains('on')) autoDescarga(); });
-['#cEmp', '#cTabla', '#cFinca', '#cCul', '#cVar', '#cSel', '#cLote', '#cSub', '#cInd', '#cAbiertas', '#cBajas', '#cAlertas'].forEach(s => $(s).addEventListener('change', () => renderConsulta(s)));
+['#cEmp', '#cTabla', '#cFinca', '#cCul', '#cVar', '#cSel', '#cCal', '#cLote', '#cSub', '#cInd', '#cAbiertas', '#cBajas', '#cAlertas'].forEach(s => $(s).addEventListener('change', () => renderConsulta(s)));
 
 function opciones(sel, vals, todos = 'Todas') {
   const v = sel.value;
@@ -2543,7 +2622,13 @@ function renderConsulta(origen) {
   opciones($('#cVar'), une(lista(rc, 'variedad'), lista(v1, 'variedad')));
   const va = $('#cVar').value, r2 = rc.filter(r => !va || r.variedad === va), v2 = v1.filter(l => !va || l.variedad === va);
   opciones($('#cSel'), une(lista(r2, 'seleccion'), lista(v2, 'seleccion')));
-  const se = $('#cSel').value, r3 = r2.filter(r => !se || String(r.seleccion ?? '') === se), v3 = v2.filter(l => !se || String(l.seleccion ?? '') === se);
+  const se = $('#cSel').value; let r3 = r2.filter(r => !se || String(r.seleccion ?? '') === se), v3 = v2.filter(l => !se || String(l.seleccion ?? '') === se);
+  // Calidad (v2.40, solo Madurez): la del pronóstico de cosecha vigente de cada cuartel; sin pronóstico cargado el filtro no aparece
+  const calM = new Map(), calL = x => { if (!calM.has(x.lote)) calM.set(x.lote, String((proDe(f, x.lote) || {}).calidad || '')); return calM.get(x.lote); };
+  const cals = mad && f ? [...new Set(v3.map(calL).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es', { numeric: true })) : [];
+  opciones($('#cCal'), cals); $('#cCalD').classList.toggle('hide', !cals.length);
+  const ca = $('#cCal').value;
+  if (ca) { r3 = r3.filter(r => r.plantacion_actual !== false && calL(r) === ca); v3 = v3.filter(x => calL(x) === ca); }
   opciones($('#cLote'), une(lista(r3.filter(r => r.plantacion_actual !== false), 'lote'), lista(v3, 'lote')), 'Todos');
   if (origen === '#cTabla' || !$('#cSub').options.length || $('#cSub').dataset.t !== tabla) {
     opciones($('#cSub'), fen ? ['Brotación', 'Floración', 'Cuaje', 'Envero', 'Cosecha', 'Caída de hojas'] : ral || mad ? [] : ['Invierno', 'Prefloración', 'Posfloración', 'Posraleo', 'Cosecha'], 'Todos');
@@ -2558,7 +2643,10 @@ function renderConsulta(origen) {
   const conAlerta = r => { const i = rev && rev.info.get(r.id); return !!i && (i.faltan.length > 0 || i.atip.size > 0 || !!(i.kpis && i.kpis.length)); };
   const nAlertas = rev ? rows.filter(conAlerta).length : 0;
   if (rev && $('#cAlertas').checked) rows = rows.filter(conAlerta);
-  const enSel = v3.filter(x => !l || x.lote === l), dm = mad ? datosMadurez(rows) : null;
+  const enSel = v3.filter(x => !l || x.lote === l), grupo = mad && l ? r3.filter(r => $('#cBajas').checked || r.estado !== 'BAJA') : rows;
+  // con un cuartel elegido, el gráfico conserva atrás su finca + variedad (si no se eligió variedad, la del cuartel) y la misma cosecha
+  const vaG = va || (mad && l ? String((enSel[0] || rows[0] || {}).variedad || '') : ''), dg = mad ? datosMadurez(vaG ? grupo.filter(r => r.variedad === vaG) : grupo) : null;
+  const dm = !mad ? null : l ? datosMadurez(dg.rs.filter(r => r.lote === l && r.plantacion_actual !== false)) : dg;
   renderMapa(f, enSel, rows, ind && rev ? rev.kpis.find(x => x.k === ind) : null, dm);
   let res = `<small>${rows.length} registros${nAlertas ? ` · <span style="color:var(--bad)">⚠ ${nAlertas} con alertas</span>` : ''}</small>`;
   if (rev && rows.length) {
@@ -2578,7 +2666,7 @@ function renderConsulta(origen) {
         <div class="qs">Q1 <i>${fmtN(c.q1)}</i> · med <i>${fmtN(c.med)}</i> · Q3 <i>${fmtN(c.q3)}</i> · n ${v.length}${atp}${falt}</div></div>`;
     }).join('') + '</div>';
   }
-  if (mad) res += madurezHTML(dm, f, va, enSel);
+  if (mad) res += madurezHTML(dm, f, vaG, enSel, dg, l, ca);
   $('#cResumen').innerHTML = res;
   if (mad) activarGrafMad();
 
@@ -2951,7 +3039,7 @@ async function intentarActualizar() {
   location.reload();
 }
 // Pantalla: pestaña, valores de Fenología/Equilibrio y filtros de Consulta (se restauran tras recargar)
-const FILTROS = ['cEmp', 'cTabla', 'cFinca', 'cCul', 'cVar', 'cSel', 'cLote', 'cSub', 'cInd', 'cAbiertas', 'cBajas', 'cAlertas'];
+const FILTROS = ['cEmp', 'cTabla', 'cFinca', 'cCul', 'cVar', 'cSel', 'cCal', 'cLote', 'cSub', 'cInd', 'cAbiertas', 'cBajas', 'cAlertas'];
 function guardarPantalla() {
   try {
     sessionStorage.setItem('pantalla', JSON.stringify({ ts: Date.now(), tab: ($('nav button.on') || {}).dataset.tab,
@@ -2976,7 +3064,7 @@ function restaurarPantalla() {
     if (f === fMad) { if (!f.cantidad_racimos.value) racimosPorDefecto(); vivoMad(); }
   });
   const fl = p.filtros || {};
-  ['cEmp', 'cTabla', 'cFinca', 'cCul', 'cVar', 'cSel', 'cLote', 'cSub', 'cInd'].forEach(id => { if (fl[id] !== undefined) { $('#' + id).value = fl[id]; renderConsulta(id === 'cTabla' ? '#cTabla' : undefined); $('#' + id).value = fl[id]; } });
+  ['cEmp', 'cTabla', 'cFinca', 'cCul', 'cVar', 'cSel', 'cCal', 'cLote', 'cSub', 'cInd'].forEach(id => { if (fl[id] !== undefined) { $('#' + id).value = fl[id]; renderConsulta(id === 'cTabla' ? '#cTabla' : undefined); $('#' + id).value = fl[id]; } });
   ['cAbiertas', 'cBajas', 'cAlertas'].forEach(id => $('#' + id).checked = !!fl[id]);
   if (p.tab && (p.tab !== 'adm' || esAdmin()) && (!esConsulta() || ['con', 'cta', 'ubi'].includes(p.tab))) irTab(p.tab);
 }

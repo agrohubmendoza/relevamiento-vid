@@ -5,6 +5,8 @@ Al empezar una versión, se toman **varios pendientes del mismo tema juntos** y 
 Cuando algo se publica en la app real, se mueve a "Hecho".
 
 ## Para la próxima versión
+- [ ] **v2.40** (en `pruebas`, falta que Pablo la pruebe y "publicalo"): curva por cuartel, filtro Calidad y proyección a 14 días en Consulta › Seguimiento de madurez. No cambia el servidor (sigue el 2.39).
+- [ ] Manual de uso (v2.40): en **Consulta › Seguimiento de madurez** agregar curva del cuartel, filtro Calidad y proyección.
 - [ ] **v2.39** (falta probar en `pruebas` y "publicalo"): **Seguimiento de madurez**. Pestaña Madurez, tabla de conversión Brix → Baumé / alcohol por empresa y cultivo, y en Consulta tarjeta, gráfico de cajas por fecha y mapa con los cuarteles sin muestra en la semana. **Cambia el servidor (2.39)**: pegar en la planilla de prueba + `setup()` + nueva versión.
 - [ ] Confirmar con Pablo (madurez): peso de racimos = total de la muestra en gramos; AT y AM en g/L; sin GPS; cualquier usuario con carga puede subir la tabla de conversión de su empresa.
 - [ ] Manual de uso (v2.39): sección nueva **Madurez**, **Consulta › Tabla de conversión** y **Consulta › Seguimiento de madurez**.

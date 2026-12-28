@@ -1,0 +1,224 @@
+"""
+Pruebas del seguimiento de madurez (v2.39) contra el simulador local. Independiente de e2e.py: puede correr a la vez en otro puerto.
+    node tests/simulador.js 8791 &
+    python tests/madurez.py 8791 [carpeta para capturas]
+"""
+import datetime as dt, io, json, re, sys, urllib.request
+from pathlib import Path
+import openpyxl
+from playwright.sync_api import sync_playwright
+
+PORT = sys.argv[1] if len(sys.argv) > 1 else '8791'
+SHOTS = Path(sys.argv[2]) if len(sys.argv) > 2 else None
+BASE = f'http://localhost:{PORT}'
+RAIZ = Path(__file__).resolve().parent.parent
+VER = re.search(r"const VERSION = '([^']*)'", (RAIZ / 'index.html').read_text(encoding='utf-8')).group(1)
+PIN = re.search(r"ADMIN_PIN_INICIAL:\s*'([^']*)'", (RAIZ / 'servidor' / 'Code.gs').read_text(encoding='utf-8')).group(1)
+
+
+def api(token, action, **k):
+    b = json.dumps(dict({'version': VER, 'action': action, 'token': token}, **k)).encode()
+    return json.loads(urllib.request.urlopen(urllib.request.Request(BASE + '/exec', data=b, method='POST')).read())
+
+
+def check(cond, msg):
+    print(('OK    ' if cond else 'FALLA ') + msg)
+    if not cond:
+        sys.exit(1)
+
+
+hoy = dt.date.today()
+lunes = hoy - dt.timedelta(days=hoy.weekday()) - dt.timedelta(days=7)       # semana pasada completa: siempre hay lunes y domingo ya transcurridos
+domingo = lunes + dt.timedelta(days=6)
+F = lambda d: d.isoformat()
+DMA = lambda d: d.strftime('%d/%m/%Y')
+
+T = api('', 'login', usuario='admin', pin=PIN)['token']
+api(T, 'finca_guardar', finca={'finca': 'Santa Ana', 'empresa': 'Bodega Aranjuez'})
+api(T, 'finca_guardar', finca={'finca': 'Otra', 'empresa': 'Bodega Dos'})
+for fin in ('Santa Ana', 'Otra'):   # cosecha en curso iniciada hace ~100 días: la prueba no depende de la fecha en que se corre
+    ini = hoy - dt.timedelta(days=100)
+    r = api(T, 'cosecha_guardar', cosecha={'finca': fin, 'cultivo': 'Vid', 'inicio': f'{min(ini.day, 28):02d}/{ini.month:02d}'})
+    check(r.get('ok'), f'base: inicio de cosecha {fin} {r}')
+r = api(T, 'importar', tabla='Lotes', filas=[{'finca': 'Santa Ana', 'lote': f'M{i}', 'variedad': 'Malbec', 'cultivo': 'Vid', 'activo': 'SI'} for i in range(1, 6)]
+        + [{'finca': 'Santa Ana', 'lote': 'S1', 'variedad': 'Syrah', 'cultivo': 'Vid'}, {'finca': 'Otra', 'lote': 'O1', 'variedad': 'Malbec', 'cultivo': 'Vid'}])
+check(r['altas'] == 7, f'base: lotes {r}')
+api(T, 'usuario_guardar', usuario={'usuario': 'juan', 'nombre': 'Juan', 'rol': 'USUARIO', 'fincas': 'Santa Ana', 'empresa': 'Bodega Aranjuez', 'pin': '1234'})
+api(T, 'usuario_guardar', usuario={'usuario': 'vero', 'nombre': 'Vero', 'rol': 'CONSULTA', 'empresa': 'Bodega Aranjuez', 'pin': '1234'})
+api(T, 'usuario_guardar', usuario={'usuario': 'dos', 'nombre': 'Dos', 'rol': 'USUARIO', 'fincas': '*', 'empresa': 'Bodega Dos', 'pin': '1234'})
+J, V, D = (api('', 'login', usuario=u, pin='1234')['token'] for u in ('juan', 'vero', 'dos'))
+
+
+def cuad(x, y, d=.004):
+    return json.dumps({'type': 'Polygon', 'coordinates': [[[x, y], [x + d, y], [x + d, y + d], [x, y + d], [x, y]]]})
+
+
+r = api(T, 'poligonos_guardar', items=[{'empresa': 'Bodega Aranjuez', 'finca': 'Santa Ana', 'lote': l, 'geometria': cuad(-64.71 + .005 * (i % 3), -21.6 + .005 * (i // 3))}
+                                       for i, l in enumerate(['M1', 'M2', 'M3', 'M4', 'M5', 'S1'])])
+check(r.get('ok'), 'base: polígonos')
+
+# ---------- servidor: registros ----------
+n = 0
+
+
+def mad(tok, lote, fecha, finca='Santa Ana', id=None, **d):
+    global n
+    n += 1
+    return api(tok, 'sync', ops=[{'qid': n, 'op': 'alta', 'tabla': 'Madurez', 'id': id or f'm{n}', 'data': dict({'finca': finca, 'lote': lote, 'fecha_medicion': fecha, 'cantidad_racimos': 9}, **d)}])['resultados'][0]
+
+
+check(mad(J, 'M1', F(lunes - dt.timedelta(28)), id='m-a', brix=16, acidez_total=9, acidez_malica=4, ph=3.1, indice_fenolico=30, peso_racimos_g=1350)['ok'], 'servidor: guarda una muestra')
+x = next(z for z in api(J, 'consulta', filtros={})['datos']['Madurez'] if z['id'] == 'm-a')
+check(x['peso_racimo_g'] == 150 and x['variedad'] == 'Malbec' and x['ph'] == 3.1 and x['en_cosecha'], 'servidor: peso medio de racimo y variedad del cuartel')
+check(not mad(J, 'O1', F(lunes), finca='Otra', brix=20)['ok'], 'servidor: rechaza fincas no habilitadas')
+check(not mad(J, 'M1', F(lunes))['ok'], 'servidor: rechaza una muestra sin parámetros')
+check(not mad(J, 'M1', F(hoy + dt.timedelta(5)), brix=20)['ok'], 'servidor: rechaza una fecha futura')
+check(not mad(J, 'M1', F(lunes), brix=20, cantidad_racimos=8.5)['ok'], 'servidor: rechaza una cantidad de racimos con decimales')
+check(not api(V, 'sync', ops=[]).get('ok'), 'servidor: el usuario de consulta no carga')
+
+# ---------- servidor: tabla de conversión ----------
+TAB = [{'brix': '10', 'baume': '5,6', 'alcohol': '5'}, {'brix': '20', 'baume': '11,1', 'alcohol': '11'}, {'brix': '30', 'baume': '16,6', 'alcohol': '17'}]
+check(not api(V, 'conversiones_guardar', cultivo='Vid', filas=TAB).get('ok'), 'conversión: el usuario de consulta no la carga')
+check(not api(J, 'conversiones_guardar', cultivo='Olivo', filas=TAB).get('ok'), 'conversión: rechaza un cultivo que la empresa no tiene')
+check(not api(J, 'conversiones_guardar', cultivo='Vid', filas=TAB + [TAB[0]]).get('ok') and api(J, 'conversiones')['conversiones'] == [], 'conversión: todo o nada (Brix repetido)')
+r = api(D, 'conversiones_guardar', empresa='Bodega Aranjuez', cultivo='Vid', filas=TAB)
+check(r.get('empresa') == 'Bodega Dos' and api(J, 'conversiones')['conversiones'] == [] and len(api(T, 'conversiones')['conversiones']) == 1,
+      'conversión: el usuario solo la carga para su empresa y las demás no la ven')
+
+# muestras: 4 semanas anteriores + semana pasada (M1 el lunes, M2 y M3 el domingo; M4 solo semanas antes; M5 nunca)
+for s in range(3, 0, -1):
+    for i, l in enumerate(['M1', 'M2', 'M3', 'M4']):
+        for k in range(2):
+            check(mad(J, l, F(lunes - dt.timedelta(7 * s)), brix=22 - 2 * s + i * .6 + k * .3, ph=3.2 + .05 * (3 - s))['ok'], f'muestra {l} {s} semanas antes') if k else mad(J, l, F(lunes - dt.timedelta(7 * s)), brix=22 - 2 * s + i * .6)
+mad(J, 'M1', F(lunes), brix=22)
+mad(J, 'M2', F(domingo), brix=23)
+mad(J, 'M3', F(domingo), brix=24)
+
+with sync_playwright() as p:
+    b = p.chromium.launch()
+    c = b.new_context(viewport={'width': 390, 'height': 844}, accept_downloads=True, device_scale_factor=2 if SHOTS else 1)
+    pg = c.new_page(); errores = []; dial = []; aceptar = [True]
+    pg.on('pageerror', lambda e: errores.append(str(e)))
+    pg.on('dialog', lambda d: (dial.append(d.message), d.accept() if aceptar[0] else d.dismiss()))
+
+    def foto(n):
+        if SHOTS:
+            pg.wait_for_timeout(450); pg.screenshot(path=str(SHOTS / f'{n}.png'), full_page=True)
+
+    def entrar(u, pin):
+        pg.goto(BASE + '/'); pg.wait_for_selector('#fLogin'); pg.fill('#fLogin [name=usuario]', u); pg.fill('#fLogin [name=pin]', pin)
+        pg.click('#fLogin button[type=submit]'); pg.wait_for_selector('#login', state='hidden'); pg.wait_for_timeout(500)
+
+    entrar('juan', '1234')
+    # ---------- formulario ----------
+    pg.click('nav button[data-tab=mad]')
+    q = lambda k: f'#fMad [name={k}]'
+    check(pg.input_value(q('cantidad_racimos')) == '9' and not pg.is_checked(q('confirma_racimos')), 'formulario: propone 9 racimos sin confirmar')
+    pg.select_option(q('finca'), 'Santa Ana'); pg.select_option(q('lote'), 'S1'); pg.fill(q('brix'), '21.5'); pg.fill(q('peso_racimos_g'), '1350')
+    check('150 g por racimo' in pg.inner_text('#madVivo') and '°Bé' not in pg.inner_text('#madVivo'), 'formulario: peso medio de racimo; sin tabla no convierte')
+    pg.click('#fMad button[type=submit]'); pg.wait_for_timeout(200)
+    check('Confirmá la cantidad' in pg.inner_text('#fMad') and pg.evaluate('cola.length') == 0, 'formulario: no guarda sin confirmar la cantidad de racimos')
+    foto('form')
+    pg.check(q('confirma_racimos')); aceptar[0] = False; pg.fill(q('ph'), '35')
+    pg.click('#fMad button[type=submit]'); pg.wait_for_timeout(200)
+    check(any('pH 35 fuera de rango' in m for m in dial) and pg.input_value(q('brix')) == '21.5', 'formulario: pregunta si el pH está fuera de rango')
+    dial.clear(); aceptar[0] = True; pg.fill(q('ph'), '3.5'); pg.click('#fMad button[type=submit]'); pg.wait_for_timeout(700)
+    check(dial == [] and pg.input_value(q('brix')) == '' and pg.input_value(q('cantidad_racimos')) == '9' and not pg.is_checked(q('confirma_racimos')) and pg.evaluate('!formSucio(fMad)'),
+          'formulario: guarda sin preguntar por el GPS y vuelve a pedir la confirmación')
+    pg.fill(q('cantidad_racimos'), '12')
+    check(pg.is_checked(q('confirma_racimos')), 'formulario: escribir otra cantidad ya la confirma')
+    pg.evaluate("racimosPorDefecto(); marcarLimpio(fMad)")
+    s1 = [z for z in api(J, 'consulta', filtros={})['datos']['Madurez'] if z['lote'] == 'S1']
+    check(len(s1) == 1 and s1[0]['cantidad_racimos'] == 9 and s1[0]['peso_racimo_g'] == 150, 'formulario: el registro llega a la planilla')
+
+    # ---------- consulta ----------
+    pg.click('nav button[data-tab=con]'); pg.wait_for_timeout(1500)
+    pg.select_option('#cTabla', 'Madurez'); pg.wait_for_timeout(200)
+    par = pg.eval_on_selector_all('#cInd option', 'o => o.map(x => x.value)')
+    check(par[0] == 'brix' and 'baume' not in par and 'alcohol' not in par, 'consulta: sin tabla de conversión ofrece solo Brix')
+    check(pg.locator('#madSvg').count() == 0 and 'Elegí una finca' in pg.inner_text('#cResumen'), 'consulta: el gráfico pide finca y variedad')
+    pg.select_option('#cFinca', 'Santa Ana'); pg.select_option('#cVar', 'Malbec'); pg.wait_for_timeout(500)
+    tj = pg.inner_text('#madCard')
+    check(DMA(domingo) in tj and '23,5' in tj and '2 muestras en 2 cuarteles' in tj, f'consulta: tarjeta con la fecha de la última medición y la media {tj!r}')
+    filas = pg.eval_on_selector_all('#madTab tr', 't => t.slice(1).map(r => [...r.cells].map(c => c.textContent))')
+    check(len(filas) == 6 and filas[-1][0] == DMA(domingo) and filas[-1][5] == '23,5' and filas[1][1] == '8', f'consulta: una caja por fecha {filas}')
+    ptos = pg.get_attribute('#madLin', 'points').split()
+    xs = [float(z.split(',')[0]) for z in ptos]
+    check(len(ptos) == 6 and xs == sorted(xs) and abs((xs[2] - xs[1]) - (xs[3] - xs[2])) < .5 and (xs[5] - xs[4]) < (xs[4] - xs[3]), f'consulta: la línea une las medianas a escala de tiempo {ptos}')
+    est = lambda: pg.evaluate("Object.fromEntries([...document.querySelectorAll('#mapa path')].map(p => [p.dataset.lote, p.dataset.est]))")
+    check(est() == {'M1': 'dato', 'M2': 'dato', 'M3': 'dato', 'M4': 'rojo', 'M5': 'rojo', 'S1': 'fuera'}, f'mapa: rojo sin muestra en la semana (el lunes y el domingo cuentan) {est()}')
+    check('M4, M5' in pg.inner_text('.madRojo') and DMA(lunes) in pg.inner_text('#mapaLey') and DMA(domingo) in pg.inner_text('#mapaLey'), 'mapa: semana de lunes a domingo y lista de cuarteles en rojo')
+    check('Última muestra ' + DMA(lunes - dt.timedelta(7)) in pg.get_attribute('#mapa path[data-lote=M4]', 'data-tip'), 'mapa: la etiqueta dice la última muestra')
+    pg.select_option('#cInd', 'ph'); pg.wait_for_timeout(200)
+    check(DMA(lunes - dt.timedelta(7)) in pg.inner_text('#madCard') and 'pH' in pg.inner_text('#madG'), 'consulta: con otro parámetro, su última medición')
+    pg.select_option('#cInd', 'brix'); pg.wait_for_timeout(200)
+
+    # ---------- tabla de conversión por la interfaz ----------
+    pg.click('#dCnv summary'); pg.wait_for_timeout(600)
+    with pg.expect_download() as d:
+        pg.click('#bCnvPlant')
+    wb = openpyxl.load_workbook(io.BytesIO(Path(d.value.path()).read_bytes())); ws = wb['Conversion']
+    check([z.value for z in ws[1]] == ['brix', 'baume', 'alcohol'] and ws.max_row > 30, 'conversión: baja la planilla')
+    for f in range(2, ws.max_row + 1):
+        z = ws.cell(f, 1).value
+        if z % 5 == 0:
+            ws.cell(f, 2, round(z * .55, 2)); ws.cell(f, 3, z * .6 - 1)
+    out = io.BytesIO(); wb.save(out)
+    pg.set_input_files('#cnvFile', {'name': 'conv.xlsx', 'mimeType': 'application/octet-stream', 'buffer': out.getvalue()}); pg.wait_for_timeout(400)
+    check('5 filas' in pg.inner_text('#cnvPrev'), 'conversión: lee el Excel completado')
+    pg.click('#bCnvCargar'); pg.wait_for_timeout(1200)
+    check('Bodega Aranjuez' in pg.inner_text('#cnvLista') and '10 a 30' in pg.inner_text('#cnvLista'), 'conversión: muestra la tabla vigente')
+    pg.click('#dCnv summary')
+    tj = pg.inner_text('#madCard')
+    check('12,9 °Bé' in tj and '13,1 % vol' in tj, f'conversión: la tarjeta de Brix muestra Baumé y alcohol {tj!r}')   # 23,5·0,55 = 12,925 · 23,5·0,6−1 = 13,1
+    foto('consulta')
+    pg.select_option('#cInd', 'alcohol'); pg.wait_for_timeout(300)
+    check('13,1' in pg.inner_text('#madCard b.v') and '% vol' in pg.inner_text('#madG h4'), 'conversión: alcohol potencial como parámetro del gráfico')
+    check(pg.evaluate("[convertir(conv.items[0], 9, 1), convertir(conv.items[0], 31, 1), convertir(conv.items[0], 10, 1), convertir(conv.items[0], 30, 2)]") == ['', '', 5.5, 17], 'conversión: fuera del rango de la tabla no convierte')
+    pg.set_input_files('#cnvFile', {'name': 'mala.csv', 'mimeType': 'text/csv', 'buffer': 'brix;baume\n20;11\n20;12\n'.encode()}); pg.wait_for_timeout(200)
+    check('repetido' in pg.text_content('#cnvPrev') and pg.evaluate("document.querySelector('#bCnvCargar').disabled"), 'conversión: rechaza un archivo con Brix repetidos')
+
+    # ---------- editar, baja y Excel ----------
+    pg.select_option('#cInd', 'brix'); pg.locator('#cLista [data-editar]').first.click(); pg.wait_for_timeout(300)
+    check(pg.is_visible('#mad') and pg.is_checked(q('confirma_racimos')) and '°Bé' in pg.inner_text('#madVivo'), 'editar: abre la muestra en Madurez')
+    pg.fill(q('acidez_total'), '6.2'); pg.click('#fMad button[type=submit]'); pg.wait_for_timeout(800)
+    check(any(z['acidez_total'] == 6.2 for z in api(J, 'consulta', filtros={})['datos']['Madurez']), 'editar: completa un dato que faltaba')
+    pg.click('nav button[data-tab=con]'); pg.click('#dExp summary'); pg.fill('#xDesde', F(lunes - dt.timedelta(60)))
+    with pg.expect_download() as d:
+        pg.click('#bExcel')
+    ws = openpyxl.load_workbook(io.BytesIO(Path(d.value.path()).read_bytes()))['Madurez']; H = [z.value for z in ws[1]]
+    check({'brix', 'baume', 'alcohol', 'peso_racimo_g'} <= set(H) and ws.max_row > 20, f'exportar: hoja Madurez con Baumé y alcohol {H}')
+    pg.click('#dExp summary')
+
+    # ---------- sin señal ----------
+    pg.click('nav button[data-tab=mad]'); c.set_offline(True); pg.evaluate("dispatchEvent(new Event('offline'))")
+    pg.select_option(q('lote'), 'M5'); pg.fill(q('brix'), '20'); pg.fill(q('fecha_medicion'), F(domingo)); pg.check(q('confirma_racimos')); pg.click('#fMad button[type=submit]'); pg.wait_for_timeout(300)
+    pg.click('nav button[data-tab=con]'); pg.wait_for_timeout(500)
+    check(est()['M5'] == 'dato' and 'M5' not in pg.inner_text('.madRojo'), 'sin señal: la muestra pendiente ya cuenta en el mapa y el gráfico')
+    c.set_offline(False); pg.evaluate("dispatchEvent(new Event('online'))"); pg.wait_for_timeout(1000)
+    check(pg.evaluate('cola.length') == 0, 'sin señal: al volver la señal se sincroniza')
+    check(not errores, f'sin errores de JavaScript {errores}')
+    # muchas fechas seguidas: el gráfico se desplaza de costado
+    pg.evaluate("""() => { for (let i = 0; i < 60; i++) for (let j = 0; j < 5; j++) espejo.Madurez.push({ id: 'z' + i + '-' + j, finca: 'Santa Ana', lote: 'M1', variedad: 'Malbec', cultivo: 'Vid', empresa: 'Bodega Aranjuez',
+        fecha_medicion: diaISO(diaN('%s') - i), brix: 24 - i * .15 + j * .4 }); renderConsulta(); }""" % F(domingo)); pg.wait_for_timeout(300)
+    d = pg.evaluate("(() => { const s = document.querySelector('#madSc'); return [s.scrollWidth, s.clientWidth, s.scrollLeft, document.documentElement.scrollWidth]; })()")
+    check(d[0] > d[1] and d[2] > 0 and d[3] <= 390, f'gráfico: con muchas fechas se desplaza y arranca en la última {d}')
+    foto('muchas')
+    c.close()
+
+    # ---------- rol CONSULTA y admin ----------
+    for u, pin in (('vero', '1234'), ('admin', PIN)):
+        c = b.new_context(viewport={'width': 390, 'height': 844}); pg = c.new_page(); pg.on('pageerror', lambda e: errores.append(str(e)))
+        entrar(u, pin); pg.click('nav button[data-tab=con]'); pg.wait_for_timeout(1500)
+        pg.select_option('#cTabla', 'Madurez'); pg.select_option('#cFinca', 'Santa Ana'); pg.select_option('#cVar', 'Malbec'); pg.wait_for_timeout(300)
+        pg.click('#dCnv summary'); pg.wait_for_timeout(500)
+        if u == 'vero':
+            check(pg.is_hidden('nav button[data-tab=mad]') and pg.is_hidden('#cnvCarga') and pg.is_visible('#madSvg') and '°Bé' in pg.inner_text('#madCard'), 'rol CONSULTA: ve gráfico y tabla, no carga')
+        else:
+            check(pg.is_visible('#cnvEmp') and pg.locator('#cnvEmp option').count() == 2 and pg.locator('#cnvLista .card').count() == 2, 'admin: elige la empresa de la tabla')
+            pg.select_option('#cTabla', 'Equilibrio'); pg.wait_for_timeout(200)
+            check('Yemas/m' in pg.inner_text('#cInd') and pg.inner_text('#lblCInd') == 'Indicador', 'consulta: Equilibrio recupera sus indicadores')
+        c.close()
+    check(not errores, f'sin errores de JavaScript {errores}')
+    b.close()
+print('\nTODAS LAS PRUEBAS DE MADUREZ PASARON')

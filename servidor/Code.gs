@@ -1,5 +1,5 @@
 /**
- * Relevamiento Viñedo — Backend Apps Script (vinculado a la planilla de Drive) · servidor para la app v2.34
+ * Relevamiento Viñedo — Backend Apps Script (vinculado a la planilla de Drive) · servidor para la app v2.39
  * (si cambia el servidor, actualizar este número para saber qué versión está pegada en cada planilla)
  * Roles: ADMIN / USUARIO · Sesiones por usuario+PIN · Auditoría de todas las gestiones
  *
@@ -34,7 +34,7 @@ const CONFIG = {
   CULTIVO_DEFECTO: 'Vid'
 };
 
-const SH = { FEN: 'Fenologia', EQU: 'Equilibrio', LOT: 'Lotes', USR: 'Usuarios', SES: 'Sesiones', AUD: 'Auditoria', FIN: 'Fincas', COS: 'Cosechas', POL: 'Poligonos', RAL: 'Raleo', PRO: 'Pronosticos',
+const SH = { FEN: 'Fenologia', EQU: 'Equilibrio', LOT: 'Lotes', USR: 'Usuarios', SES: 'Sesiones', AUD: 'Auditoria', FIN: 'Fincas', COS: 'Cosechas', POL: 'Poligonos', RAL: 'Raleo', PRO: 'Pronosticos', MAD: 'Madurez', CNV: 'Conversiones',
   RFEN: 'Resumen_Fenologia', REQU: 'Resumen_Equilibrio' };
 
 const FASES = ['Brotación', 'Floración', 'Cuaje', 'Envero', 'Cosecha', 'Caída de hojas'];
@@ -48,6 +48,8 @@ const DER_EQU = ['cobertura_pct', 'yemas_m', 'yemas_piton', 'brotes_m', 'fertili
 const NUM_RAL = ['plantas_medidas', 'mts_totales', 'mts_cordon', 'brotes_totales', 'brotes_racimos', 'racimos_preraleo', 'racimos_posraleo'];
 const DER_RAL = ['raleo_pct', 'racimos_pre_m', 'racimos_pos_m', 'brotes_m', 'brotes_m_cordon', 'fertilidad_bruta', 'fertilidad_neta',
   'brotes_fertiles_pct', 'racimos_pre_planta', 'racimos_pos_planta', 'cordon_pct'];
+// Seguimiento de madurez (v2.39, hoja Madurez): una fila = una muestra de racimos de un cuartel. Sin GPS (los datos suelen cargarse desde el laboratorio)
+const NUM_MAD = ['brix', 'acidez_total', 'acidez_malica', 'ph', 'indice_fenolico', 'cantidad_racimos', 'peso_racimos_g'];
 const GPS = ['lat', 'lon', 'error_h_m', 'altitud_m', 'fecha_hora_gps'];
 const META = ['estado', 'origen', 'creado_por', 'modificado_por', 'fecha_modificacion'];
 const BASE = ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'variedad', 'hilera', 'planta'];
@@ -57,6 +59,7 @@ const HDR = {
   Equilibrio: [...BASE, 'momento', 'unidad', 'fecha_medicion', ...NUM_EQU, ...DER_EQU, ...GPS, 'observaciones', 'dispositivo', 'recibido_servidor', ...META, 'seleccion', 'anio_plantacion',
     'fertilidad_neta'],
   Raleo: [...BASE, 'fecha_medicion', ...NUM_RAL, ...DER_RAL, ...GPS, 'observaciones', 'dispositivo', 'recibido_servidor', ...META, 'seleccion', 'anio_plantacion'],
+  Madurez: ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'variedad', 'fecha_medicion', ...NUM_MAD, 'peso_racimo_g', 'observaciones', 'dispositivo', 'recibido_servidor', ...META, 'seleccion', 'anio_plantacion'],
   Lotes: ['finca', 'lote', 'variedad', 'portainjerto', 'superficie_ha', 'dist_hileras_m', 'dist_plantas_m', 'activo', 'actualizado_por', 'fecha_actualizacion', 'seleccion', 'anio_plantacion', 'cultivo'],
   Usuarios: ['usuario', 'nombre', 'rol', 'fincas', 'pin_hash', 'sal', 'activo', 'intentos_fallidos', 'ultimo_acceso', 'actualizado_por', 'fecha_actualizacion',
     'version_app', 'ultima_sync', 'empresa'],
@@ -65,6 +68,8 @@ const HDR = {
   Poligonos: ['finca', 'lote', 'geometria', 'actualizado_por', 'fecha_actualizacion'],
   // Pronóstico de cosecha (v2.34): una fila por cuartel y carga; se conservan todas las versiones (la app muestra la última de la cosecha en curso)
   Pronosticos: ['id', 'finca', 'lote', 'fecha_pronostico', 'plantas_inventario', 'kg_totales', 'calidad', 'cargado_por', 'fecha_carga', 'archivo'],
+  // Conversión °Brix → °Baumé / alcohol potencial por empresa + cultivo (v2.39): cada carga agrega filas; rige la última carga
+  Conversiones: ['carga', 'empresa', 'cultivo', 'brix', 'baume', 'alcohol', 'cargado_por', 'fecha_carga', 'archivo'],
   Sesiones: ['token_hash', 'usuario', 'creada', 'expira', 'dispositivo', 'activa'],
   Auditoria: ['fecha_hora_servidor', 'usuario', 'rol', 'accion', 'tabla', 'id_registro', 'finca', 'resultado', 'detalle', 'dispositivo', 'version_app']
 };
@@ -74,6 +79,7 @@ const INPUT = {
   Fenologia: ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'hilera', 'planta', 'fase', 'fecha_inicio', 'fecha_fin', ...GPS, 'observaciones', 'dispositivo'],
   Equilibrio: ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'hilera', 'planta', 'momento', 'unidad', 'fecha_medicion', ...NUM_EQU, ...GPS, 'observaciones', 'dispositivo'],
   Raleo: ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'hilera', 'planta', 'fecha_medicion', ...NUM_RAL, ...GPS, 'observaciones', 'dispositivo'],
+  Madurez: ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'fecha_medicion', ...NUM_MAD, 'observaciones', 'dispositivo'],
   Lotes: ['finca', 'lote', 'variedad', 'seleccion', 'anio_plantacion', 'portainjerto', 'superficie_ha', 'dist_hileras_m', 'dist_plantas_m', 'activo', 'cultivo']
 };
 const F_DATE = ['fecha_inicio', 'fecha_fin', 'fecha_medicion', 'fecha_pronostico'];
@@ -88,7 +94,7 @@ function setup() {
   Object.keys(HDR).forEach(n => ensureSheet_(ss, n, HDR[n]));
 
   // Formatos
-  [SH.FEN, SH.EQU, SH.RAL, SH.LOT, SH.USR, SH.SES, SH.AUD, SH.FIN, SH.COS, SH.POL, SH.PRO].forEach(n => {
+  [SH.FEN, SH.EQU, SH.RAL, SH.MAD, SH.LOT, SH.USR, SH.SES, SH.AUD, SH.FIN, SH.COS, SH.POL, SH.PRO, SH.CNV].forEach(n => {
     const sh = ss.getSheetByName(n), h = HDR[n];
     h.forEach((c, i) => {
       const r = sh.getRange(2, i + 1, sh.getMaxRows() - 1, 1);
@@ -97,7 +103,7 @@ function setup() {
       else if (c === 'lat' || c === 'lon') r.setNumberFormat('0.0000000');
       else if (c === 'anio_plantacion') r.setNumberFormat('0');            // si no, una columna vecina con formato fecha muestra 2026 como 1905-07-18
       else if (c === 'fertilidad_neta') r.setNumberFormat('0.000');         // columna agregada al final: heredaba formato de fecha (v2.20)
-      else if (['id', 'hilera', 'planta', 'lote', 'usuario', 'fincas', 'version_app', 'seleccion', 'inicio', 'geometria', 'calidad'].includes(c)) r.setNumberFormat('@');
+      else if (['id', 'hilera', 'planta', 'lote', 'usuario', 'fincas', 'version_app', 'seleccion', 'inicio', 'geometria', 'calidad', 'carga'].includes(c)) r.setNumberFormat('@');
     });
   });
 
@@ -180,7 +186,9 @@ const ACCIONES = {
   poligonos: { fn: aPoligonos_ },
   poligonos_guardar: { admin: true, write: true, fn: aPoligonosGuardar_ },
   pronosticos: { fn: aPronosticos_ },
-  pronosticos_guardar: { write: true, fn: aPronosticosGuardar_ }
+  pronosticos_guardar: { write: true, fn: aPronosticosGuardar_ },
+  conversiones: { fn: aConversiones_ },
+  conversiones_guardar: { write: true, fn: aConversionesGuardar_ }
 };
 
 let AUD_BUF = [];
@@ -188,7 +196,7 @@ let REQ_DISP = '';
 let REQ_VER = '';     // versión de la app que hizo el pedido
 let REQ_USR = null;   // {fila, version_app, ultima_sync} del usuario autenticado (para registrar versión / última sync)
 
-function doGet() { return out_({ ok: true, app: 'Relevamiento Viñedo', servidor: '2.34' }); }
+function doGet() { return out_({ ok: true, app: 'Relevamiento Viñedo', servidor: '2.39' }); }
 
 function doPost(e) {
   AUD_BUF = []; REQ_USR = null; FIN_CACHE = undefined; COS_CACHE = undefined;
@@ -305,7 +313,7 @@ function fmtOut_(h, v) {
 /* Tabla en memoria: valores + índice por clave */
 function tabla_(nombre) {
   let sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(nombre);
-  if (!sh && nombre === SH.RAL) sh = ensureSheet_(SpreadsheetApp.getActiveSpreadsheet(), nombre, HDR[nombre]);   // hoja nueva (v2.26) aunque no se haya corrido setup()
+  if (!sh && (nombre === SH.RAL || nombre === SH.MAD)) sh = ensureSheet_(SpreadsheetApp.getActiveSpreadsheet(), nombre, HDR[nombre]);   // hojas nuevas (v2.26, v2.39) aunque no se haya corrido setup()
   const h = HDR[nombre];
   const n = sh.getLastRow() - 1;
   const vals = n > 0 ? sh.getRange(2, 1, n, h.length).getValues() : [];
@@ -363,7 +371,7 @@ function perfilDe_(u) {
 }
 /* Roles: ADMIN (todo) · USUARIO (carga y edita sus fincas) · CONSULTA (desde v2.21: solo ve Consulta de su empresa; no carga, no edita, no exporta) */
 function rolDe_(r) { const x = up_(r); return x === 'ADMIN' || x === 'CONSULTA' ? x : 'USUARIO'; }
-const SOLO_LECTURA = ['logout', 'cambiar_pin', 'catalogo', 'consulta', 'lotes_vigentes', 'poligonos', 'pronosticos'];
+const SOLO_LECTURA = ['logout', 'cambiar_pin', 'catalogo', 'consulta', 'lotes_vigentes', 'poligonos', 'pronosticos', 'conversiones'];
 function soloLectura_(p, b) {
   if (!p || p.rol !== 'CONSULTA') return '';
   if (!SOLO_LECTURA.includes(b.action)) return 'Usuario de consulta: no puede cargar ni modificar datos';
@@ -516,6 +524,13 @@ function normRec_(tabla, d, lotes) {
     if (!r.fecha_medicion) throw new Error('Fecha de medición obligatoria');
     NUM_RAL.forEach(k => { r[k] = num_(r[k]); if (Number.isNaN(r[k]) || r[k] < 0) throw new Error('Valor inválido en ' + k); });
     Object.assign(r, derivadosRal_(r));
+  } else if (tabla === SH.MAD) {
+    if (!r.fecha_medicion) throw new Error('Fecha de la muestra obligatoria');
+    if (r.fecha_medicion.getTime() > Date.now() + 864e5) throw new Error('Fecha de la muestra posterior a hoy');
+    NUM_MAD.forEach(k => { r[k] = num_(r[k]); if (Number.isNaN(r[k]) || r[k] < 0) throw new Error('Valor inválido en ' + k); });
+    if (r.cantidad_racimos !== '' && (r.cantidad_racimos < 1 || Math.round(r.cantidad_racimos) !== r.cantidad_racimos)) throw new Error('Cantidad de racimos inválida (número entero)');
+    if (!NUM_MAD.some(k => k !== 'cantidad_racimos' && r[k] !== '')) throw new Error('Sin datos: cargá al menos un parámetro');
+    Object.assign(r, derivadosMad_(r));
   } else {
     const m = canon_(r.momento, MOMENTOS); if (!m) throw new Error('Momento inválido: ' + r.momento); r.momento = m;
     const u = canon_(r.unidad, UNIDADES); if (!u) throw new Error('Unidad inválida: ' + r.unidad); r.unidad = u;
@@ -569,6 +584,9 @@ function derivadosRal_(v) {
   };
 }
 
+/* Madurez: peso medio de racimo de la muestra. °Baumé y alcohol potencial los calcula la app con la tabla de conversión vigente */
+function derivadosMad_(v) { return { peso_racimo_g: div_(v.peso_racimos_g, v.cantidad_racimos) }; }
+
 /* Plantaciones por cuartel: Map finca|lote → filas de Lotes ordenadas por año (sin año = la más vieja) */
 function lotesHist_() {
   const T = tabla_(SH.LOT), m = new Map();
@@ -599,7 +617,7 @@ function datosPlantacion_(pl) {
 function recalcPlantaciones_() {
   const hist = lotesHist_(), ss = SpreadsheetApp.getActiveSpreadsheet();
   let cambios = 0;
-  [SH.FEN, SH.EQU, SH.RAL].forEach(n => {
+  [SH.FEN, SH.EQU, SH.RAL, SH.MAD].forEach(n => {
     const sh = ss.getSheetByName(n), h = HDR[n], nr = sh ? sh.getLastRow() - 1 : 0;
     if (nr < 1) return;
     const vals = sh.getRange(2, 1, nr, h.length).getValues();
@@ -644,7 +662,7 @@ const CREACION = ['fecha_hora_registro', 'relevador', 'recibido_servidor', 'orig
 
 /** ops: [{qid, op:'alta'|'mod'|'baja', tabla, id, data}] */
 function aSync_(p, b) {
-  const T = { Fenologia: tabla_(SH.FEN), Equilibrio: tabla_(SH.EQU), Raleo: tabla_(SH.RAL) };
+  const T = { Fenologia: tabla_(SH.FEN), Equilibrio: tabla_(SH.EQU), Raleo: tabla_(SH.RAL), Madurez: tabla_(SH.MAD) };
   const lotes = lotesHist_();
   const res = [];
   (b.ops || []).forEach(op => {
@@ -692,7 +710,7 @@ function aSync_(p, b) {
       res.push({ qid: op.qid, ok: false, error: String(err.message || err) });
     }
   });
-  flush_(T.Fenologia); flush_(T.Equilibrio); flush_(T.Raleo);
+  flush_(T.Fenologia); flush_(T.Equilibrio); flush_(T.Raleo); flush_(T.Madurez);
   return { resultados: res };
 }
 
@@ -702,7 +720,7 @@ function aConsulta_(p, b) {
   const desde = f.desde ? fecha_(f.desde) : null, hasta = f.hasta ? fecha_(f.hasta) : null;
   const max = f.exportar ? CONFIG.MAX_EXPORTAR : CONFIG.MAX_CONSULTA;
   const out = {}, lotes = lotesHist_();
-  [SH.FEN, SH.EQU, SH.RAL].forEach(n => {
+  [SH.FEN, SH.EQU, SH.RAL, SH.MAD].forEach(n => {
     if (f.tabla && f.tabla !== n) return;
     const t = tabla_(n), campoF = n === SH.FEN ? 'fecha_inicio' : 'fecha_medicion';
     const rows = [];
@@ -722,6 +740,7 @@ function aConsulta_(p, b) {
       t.h.forEach(c => { if (c !== 'dispositivo') r[c] = fmtOut_(c, o[c]); });
       if (n === SH.EQU) Object.assign(r, derivados_(numsEqu_(o)));
       if (n === SH.RAL) Object.assign(r, derivadosRal_(numsEqu_(o, NUM_RAL)));   // índices recalculados: no dependen del formato de las celdas
+      if (n === SH.MAD) { const v = numsEqu_(o, NUM_MAD); Object.assign(r, v, derivadosMad_(v)); }
       // plantación según la fecha: variedad/selección de esa plantación; las anteriores no cuentan para el lote actual
       const arr = lotes.get(key_(o.finca, o.lote)), pl = arr ? plantacionDe_(arr, o[campoF]) : null;
       if (pl) Object.assign(r, datosPlantacion_(pl));
@@ -1103,11 +1122,54 @@ function aPronosticosGuardar_(p, b) {
   return { guardados: nuevas.length, rechazadas: rech, fincas };
 }
 
+/* =================================================================== CONVERSIÓN °BRIX → °BAUMÉ / ALCOHOL (v2.39)
+   Una tabla por empresa + cultivo (cultivo sin mayúsculas ni acentos). La sube un USUARIO para SU empresa o el ADMIN para la que elija.
+   Cada carga agrega filas con el mismo código de carga (historial); rige la última. Lectura: la empresa propia (ADMIN: todas). */
+function aConversiones_(p) {
+  if (!SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH.CNV)) return { conversiones: [] };
+  const T = tabla_(SH.CNV), ult = new Map();
+  T.vals.forEach((r, i) => {
+    const o = obj_(T, i); if (o.carga === '' || (p.rol !== 'ADMIN' && String(o.empresa) !== p.empresa)) return;
+    const k = String(o.empresa) + '|' + sinAcento_(o.cultivo);
+    if (!ult.has(k) || ult.get(k).carga !== o.carga) ult.set(k, { carga: o.carga, empresa: String(o.empresa), cultivo: String(o.cultivo),
+      cargado_por: String(o.cargado_por), fecha_carga: fmtOut_('fecha_carga', o.fecha_carga), archivo: String(o.archivo || ''), puntos: [] });
+    const v = numsEqu_(o, ['brix', 'baume', 'alcohol']);
+    ult.get(k).puntos.push([v.brix, v.baume, v.alcohol]);
+  });
+  ult.forEach(t => t.puntos.sort((a, b) => a[0] - b[0]));
+  return { conversiones: [...ult.values()] };
+}
+/* b: {empresa (solo admin), cultivo, filas: [{fila, brix, baume, alcohol}], archivo}. Todo o nada. */
+function aConversionesGuardar_(p, b) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(SH.CNV);
+  if (!sh) throw new Error('Falta la hoja Conversiones: ejecutá setup() en Apps Script');
+  const empresa = p.rol === 'ADMIN' ? String(b.empresa || '').trim() : p.empresa;
+  if (!empresa || !empresas_().includes(empresa)) throw new Error('Empresa inválida: ' + (empresa || '(vacía)'));
+  let cultivo = '';
+  lotesHist_().forEach(arr => arr.forEach(l => { if (!cultivo && empresaDe_(l.finca) === empresa && sinAcento_(cultivoDe_(l)) === sinAcento_(b.cultivo || '')) cultivo = cultivoDe_(l); }));
+  if (!cultivo) throw new Error(`La empresa ${empresa} no tiene cuarteles con el cultivo "${b.cultivo || ''}"`);
+  const carga = Utilities.getUuid(), ahora = new Date(), vistos = new Set(), archivo = String(b.archivo || '').slice(0, 200);
+  const nuevas = (Array.isArray(b.filas) ? b.filas : []).map((f, j) => {
+    const ref = `Fila ${f.fila || j + 2}: `, [bx, be, al] = ['brix', 'baume', 'alcohol'].map(k => num_(f[k]));
+    if (bx === '' || Number.isNaN(bx) || bx < 0 || bx > 60) throw new Error(ref + 'Brix inválido');
+    if ([be, al].some(x => Number.isNaN(x) || x < 0 || x > 60)) throw new Error(ref + 'Baumé o alcohol inválido');
+    if (be === '' && al === '') throw new Error(ref + 'falta Baumé o alcohol');
+    if (vistos.has(bx)) throw new Error(ref + `Brix ${bx} repetido`);
+    vistos.add(bx);
+    return [carga, empresa, cultivo, bx, be, al, p.usuario, ahora, archivo];
+  });
+  if (nuevas.length < 2) throw new Error('La tabla necesita al menos 2 filas');
+  if (nuevas.length > 1000) throw new Error('La tabla tiene más de 1000 filas');
+  sh.getRange(sh.getLastRow() + 1, 1, nuevas.length, HDR.Conversiones.length).setValues(nuevas);
+  aud_(p, 'CONVERSION_CARGA', SH.CNV, carga, '', 'OK', { empresa, cultivo, filas: nuevas.length, archivo });
+  return { guardados: nuevas.length, empresa, cultivo };
+}
+
 /* =================================================================== ADMIN: IMPORTACIÓN */
-/** b.tabla: Fenologia|Equilibrio|Raleo|Lotes · b.filas: [{encabezado: valor}] (máx. ~500 por llamada) · b.inicio: nº de fila inicial (para mensajes) */
+/** b.tabla: Fenologia|Equilibrio|Raleo|Madurez|Lotes · b.filas: [{encabezado: valor}] (máx. ~500 por llamada) · b.inicio: nº de fila inicial (para mensajes) */
 function aImportar_(p, b) {
   const tabla = b.tabla, filas = b.filas || [], ini = Number(b.inicio || 2);
-  if (![SH.FEN, SH.EQU, SH.RAL, SH.LOT].includes(tabla)) throw new Error('Tabla no importable');
+  if (![SH.FEN, SH.EQU, SH.RAL, SH.MAD, SH.LOT].includes(tabla)) throw new Error('Tabla no importable');
   let altas = 0, mods = 0, sinCambio = 0; const errores = [];
 
   if (tabla === SH.LOT) {

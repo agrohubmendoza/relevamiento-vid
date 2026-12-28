@@ -112,6 +112,19 @@ details>div{padding:0 10px 10px}
 .kpi b{display:block;font-size:16px;color:var(--tx)}
 .tasa{background:#fff;border:2px solid var(--v);border-radius:10px;padding:10px 12px;margin:10px 0}
 .tasa b{display:block;font-size:26px;color:var(--v)}.tasa small{display:block;color:var(--mut);line-height:1.4}
+/* Madurez (v2.39) */
+.conf{display:flex!important;gap:8px;align-items:center;color:var(--tx)!important;font-size:14px!important;margin:8px 0 0!important;padding:9px;border:1px solid #ccc;border-radius:8px;background:#fff}
+.conf input{flex:0 0 auto;width:20px;height:20px}
+.m-falta .conf{border-color:var(--bad);box-shadow:0 0 0 1px var(--bad)}
+.madCard{background:#fff;border:2px solid var(--v);border-radius:12px;padding:10px 14px;margin:8px 0}
+.madCard .t{font-size:13px;color:var(--mut)}.madCard b.v{display:block;font-size:30px;color:var(--v);line-height:1.2}.madCard .d{font-size:14px}
+.madG{background:#fff;border:1px solid #ddd;border-radius:10px;padding:8px;margin:8px 0}
+.madG h4{margin:0 0 2px;font-size:14px;color:var(--v)}
+.madP{display:flex}.madP>svg{flex:0 0 auto;display:block}.madP>div{flex:1 1 auto;overflow-x:auto;min-width:0}.madP>div svg{display:block}
+.madP rect.h{cursor:pointer;fill:transparent}.madP rect.h.on{fill:rgba(31,111,209,.10)}
+#madTip{font-size:13px;min-height:36px;margin-top:4px;color:var(--tx)}
+.madG details{border:0;margin:4px 0 0}.madG details>summary{padding:4px 0;font-size:13px}.madG details>div{padding:0}
+.madRojo{background:#fdecec;border:1px solid var(--bad);color:#8a1c1c;border-radius:8px;padding:6px 10px;font-size:13px;margin:8px 0}
 /* Franja MODO PRUEBA (solo con el servidor de prueba) */
 body.prueba{--pb:26px;padding-top:var(--pb)}
 #modoPrueba{position:fixed;top:0;left:0;right:0;height:26px;z-index:50;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;letter-spacing:.08em;color:#111;background:repeating-linear-gradient(-45deg,#ffd000 0 14px,#ffb000 14px 28px);border-bottom:2px solid #111}
@@ -169,6 +182,7 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
   <button data-tab="fen" class="on">Fenología</button>
   <button data-tab="equ">Equilibrio</button>
   <button data-tab="ral">Raleo</button>
+  <button data-tab="mad">Madurez</button>
   <button data-tab="ubi">Ubicación</button>
   <button data-tab="con">Consulta</button>
   <button data-tab="cola">Sincronización</button>
@@ -287,10 +301,45 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
 </form>
 </section>
 
+<!-- ================= SEGUIMIENTO DE MADUREZ (v2.39: hoja Madurez) ================= -->
+<section id="mad" class="tab">
+<form id="fMad" autocomplete="off" data-tabla="Madurez">
+  <div class="edit hide"><span></span><button type="button" class="btn sm sec cancelEdit">Cancelar</button></div>
+  <fieldset><legend>Muestra</legend>
+    <div class="g2">
+      <div class="hide fEmpD"><label>Empresa</label><select class="fEmp"></select></div>
+      <div><label class="req">Finca</label><select name="finca" required></select></div>
+      <div><label class="req">Lote</label><select name="lote" required></select></div>
+      <div><label class="req">Fecha muestra</label><input type="date" name="fecha_medicion" required></div>
+    </div>
+  </fieldset>
+  <fieldset><legend>Racimos</legend>
+    <div class="g2">
+      <div><label class="req">Cantidad de racimos</label><input name="cantidad_racimos" type="number" min="1" step="1" inputmode="numeric" required></div>
+      <div><label>Peso racimos, total (g)</label><input name="peso_racimos_g" type="number" min="0" step="0.1" inputmode="decimal"></div>
+    </div>
+    <div><label class="conf"><input type="checkbox" name="confirma_racimos"><span id="madConf">Confirmo que la muestra es de 9 racimos</span></label></div>
+  </fieldset>
+  <fieldset><legend>Análisis</legend>
+    <div class="g2">
+      <div><label>Brix (°Bx)</label><input name="brix" type="number" min="0" step="0.01" inputmode="decimal"></div>
+      <div><label>pH</label><input name="ph" type="number" min="0" step="0.01" inputmode="decimal"></div>
+      <div><label>Acidez total, AT (g/L)</label><input name="acidez_total" type="number" min="0" step="0.01" inputmode="decimal"></div>
+      <div><label>Acidez málica, AM (g/L)</label><input name="acidez_malica" type="number" min="0" step="0.01" inputmode="decimal"></div>
+      <div><label>Índice fenólico</label><input name="indice_fenolico" type="number" min="0" step="0.01" inputmode="decimal"></div>
+    </div>
+    <div class="tasa hide" id="madVivo"></div>
+    <small>Cargá los datos que tengas: los que falten se completan después desde Consulta › Editar.</small>
+  </fieldset>
+  <fieldset><legend>Observaciones</legend><textarea name="observaciones"></textarea></fieldset>
+  <button class="btn" type="submit">Guardar registro</button>
+</form>
+</section>
+
 <!-- ================= UBICACIÓN (navegación con GPS) ================= -->
 <section id="ubi" class="tab">
   <div id="uCard" class="nada"><div id="uFin">Buscando GPS…</div><div id="uLot">—</div><div id="uDet"></div><div id="uAviso"></div></div>
-  <div id="uIr" class="hide"><span>Cargar en este cuartel:</span><button class="btn sec sm" type="button" data-ir="fen">Fenología</button><button class="btn sec sm" type="button" data-ir="equ">Equilibrio</button><button class="btn sec sm" type="button" data-ir="ral">Raleo</button></div>
+  <div id="uIr" class="hide"><span>Cargar en este cuartel:</span><button class="btn sec sm" type="button" data-ir="fen">Fenología</button><button class="btn sec sm" type="button" data-ir="equ">Equilibrio</button><button class="btn sec sm" type="button" data-ir="ral">Raleo</button><button class="btn sec sm" type="button" data-ir="mad">Madurez</button></div>
   <div id="uFinD" class="uSel"><label for="uFinca">Ver finca</label><select id="uFinca"><option value="">Según el GPS</option></select></div>
   <div id="uFil" class="uSel"><label for="uVar">Buscar variedad</label><select id="uVar"><option value="">Todas</option></select></div>
   <div id="uFilC" class="uSel hide"><label for="uCal">Calidad</label><select id="uCal"><option value="">Todas</option></select></div>
@@ -315,7 +364,7 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
     <button class="btn sec sm" id="bCosecha" style="margin-top:8px">Volver a la cosecha en curso</button>
   </div></details>
   <details id="dExp"><summary>Exportar a Excel</summary><div>
-    <small>Baja un archivo Excel (.xlsx) con Fenología, Equilibrio y Evaluación de raleo del período elegido, de las fincas que tenés habilitadas. Con señal trae los datos del servidor; sin señal, lo descargado en el equipo.</small>
+    <small>Baja un archivo Excel (.xlsx) con Fenología, Equilibrio, Evaluación de raleo y Madurez del período elegido, de las fincas que tenés habilitadas. Con señal trae los datos del servidor; sin señal, lo descargado en el equipo.</small>
     <div class="g2">
       <div><label>Desde (fecha de evento)</label><input type="date" id="xDesde"></div>
       <div><label>Hasta</label><input type="date" id="xHasta"></div>
@@ -333,6 +382,20 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
     <button class="btn" id="bProCargar" disabled>Cargar pronóstico</button>
     <div id="proRes"></div>
   </div></details>
+  <details id="dCnv"><summary>Tabla de conversión Brix → Baumé / alcohol</summary><div>
+    <small>Vale para todos los cuarteles de tu empresa con el cultivo elegido. El archivo lleva las columnas <b>brix</b>, <b>baume</b> y <b>alcohol</b> (% vol); entre dos filas la app interpola. Cargar una tabla nueva reemplaza la anterior. Sin tabla se muestran solo los grados Brix.</small>
+    <div id="cnvLista" style="margin:8px 0"></div>
+    <div id="cnvCarga">
+      <div class="g2">
+        <div class="solo-adm hide"><label>Empresa</label><select id="cnvEmp"></select></div>
+        <div><label>Cultivo</label><select id="cnvCul"></select></div>
+      </div>
+      <button class="btn sec sm" id="bCnvPlant" style="margin-top:8px">Descargar planilla (Excel)</button>
+      <label>Archivo completado (.xlsx o .csv)</label><input type="file" id="cnvFile" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv">
+      <div id="cnvPrev"></div>
+      <button class="btn" id="bCnvCargar" disabled>Cargar tabla de conversión</button>
+    </div>
+  </div></details>
   <details id="dVig"><summary>Lotes activos</summary><div>
     <div class="g2">
       <div class="solo-adm hide"><label>Empresa</label><select id="vEmp"></select></div>
@@ -347,14 +410,14 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
   <fieldset><legend>Filtros</legend>
     <div class="g2">
       <div class="solo-adm hide"><label>Empresa</label><select id="cEmp"></select></div>
-      <div><label>Tabla</label><select id="cTabla"><option value="Fenologia">Fenología</option><option value="Equilibrio">Equilibrio</option><option value="Raleo">Evaluación de raleo</option></select></div>
+      <div><label>Tabla</label><select id="cTabla"><option value="Fenologia">Fenología</option><option value="Equilibrio">Equilibrio</option><option value="Raleo">Evaluación de raleo</option><option value="Madurez">Seguimiento de madurez</option></select></div>
       <div><label>Finca</label><select id="cFinca"></select></div>
       <div><label>Cultivo</label><select id="cCul"></select></div>
       <div><label>Variedad</label><select id="cVar"></select></div>
       <div><label>Selección</label><select id="cSel"></select></div>
       <div><label>Lote</label><select id="cLote"></select></div>
       <div><label id="lblCSub">Fase</label><select id="cSub"></select></div>
-      <div id="cIndD"><label>Indicador</label><select id="cInd"></select></div>
+      <div id="cIndD"><label id="lblCInd">Indicador</label><select id="cInd"></select></div>
     </div>
     <div class="row">
       <label style="margin:0"><input type="checkbox" id="cAbiertas"> Solo fases abiertas</label>
@@ -470,13 +533,13 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
 
   <details id="dImp"><summary>Importar tablas existentes</summary><div>
     <label>Tabla destino</label>
-    <select id="iTabla"><option value="Lotes">Lotes</option><option value="Fenologia">Fenología</option><option value="Equilibrio">Equilibrio</option><option value="Raleo">Raleo</option></select>
+    <select id="iTabla"><option value="Lotes">Lotes</option><option value="Fenologia">Fenología</option><option value="Equilibrio">Equilibrio</option><option value="Raleo">Raleo</option><option value="Madurez">Madurez</option></select>
     <button class="btn sec sm" id="bPlantilla" style="margin-top:8px">Descargar plantilla CSV</button>
     <label>Archivo CSV (Excel: Guardar como › CSV UTF-8)</label><input type="file" id="iFile" accept=".csv,text/csv,.txt">
     <div id="iPrev"></div>
     <button class="btn" id="bImportar" disabled>Importar</button>
     <div id="iRes"></div>
-    <small>Orden sugerido: 1) Lotes 2) Fenología / Equilibrio / Raleo. Con columna <b>id</b>, las filas existentes se actualizan (sin duplicar). Fechas: aaaa-mm-dd o dd/mm/aaaa.</small>
+    <small>Orden sugerido: 1) Lotes 2) Fenología / Equilibrio / Raleo / Madurez. Con columna <b>id</b>, las filas existentes se actualizan (sin duplicar). Fechas: aaaa-mm-dd o dd/mm/aaaa.</small>
   </div></details>
 
   <details id="dAud"><summary>Auditoría</summary><div>
@@ -528,7 +591,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.38';
+const VERSION = '2.39';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -575,7 +638,7 @@ let cat = LS.get('cat', []);             // lotes permitidos [{finca,lote,varied
 let cola = LS.get('cola', []);           // [{qid, op, tabla, id, data, ts, usuario, estado, error}]
 let pref = LS.get('pref', { accMax: 2 });
 if (pref.accMax == null || Number(pref.accMax) === 15) { pref.accMax = 2; LS.set('pref', pref); }   // 15 era el valor por defecto hasta v2.5
-let espejo = { Fenologia: [], Equilibrio: [], Raleo: [], fecha: null };   // copia local de la base (IndexedDB)
+let espejo = { Fenologia: [], Equilibrio: [], Raleo: [], Madurez: [], fecha: null };   // copia local de la base (IndexedDB)
 const saveCola = () => { LS.set('cola', cola); renderStatus(); };
 const esAdmin = () => ses && ses.perfil.rol === 'ADMIN';
 const esConsulta = () => !!ses && ses.perfil.rol === 'CONSULTA';   // solo ve Consulta: sin carga, edición, registros ni exportación
@@ -639,15 +702,15 @@ function iniciarSesion() {
   $('#navAdm').classList.toggle('hide', !esAdmin());
   $$('.solo-adm').forEach(x => x.classList.toggle('hide', !esAdmin()));
   // usuario de consulta: solo las pestañas Consulta y Cuenta; sin exportar ni lista de registros
-  $$('nav button[data-tab="fen"], nav button[data-tab="equ"], nav button[data-tab="ral"], nav button[data-tab="cola"]').forEach(b => b.classList.toggle('hide', esConsulta()));
-  $$('#dExp, #dPro, #cLista, #gps, #pend').forEach(x => x.classList.toggle('hide', esConsulta()));
+  $$('nav button[data-tab="fen"], nav button[data-tab="equ"], nav button[data-tab="ral"], nav button[data-tab="mad"], nav button[data-tab="cola"]').forEach(b => b.classList.toggle('hide', esConsulta()));
+  $$('#dExp, #dPro, #cnvCarga, #cLista, #gps, #pend').forEach(x => x.classList.toggle('hide', esConsulta()));
   if (esConsulta()) { if (!['con', 'cta', 'ubi'].some(t => $('#' + t).classList.contains('on'))) irTab('con'); }
   else iniciarGPS();
   $('#ctaInfo').innerHTML = `<b>${esc(p.nombre)}</b> (${esc(p.usuario)})<br>Rol: ${esc(p.rol)}<br>
     Empresa: ${esc(esAdmin() ? 'todas (administrador general)' : p.empresa || '—')}<br>
     Fincas con edición: ${esc(esConsulta() ? 'ninguna (solo consulta)' : p.fincas.includes('*') || esAdmin() ? 'todas' : p.fincas.join(', '))}<br>
     <small>Sesión válida hasta ${new Date(ses.expira).toLocaleDateString()}</small>`;
-  llenarFincas(); renderStatus(); renderConsulta();
+  llenarFincas(); renderStatus(); renderConsulta(); cargarConversiones(true);
 }
 
 /* =============================== TABS =============================== */
@@ -655,7 +718,8 @@ $$('nav button').forEach(b => b.onclick = () => irTab(b.dataset.tab));
 function irTab(t) {
   $$('nav button').forEach(x => x.classList.toggle('on', x.dataset.tab === t));
   $$('.tab').forEach(x => x.classList.toggle('on', x.id === t));
-  if (t === 'con') { renderConsulta(); autoDescarga(); cargarPoligonos(); refrescarVigentes(); cargarPronosticos(); }
+  if (t === 'con') { renderConsulta(); autoDescarga(); cargarPoligonos(); refrescarVigentes(); cargarPronosticos(); cargarConversiones(); }
+  if (t === 'mad') { cargarConversiones(); vivoMad(); }
   if (t === 'cola') renderCola();
   if (t === 'ubi') { iniciarGPS(); cargarPoligonos(); refrescarVigentes(uListaVieja()); cargarPronosticos(); autoDescarga(); renderUbi(); }
   pantallaEncendida(t === 'ubi');
@@ -705,7 +769,7 @@ addEventListener('offline', renderStatus);
 function llenarFincas() {
   // administrador con varias empresas: elige primero la empresa (solo filtra; la finca define la empresa del registro)
   const emps = [...new Set(cat.map(c => c.empresa).filter(Boolean))].sort();
-  $$('#fFen, #fEqu, #fRal').forEach(f => {
+  $$('#fFen, #fEqu, #fRal, #fMad').forEach(f => {
     const se = f.querySelector('.fEmp'), ve = se.value;
     se.innerHTML = '<option value="">Todas</option>' + emps.map(x => `<option>${esc(x)}</option>`).join('');
     if (emps.includes(ve)) se.value = ve;
@@ -724,8 +788,8 @@ function llenarLotes(f, extra) {
   f.lote.innerHTML = '<option value="">—</option>' + ls.map(c => `<option value="${esc(c.lote)}">${esc(c.lote)} · ${esc(c.variedad)}${c.seleccion ? ' · ' + esc(c.seleccion) : ''}</option>`).join('');
   if (ls.some(c => c.lote === v)) f.lote.value = v;
 }
-$$('#fFen, #fEqu, #fRal').forEach(f => f.finca.addEventListener('change', () => llenarLotes(f)));
-$$('#fFen .fEmp, #fEqu .fEmp, #fRal .fEmp').forEach(se => se.addEventListener('change', () => llenarFincas()));
+$$('#fFen, #fEqu, #fRal, #fMad').forEach(f => f.finca.addEventListener('change', () => llenarLotes(f)));
+$$('#fFen .fEmp, #fEqu .fEmp, #fRal .fEmp, #fMad .fEmp').forEach(se => se.addEventListener('change', () => llenarFincas()));
 async function actualizarCatalogo(silencioso) {
   try { const j = await api('catalogo'); cat = j.catalogo; LS.set('cat', cat); llenarFincas(); if (!silencioso) toast(`Catálogo: ${cat.length} lotes`); }
   catch (e) { if (!silencioso) toast(e.message, 4000); }
@@ -741,6 +805,7 @@ function derivar(tabla, r) {
   }
   const v = k => n_(r[k]);
   if (tabla === 'Raleo') return Object.assign(r, derivadosRal(v));
+  if (tabla === 'Madurez') return derivadosMad(r);
   const rp = v('racimos_cosechados') !== '' ? v('racimos_cosechados') : v('racimos_totales');
   Object.assign(r, {
     cobertura_pct: div_(v('mts_cubiertos'), v('mts_totales'), 100), yemas_m: div_(v('yemas'), v('mts_totales')),
@@ -777,17 +842,19 @@ function aplicarOp(filas, op) {
   const cambioLote = i >= 0 && UP(base.lote) !== UP(r.lote);
   if (!r.variedad || cambioLote) r.variedad = variedadDe(r.finca, r.lote) || r.variedad;
   if (!r.seleccion || cambioLote) r.seleccion = loteCat(r.finca, r.lote).seleccion || r.seleccion || '';
+  if (!r.cultivo) r.cultivo = loteCat(r.finca, r.lote).cultivo || '';
   if (!r.empresa) r.empresa = loteCat(r.finca, r.lote).empresa || (ses.perfil.empresa || '');
   if (i >= 0) filas[i] = r; else filas.unshift(r);
 }
 function vista(tabla) {
-  if (!espejo[tabla]) espejo[tabla] = [];       // copia guardada antes de la v2.26 (sin Raleo)
+  if (!espejo[tabla]) espejo[tabla] = [];       // copia guardada antes de la v2.26 (sin Raleo) o de la v2.39 (sin Madurez)
   // datos descargados antes de que existiera "seleccion": se completa con el catálogo cuando se puede
   const filas = espejo[tabla].map(r => r.seleccion == null && loteCat(r.finca, r.lote).seleccion ? Object.assign({}, r, { seleccion: loteCat(r.finca, r.lote).seleccion }) : r);
   // fertilidad neta (racimos / brotes con racimos) calculada siempre acá: un servidor anterior a la v2.18 no la manda
   // y en la planilla real la columna quedó con formato de fecha (llegaba "1899-12-31 06:00" en vez de 1.25)
   if (tabla === 'Equilibrio') filas.forEach((r, i) => { filas[i] = Object.assign({}, r, { fertilidad_neta: div_(n_(r.racimos_totales), n_(r.brotes_racimos)) }); });
   if (tabla === 'Raleo') filas.forEach((r, i) => { filas[i] = derivar('Raleo', Object.assign({}, r)); });
+  if (tabla === 'Madurez') filas.forEach((r, i) => { filas[i] = derivar('Madurez', Object.assign({}, r)); });
   cola.filter(o => o.tabla === tabla && o.estado === 'pendiente').forEach(o => aplicarOp(filas, o));
   const pend = new Set(cola.filter(o => o.tabla === tabla && o.estado === 'pendiente').map(o => o.id));
   return filas.map(r => pend.has(r.id) ? Object.assign({}, r, { _pend: true }) : r);
@@ -844,6 +911,11 @@ function resumen(tabla, d) {
     const vr = NUMS_RAL.filter(k => d[k] !== '' && d[k] != null).map(k => `${k.replace(/_/g, ' ')}: ${esc(d[k])}`).join(' · ');
     return `<b>Evaluación de raleo${t !== '' ? ' · ' + fmtN(t) + ' % raleado' : ''}</b> ${ub}<br><small>${esc(d.fecha_medicion)} ${gp} · ${esc(d.relevador || '')}<br>${vr}</small>`;
   }
+  if (tabla === 'Madurez') {
+    const m = derivar('Madurez', Object.assign({}, d));
+    const vr = PARS_MAD.filter(([k]) => k !== 'brix' && n_(m[k]) !== '').map(([k, t, u]) => `${t}: ${fmtMad(k, n_(m[k]))}${u ? ' ' + u : ''}`).join(' · ');
+    return `<b>Madurez${n_(m.brix) !== '' ? ' · ' + fmtMad('brix', n_(m.brix)) + ' °Bx' : ''}</b> ${ub}<br><small>${esc(fDMA(d.fecha_medicion))} · ${esc(d.relevador || '')}<br>${vr}${n_(d.cantidad_racimos) !== '' ? ` · Racimos: ${esc(d.cantidad_racimos)}` : ''}</small>`;
+  }
   const vals = ['mts_totales', 'mts_cubiertos', 'pitones', 'yemas', 'brotes_totales', 'chupones', 'brotes_pitones', 'brotes_racimos', 'racimos_totales', 'racimos_cosechados', 'peso_cosecha_kg']
     .filter(k => d[k] !== '' && d[k] != null).map(k => `${k.replace(/_/g, ' ')}: ${esc(d[k])}`).join(' · ');
   return `<b>${esc(d.momento)} (${esc(d.unidad)})</b> ${ub}<br><small>${esc(d.fecha_medicion)} ${gp} · ${esc(d.relevador || '')}<br>${vals}</small>`;
@@ -872,7 +944,7 @@ function renderCola() {
 $('#bCsv').onclick = () => {
   const cols = ['estado', 'op', 'tabla', 'id', 'usuario', 'ts', 'error', 'finca', 'lote', 'hilera', 'planta', 'fase', 'fecha_inicio', 'fecha_fin',
     'momento', 'unidad', 'fecha_medicion', 'mts_totales', 'mts_cubiertos', 'pitones', 'yemas', 'brotes_totales', 'chupones', 'brotes_pitones',
-    'brotes_racimos', 'racimos_totales', 'racimos_cosechados', 'peso_cosecha_kg', 'plantas_medidas', 'mts_cordon', 'racimos_preraleo', 'racimos_posraleo',
+    'brotes_racimos', 'racimos_totales', 'racimos_cosechados', 'peso_cosecha_kg', 'plantas_medidas', 'mts_cordon', 'racimos_preraleo', 'racimos_posraleo', ...NUMS_MAD,
     'lat', 'lon', 'error_h_m', 'observaciones'];
   const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const rows = cola.map(o => { const x = Object.assign({}, o.data, o, { ts: new Date(o.ts).toISOString() }); return cols.map(c => q(x[c])).join(','); });
@@ -885,7 +957,7 @@ function descargar(nombre, texto) {
 }
 
 /* =============================== FORMULARIOS =============================== */
-const edit = { Fenologia: null, Equilibrio: null, Raleo: null };
+const edit = { Fenologia: null, Equilibrio: null, Raleo: null, Madurez: null };
 function formData(f) { const o = {}; new FormData(f).forEach((v, k) => o[k] = typeof v === 'string' ? v.trim() : v); return o; }
 function setEdit(f, row) {
   const t = f.dataset.tabla; edit[t] = row;
@@ -899,7 +971,9 @@ function valoresIniciales() {
   if (!fFen.fecha_inicio.value) fFen.fecha_inicio.value = hoy();
   if (!fEqu.fecha_medicion.value) fEqu.fecha_medicion.value = hoy();
   if (!fRal.fecha_medicion.value) fRal.fecha_medicion.value = hoy();
-  llenarFincas(); aplicarMomento(); tasaRaleo();
+  if (!fMad.fecha_medicion.value) fMad.fecha_medicion.value = hoy();
+  if (!fMad.cantidad_racimos.value) racimosPorDefecto();
+  llenarFincas(); aplicarMomento(); tasaRaleo(); vivoMad();
 }
 
 /* =============================== VALIDACIÓN EN PANTALLA ===============================
@@ -935,7 +1009,7 @@ function validarObligatorios(f) {
   });
   return faltan;
 }
-$$('#fFen, #fEqu, #fRal').forEach(f => {
+$$('#fFen, #fEqu, #fRal, #fMad').forEach(f => {
   f.noValidate = true;
   f.addEventListener('input', e => { const b = e.target.closest('.m-falta,.m-atip'); if (b) { b.classList.remove('m-falta', 'm-atip'); const m = b.querySelector(':scope > small.m-msg'); if (m) m.remove(); } });
   f.addEventListener('change', e => { if (e.target.type === 'radio') { const b = e.target.closest('.seg'); b.classList.remove('m-falta'); const m = b.nextElementSibling; if (m && m.matches('small.m-msg')) m.remove(); } });
@@ -977,6 +1051,12 @@ async function guardar(f, check) {
     encolar({ op: 'mod', tabla, id: ed.id, data: d });
     toast('Modificación guardada ✓');
     setEdit(f, null);
+    return true;
+  }
+  // Madurez: sin GPS (la muestra es de todo el cuartel y los datos suelen cargarse desde el laboratorio)
+  if (tabla === 'Madurez') {
+    encolar({ op: 'alta', tabla, id: uuid(), data: Object.assign(d, { fecha_hora_registro: Date.now(), relevador: ses.perfil.nombre }) });
+    toast('Guardado ✓');
     return true;
   }
   const g = await getFix(), max = Number(pref.accMax) || 2;
@@ -1053,7 +1133,7 @@ fEqu.onsubmit = async e => {
 };
 
 function cargarEnFormulario(tabla, row) {
-  const f = tabla === 'Fenologia' ? fFen : tabla === 'Raleo' ? fRal : fEqu;
+  const f = tabla === 'Fenologia' ? fFen : tabla === 'Raleo' ? fRal : tabla === 'Madurez' ? fMad : fEqu;
   f.reset();
   if (![...f.finca.options].some(o => o.value === row.finca)) f.finca.insertAdjacentHTML('beforeend', `<option>${esc(row.finca)}</option>`);   // finca fuera del catálogo o del filtro Empresa
   f.finca.value = row.finca; llenarLotes(f, row.lote); f.lote.value = row.lote;
@@ -1064,8 +1144,9 @@ function cargarEnFormulario(tabla, row) {
   });
   if (tabla === 'Equilibrio') { aplicarMomento(); NUMS.forEach(k => { if (f[k]) f[k].value = row[k] ?? ''; }); }
   if (tabla === 'Raleo') tasaRaleo();
+  if (tabla === 'Madurez') { fMad.confirma_racimos.checked = !!fMad.cantidad_racimos.value; vivoMad(); }
   setEdit(f, row);
-  irTab(tabla === 'Fenologia' ? 'fen' : tabla === 'Raleo' ? 'ral' : 'equ');
+  irTab(tabla === 'Fenologia' ? 'fen' : tabla === 'Raleo' ? 'ral' : tabla === 'Madurez' ? 'mad' : 'equ');
 }
 const NUMS = ['mts_totales', 'mts_cubiertos', 'pitones', 'yemas', 'brotes_totales', 'chupones', 'brotes_pitones', 'brotes_racimos', 'racimos_totales', 'racimos_cosechados', 'peso_cosecha_kg'];
 
@@ -1097,6 +1178,91 @@ fRal.onsubmit = async e => {
     return ok;
   });
   if (ok) { limpiar(fRal, ['finca', 'lote', 'hilera', 'fecha_medicion']); tasaRaleo(); marcarLimpio(fRal); intentarActualizar(); }
+};
+
+/* =============================== SEGUIMIENTO DE MADUREZ (v2.39) ===============================
+   Hoja Madurez: una fila = una muestra de racimos de un cuartel. Sin GPS. °Baumé y alcohol potencial no se guardan: se calculan
+   con la tabla de conversión vigente de la empresa + cultivo (hoja Conversiones), interpolando entre filas; fuera del rango
+   de la tabla no se calculan. */
+const NUMS_MAD = ['brix', 'acidez_total', 'acidez_malica', 'ph', 'indice_fenolico', 'cantidad_racimos', 'peso_racimos_g'];
+const PARS_MAD = [                                  // [campo, título, unidad, decimales]
+  ['brix', 'Brix', '°Bx', 1], ['baume', 'Baumé', '°Bé', 1], ['alcohol', 'Alcohol potencial', '% vol', 1], ['acidez_total', 'Acidez total', 'g/L', 2],
+  ['acidez_malica', 'Acidez málica', 'g/L', 2], ['ph', 'pH', '', 2], ['indice_fenolico', 'Índice fenólico', '', 1], ['peso_racimo_g', 'Peso medio de racimo', 'g', 0]];
+const RACIMOS_DEF = 9;
+const RANGO_MAD = { brix: [5, 35], acidez_total: [2, 20], acidez_malica: [0, 12], ph: [2.5, 4.5], peso_racimo_g: [20, 1500] };   // fuera de rango: pregunta antes de guardar
+const fmtMad = (k, x, mas = 0) => Number(x).toLocaleString('es-AR', { minimumFractionDigits: 0, maximumFractionDigits: ((PARS_MAD.find(p => p[0] === k) || [])[3] ?? 2) + mas });
+let conv = LS.get('conv', { fecha: 0, items: [] }), cargandoCnv = null;
+const sinAc = t => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, ' ').toLowerCase();
+function cargarConversiones(forzar) {
+  if (!ses || !ses.token || !navigator.onLine || cargandoCnv || (!forzar && Date.now() - (conv.fecha || 0) < AUTO_MIN)) return cargandoCnv;
+  cargandoCnv = api('conversiones').then(j => {
+    conv = { fecha: Date.now(), items: j.conversiones || [] }; LS.set('conv', conv);
+    if ($('#con').classList.contains('on')) renderConsulta();
+    renderConv(); vivoMad();
+  }).catch(() => { }).finally(() => { cargandoCnv = null; });      // servidor anterior a la 2.39: sin tablas, solo Brix
+  return cargandoCnv;
+}
+const tablaConv = (empresa, cultivo) => (conv.items || []).find(t => t.empresa === empresa && sinAc(t.cultivo) === sinAc(cultivo || 'Vid'));
+function convertir(t, brix, col) {                 // col: 1 = Baumé, 2 = alcohol. Interpolación lineal; '' si no se puede
+  if (!t || brix === '') return '';
+  const p = t.puntos.filter(x => x[col] !== '' && x[col] != null);
+  const i = p.findIndex(x => x[0] >= brix); if (i < 0) return '';
+  if (p[i][0] === brix) return p[i][col];
+  if (i === 0) return '';
+  const [a, b] = [p[i - 1], p[i]];
+  return Math.round((a[col] + (b[col] - a[col]) * (brix - a[0]) / (b[0] - a[0])) * 1000) / 1000;
+}
+function derivadosMad(r) {
+  const lc = loteCat(r.finca, r.lote), t = tablaConv(r.empresa || lc.empresa || (ses && ses.perfil.empresa) || '', r.cultivo || lc.cultivo);
+  const pone = (k, v) => { if (v === '') delete r[k]; else r[k] = v; };
+  pone('peso_racimo_g', div_(n_(r.peso_racimos_g), n_(r.cantidad_racimos)));
+  pone('baume', convertir(t, n_(r.brix), 1)); pone('alcohol', convertir(t, n_(r.brix), 2));
+  return r;
+}
+const fMad = $('#fMad');
+function racimosPorDefecto() { fMad.cantidad_racimos.value = RACIMOS_DEF; fMad.confirma_racimos.checked = false; vivoMad(); }
+function vivoMad() {
+  const c = fMad.cantidad_racimos.value, r = derivadosMad(formData(fMad)), out = [];
+  $('#madConf').textContent = `Confirmo que la muestra es de ${c || '…'} racimo${c === '1' ? '' : 's'}`;
+  if (r.baume !== undefined) out.push(`${fmtMad('baume', r.baume)} °Bé`);
+  if (r.alcohol !== undefined) out.push(`${fmtMad('alcohol', r.alcohol)} % vol de alcohol potencial`);
+  if (r.peso_racimo_g !== undefined) out.push(`${fmtMad('peso_racimo_g', r.peso_racimo_g)} g por racimo`);
+  $('#madVivo').classList.toggle('hide', !out.length);
+  $('#madVivo').textContent = out.join(' · ');
+}
+fMad.addEventListener('input', e => {
+  // si el operador escribe otra cantidad, ya la está confirmando; borrarla quita la confirmación
+  if (e.target.name === 'cantidad_racimos') fMad.confirma_racimos.checked = !!e.target.value;
+  vivoMad();
+});
+fMad.addEventListener('change', vivoMad);
+fMad.onsubmit = async e => {
+  e.preventDefault();
+  const ok = await guardar(fMad, async d => {
+    delete d.confirma_racimos;
+    const n = k => n_(d[k]), w = [], frenar = (campo, msg) => {
+      marcar(fMad, campo, 'falta', msg); toast(msg, 4000);
+      const m = $('.m-falta', fMad); if (m) m.scrollIntoView({ behavior: 'smooth', block: 'center' }); return false;
+    };
+    if (d.fecha_medicion > hoy()) return frenar('fecha_medicion', 'La fecha de la muestra es posterior a hoy');
+    if (!(n('cantidad_racimos') >= 1) || !Number.isInteger(n('cantidad_racimos'))) return frenar('cantidad_racimos', 'Cantidad de racimos inválida');
+    if (!fMad.confirma_racimos.checked) return frenar('confirma_racimos', 'Confirmá la cantidad de racimos');
+    if (!NUMS_MAD.some(k => k !== 'cantidad_racimos' && n(k) !== '')) return frenar('brix', 'Cargá al menos un dato de la muestra');
+    const av = (k, t) => { w.push(t); marcar(fMad, k, 'atip', t); };
+    const x = derivadosMad(Object.assign({}, d));
+    Object.entries(RANGO_MAD).forEach(([k, [a, b]]) => {
+      const v = n_(x[k]); if (v === '' || (v >= a && v <= b)) return;
+      const [, t, u] = PARS_MAD.find(p => p[0] === k);
+      av(k === 'peso_racimo_g' ? 'peso_racimos_g' : k, `${t} ${fmtMad(k, v)}${u ? ' ' + u : ''} fuera de rango (${uNum(a)}–${uNum(b)})${k === 'peso_racimo_g' ? ': el peso va en gramos' : ''}`);
+    });
+    if (n('acidez_malica') !== '' && n('acidez_total') !== '' && n('acidez_malica') > n('acidez_total')) av('acidez_malica', 'Acidez málica mayor que la acidez total');
+    if (!w.length) return true;
+    const primero = $('.m-atip', fMad); if (primero) primero.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const ok = confirm('Revisar:\n• ' + w.join('\n• ') + '\n\n¿Guardar igual?');
+    if (ok) limpiarMarcas(fMad);
+    return ok;
+  });
+  if (ok) { limpiar(fMad, ['finca', 'fecha_medicion']); racimosPorDefecto(); marcarLimpio(fMad); intentarActualizar(); }
 };
 
 /* =============================== EXCEL (.xlsx) =============================== */
@@ -1176,7 +1342,7 @@ function bajarArchivo(nombre, blob) {
 /* Exportar a Excel: período (fecha de evento), empresa (admin) y finca; solo las fincas habilitadas del usuario (el servidor lo controla) */
 const OCULTAS_XL = ['plantacion_actual', '_pend'];
 function opcionesExp() {
-  const rs = [...espejo.Fenologia, ...espejo.Equilibrio, ...(espejo.Raleo || [])], vs = Array.isArray(vigentes) ? vigentes : [];
+  const rs = [...espejo.Fenologia, ...espejo.Equilibrio, ...(espejo.Raleo || []), ...(espejo.Madurez || [])], vs = Array.isArray(vigentes) ? vigentes : [];
   if (esAdmin()) opciones($('#xEmp'), [...new Set([...rs, ...vs, ...cat].map(r => r.empresa).filter(Boolean))].sort());
   const em = esAdmin() ? $('#xEmp').value : '';
   opciones($('#xFinca'), [...new Set([...rs, ...vs, ...cat].filter(r => r.finca && puede(r.finca) && (!em || r.empresa === em)).map(r => String(r.finca)))].sort());
@@ -1200,7 +1366,7 @@ $('#bExcel').onclick = async () => {
     if (!datos) {
       origen = 'equipo';
       const campo = t => t === 'Fenologia' ? 'fecha_inicio' : 'fecha_medicion';
-      datos = Object.fromEntries(['Fenologia', 'Equilibrio', 'Raleo'].map(t => [t, vista(t).filter(r => r.estado !== 'BAJA' && puede(r.finca) && (!finca || r.finca === finca) && (!empresa || r.empresa === empresa)
+      datos = Object.fromEntries(['Fenologia', 'Equilibrio', 'Raleo', 'Madurez'].map(t => [t, vista(t).filter(r => r.estado !== 'BAJA' && puede(r.finca) && (!finca || r.finca === finca) && (!empresa || r.empresa === empresa)
         && (!desde || !r[campo(t)] || r[campo(t)] >= desde) && (!hasta || !r[campo(t)] || r[campo(t)] <= hasta))]));
     }
     const hoja = (nombre, filas) => {
@@ -1208,16 +1374,16 @@ $('#bExcel').onclick = async () => {
       return { nombre, cols, filas };
     };
     const xc = r => !cultivo || (r.cultivo || 'Vid') === cultivo;
-    const fen = (datos.Fenologia || []).filter(xc), equ = (datos.Equilibrio || []).filter(xc), ral = (datos.Raleo || []).filter(xc);
+    const fen = (datos.Fenologia || []).filter(xc), equ = (datos.Equilibrio || []).filter(xc), ral = (datos.Raleo || []).filter(xc), mad = (datos.Madurez || []).filter(xc).map(r => derivar('Madurez', Object.assign({}, r)));   // con °Baumé y alcohol si hay tabla
     const info = [['Usuario', `${ses.perfil.nombre} (${ses.perfil.usuario})`], ['Empresa', esAdmin() ? (empresa || 'todas') : ses.perfil.empresa || ''],
       ['Finca', finca || 'todas'], ['Cultivo', cultivo || 'todos'], ['Desde', desde || 'sin límite'], ['Hasta', hasta || 'sin límite'],
       ['Origen de los datos', origen === 'servidor' ? 'servidor (planilla)' : 'descargados en el equipo (sin señal)'],
-      ['Registros', `Fenología ${fen.length} · Equilibrio ${equ.length} · Raleo ${ral.length}`], ['Generado', new Date().toLocaleString()], ['App', 'Relevamiento Viñedo ' + VERSION]];
+      ['Registros', `Fenología ${fen.length} · Equilibrio ${equ.length} · Raleo ${ral.length} · Madurez ${mad.length}`], ['Generado', new Date().toLocaleString()], ['App', 'Relevamiento Viñedo ' + VERSION]];
     if (truncado) info.push(['Atención', 'Se alcanzó el máximo de filas: acotá el período']);
-    const libro = libroXL([hoja('Fenologia', fen), hoja('Equilibrio', equ), hoja('Raleo', ral),
+    const libro = libroXL([hoja('Fenologia', fen), hoja('Equilibrio', equ), hoja('Raleo', ral), hoja('Madurez', mad),
       { nombre: 'Info', cols: ['dato', 'valor'], filas: info.map(([dato, valor]) => ({ dato, valor })) }]);
     bajarArchivo(`relevamiento_${(finca || empresa || 'todas').replace(/[^\w-]+/g, '_')}_${desde || 'inicio'}_${hasta || hoy()}.xlsx`, libro);
-    toast(`Excel: ${fen.length} fenología · ${equ.length} equilibrio · ${ral.length} raleo${origen === 'equipo' ? ' (sin señal: lo descargado en el equipo)' : ''}${truncado ? ' · truncado' : ''}`, 4000);
+    toast(`Excel: ${fen.length} fenología · ${equ.length} equilibrio · ${ral.length} raleo · ${mad.length} madurez${origen === 'equipo' ? ' (sin señal: lo descargado en el equipo)' : ''}${truncado ? ' · truncado' : ''}`, 4000);
   } catch (e) { toast('No se pudo exportar: ' + e.message, 4000); }
   finally { b.disabled = false; b.textContent = 'Descargar Excel'; }
 };
@@ -1247,7 +1413,7 @@ function lotesActivosDe(finca) {
    Con un indicador elegido (kpi = entrada de revisarEquilibrio): media del indicador por cuartel; los cuarteles con media
    por debajo de Q1 se pintan rojo y por encima de Q3 amarillo (cuartiles de las medias, mínimo 4 cuarteles; v2.23); leyenda con CV y error. */
 let vbActual = null, vbAnim = 0;
-function renderMapa(finca, sel, rows, kpi) {
+function renderMapa(finca, sel, rows, kpi, mad) {      // mad (v2.39): {lun, dom, conSem, ult} → rojo = sin muestra en la semana de la última
   const box = $('#cMapa'), svg = $('#mapa');
   const items = finca ? polig.items.filter(it => it.finca === finca) : [];
   if (!finca || !items.length) {
@@ -1257,7 +1423,7 @@ function renderMapa(finca, sel, rows, kpi) {
   }
   box.classList.remove('hide'); svg.style.display = '';
   const activos = new Set(lotesActivosDe(finca).map(l => UP(l.lote))), enSel = new Set(sel.map(l => UP(l.lote)));
-  const conDato = new Set(rows.filter(r => r.estado !== 'BAJA' && r.plantacion_actual !== false && r.en_cosecha !== false && r.finca === finca).map(r => UP(r.lote)));
+  const conDato = mad ? mad.conSem : new Set(rows.filter(r => r.estado !== 'BAJA' && r.plantacion_actual !== false && r.en_cosecha !== false && r.finca === finca).map(r => UP(r.lote)));
   // indicador por cuartel
   const porL = new Map(), atipL = new Map();
   let cuartL = null;
@@ -1272,8 +1438,9 @@ function renderMapa(finca, sel, rows, kpi) {
   }
   // etiqueta al tocar / pasar el mouse: nombre del lote y, con un indicador elegido, su media, CV, error y n
   const tip = (x) => {
-    const v = porL.get(x.L), est = { fuera: 'fuera de la selección', vacio: 'sin datos', dato: '', bajo: '', alto: '' }[x.est];
+    const v = porL.get(x.L), est = { fuera: 'fuera de la selección', vacio: 'sin datos', dato: '', bajo: '', alto: '', rojo: 'sin muestra en la semana' }[x.est];
     let t = `<b>Lote ${esc(x.N)}</b>${est ? ` · ${est}` : ''}`;
+    if (mad && x.est !== 'fuera') t += `<br>${mad.ult.has(x.L) ? 'Última muestra ' + fDMA(mad.ult.get(x.L)) : 'Sin muestras en la cosecha'}`;
     if (v) {
       const p = precision(v), m = v.reduce((a, b) => a + b, 0) / v.length;
       t += `<br>${esc(kpi.t)} ${fmtN(m)}${p && p.cv != null ? ` · CV ${p.cv.toFixed(0)}% · error ±${p.err.toFixed(1).replace('.', ',')}%` : ''} · n ${v.length}${atipL.has(x.L) ? ` · <b>${atipL.get(x.L) === 'bajo' ? 'bajo (< Q1)' : 'alto (> Q3)'}</b>` : ''}`;
@@ -1284,7 +1451,7 @@ function renderMapa(finca, sel, rows, kpi) {
   const kx = 111320 * Math.cos(lat0 * Math.PI / 180), ky = 110574;
   const P = c => [c[0] * kx, -c[1] * ky];
   const dib = items.filter(it => activos.has(UP(it.lote))).map(it => {
-    const L = UP(it.lote), N = String(it.lote), est = !enSel.has(L) ? 'fuera' : atipL.has(L) ? atipL.get(L) : conDato.has(L) ? 'dato' : 'vacio';
+    const L = UP(it.lote), N = String(it.lote), est = !enSel.has(L) ? 'fuera' : atipL.has(L) ? atipL.get(L) : conDato.has(L) ? 'dato' : mad && mad.lun ? 'rojo' : 'vacio';
     const rs = anillos(geomDe(it)).map(r => r.map(P));
     return { L, N, est, rs, d: rs.map(r => 'M' + r.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('L') + 'Z').join('') };
   });
@@ -1298,14 +1465,20 @@ function renderMapa(finca, sel, rows, kpi) {
     vb = [(x0 + x1) / 2 - w * (0.5 + m), (y0 + y1) / 2 - h * (0.5 + m), w * (1 + 2 * m), h * (1 + 2 * m)];
   }
   const estilo = { fuera: 'fill="none" stroke="#9a9a9a" stroke-width="1" stroke-dasharray="4 3"', vacio: 'fill="none" stroke="#1f6fd1" stroke-width="2"', dato: 'fill="#1f6fd1" fill-opacity=".75" stroke="#1f6fd1" stroke-width="1.5"',
+    rojo: `fill="${COL_BAJO}" fill-opacity=".85" stroke="#a11" stroke-width="1.5"`,
     bajo: `fill="${COL_BAJO}" fill-opacity=".85" stroke="#a11" stroke-width="1.5"`, alto: `fill="${COL_ALTO}" fill-opacity=".9" stroke="#9a7400" stroke-width="1.5"` };
-  svg.innerHTML = ['fuera', 'vacio', 'dato', 'bajo', 'alto'].map(e => dib.filter(x => x.est === e).map(x => `<path data-lote="${esc(x.L)}" data-est="${e}" data-tip="${esc(tip(x))}" d="${x.d}" fill-rule="evenodd" vector-effect="non-scaling-stroke" ${estilo[e]}></path>`).join('')).join('');
+  svg.innerHTML = ['fuera', 'vacio', 'dato', 'rojo', 'bajo', 'alto'].map(e => dib.filter(x => x.est === e).map(x => `<path data-lote="${esc(x.L)}" data-est="${e}" data-tip="${esc(tip(x))}" d="${x.d}" fill-rule="evenodd" vector-effect="non-scaling-stroke" ${estilo[e]}></path>`).join('')).join('');
   if (vb) animarVB(svg, vb);
   const nSel = sel.length, nDato = sel.filter(l => conDato.has(UP(l.lote)) || atipL.has(UP(l.lote))).length;
   const sinPol = sel.filter(l => !items.some(it => UP(it.lote) === UP(l.lote))).length;
   $('#mapaLey').innerHTML = `<span><i style="background:#1f6fd1;opacity:.75"></i>Con datos ${nDato}</span><span><i style="border:2px solid #1f6fd1;box-sizing:border-box"></i>Sin datos ${nSel - nDato}</span>`
     + `<span><i style="border:1px dashed #9a9a9a;box-sizing:border-box"></i>Fuera de la selección</span><span><b>Avance ${nSel ? Math.round(nDato / nSel * 100) : 0}%</b> (${nDato}/${nSel})</span>`
     + (sinPol ? `<span>⚠ ${sinPol} sin polígono</span>` : '');
+  if (mad && mad.lun) {
+    $('#mapaLey').innerHTML = `<span class="ind">Semana de la última muestra: <b>lunes ${fDMA(mad.lun)} a domingo ${fDMA(mad.dom)}</b></span>`
+      + `<span><i style="background:#1f6fd1;opacity:.75"></i>Con muestra ${nDato}</span><span><i style="background:${COL_BAJO}"></i>Sin muestra en la semana ${nSel - nDato}</span>`
+      + '<span><i style="border:1px dashed #9a9a9a;box-sizing:border-box"></i>Fuera de la selección</span>' + (sinPol ? `<span>⚠ ${sinPol} sin polígono</span>` : '');
+  }
   if (kpi) {
     const nb = [...atipL.values()].filter(x => x === 'bajo').length, na = atipL.size - nb, p = precision(kpi.v);
     $('#mapaLey').innerHTML += `<span class="ind"><b>${esc(kpi.t)}</b>${p ? ` · media <b>${fmtN(p.m)}</b>` : ''}${p && p.cv != null ? ` · ${precTxt(p)}` : ''} · n ${kpi.v.length}</span>`
@@ -1776,6 +1949,171 @@ $('#bProCargar').onclick = async () => {
   } catch (err) { $('#proRes').innerHTML = `<p style="color:var(--bad)">${esc(err.message || err)}</p>`; b.disabled = false; }
 };
 
+/* =============================== MADUREZ: CONSULTA (v2.39) ===============================
+   Datos de la selección: muestras de la cosecha en curso (si no hay, las de la temporada de la última muestra) y semana
+   (lunes a domingo) de la última muestra. El mapa pinta en rojo los cuarteles de la selección sin muestras en esa semana. */
+const diaN = iso => Math.round(Date.parse(String(iso).slice(0, 10) + 'T00:00:00Z') / 864e5), diaISO = n => new Date(n * 864e5).toISOString().slice(0, 10);
+function datosMadurez(rows) {
+  const act = rows.filter(r => r.estado !== 'BAJA' && r.fecha_medicion), curso = act.filter(r => r.en_cosecha !== false);
+  let rs = curso;
+  if (!curso.length && act.length) { const u = Math.max(...act.map(r => diaN(r.fecha_medicion))); rs = act.filter(r => diaN(r.fecha_medicion) > u - 240); }
+  const d = { rs, otras: act.length - rs.length, lun: '', dom: '', conSem: new Set(), ult: new Map() };
+  if (!rs.length) return d;
+  const u = Math.max(...rs.map(r => diaN(r.fecha_medicion))), lun = u - (u + 3) % 7;      // 1/1/1970 fue jueves: (día + 3) % 7 = 0 los lunes
+  d.lun = diaISO(lun); d.dom = diaISO(lun + 6);
+  rs.filter(r => r.plantacion_actual !== false).forEach(r => {
+    const L = UP(r.lote), f = String(r.fecha_medicion).slice(0, 10);
+    if (diaN(f) >= lun) d.conSem.add(L);
+    if (!d.ult.has(L) || f > d.ult.get(L)) d.ult.set(L, f);
+  });
+  return d;
+}
+const media = v => v.reduce((a, b) => a + b, 0) / v.length;
+let madGrupos = [], madPar = null;
+function madurezHTML(d, finca, variedad, sel) {
+  // parámetros: Baumé y alcohol solo si la selección tiene tabla de conversión
+  const disp = PARS_MAD.filter(([k]) => !['baume', 'alcohol'].includes(k) || d.rs.some(r => n_(r[k]) !== '')), si = $('#cInd');
+  const antes = si.dataset.t === 'm' ? si.value : si.dataset.par || 'brix';
+  si.innerHTML = disp.map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join(''); si.dataset.t = 'm';
+  si.value = disp.some(p => p[0] === antes) ? antes : 'brix'; si.dataset.par = si.value;
+  const [k, t, u] = madPar = disp.find(p => p[0] === si.value), un = u ? ' ' + u : '';
+  madGrupos = [];
+  if (!d.rs.length) return '<div class="madCard"><div class="d">Sin muestras de madurez en la selección.</div></div>';
+  let h = '';
+  // cuarteles de la selección sin muestra en la semana (los mismos que van en rojo en el mapa)
+  const rojos = finca ? sel.filter(l => !d.conSem.has(UP(l.lote))) : [];
+  if (rojos.length) h += `<div class="madRojo"><b>Sin muestra en la semana</b> del lunes ${fDMA(d.lun)} al domingo ${fDMA(d.dom)}: ${rojos.map(l => esc(l.lote)).join(', ')}</div>`;
+  const m = new Map();
+  d.rs.forEach(r => { const x = n_(r[k]); if (x === '') return; const f = String(r.fecha_medicion).slice(0, 10); if (!m.has(f)) m.set(f, []); m.get(f).push({ x, r }); });
+  madGrupos = [...m].sort((a, b) => a[0] < b[0] ? -1 : 1).map(([f, a]) => { const v = a.map(z => z.x).sort((p, q) => p - q); return { f, a, v, c: caja(v), m: media(v) }; });
+  if (!madGrupos.length) return h + `<div class="madCard"><div class="d">Sin datos de ${esc(t)} en la selección.</div></div>`;
+  // tarjeta: última medición del parámetro y su media
+  const g = madGrupos[madGrupos.length - 1], de = q => { const v = g.a.map(z => n_(z.r[q])).filter(x => x !== ''); return v.length === g.a.length ? media(v) : null; };
+  const eq = k === 'brix' ? [[de('baume'), 'baume', '°Bé'], [de('alcohol'), 'alcohol', '% vol']].filter(x => x[0] !== null).map(([x, q, w]) => `${fmtMad(q, x)} ${w}`) : [];
+  const nl = new Set(g.a.map(z => z.r.finca + '|' + z.r.lote)).size;
+  h += `<div class="madCard" id="madCard"><div class="t">${esc(t)} · última medición <b>${fDMA(g.f)}</b></div><b class="v">${fmtMad(k, g.m, 1)}${un}</b>
+    <div class="d">${eq.length ? eq.join(' · ') + '<br>' : ''}<small>Media de ${g.v.length} muestra${g.v.length === 1 ? '' : 's'} en ${nl} cuartel${nl === 1 ? '' : 'es'}</small></div></div>`;
+  h += !finca || !variedad ? '<div class="madG"><small>Elegí una <b>finca</b> y una <b>variedad</b> para ver la evolución por fecha.</small></div>' : grafMadHTML(finca, variedad);
+  if (d.otras) h += `<small>La tarjeta, el gráfico y el mapa usan una sola temporada; ${d.otras} registro${d.otras === 1 ? '' : 's'} de otras no entra${d.otras === 1 ? '' : 'n'}.</small>`;
+  return h;
+}
+/* Cajas por fecha (Tukey, igual que las demás tarjetas) a escala de tiempo, unidas por la línea de medianas.
+   Con muchas fechas el gráfico se desplaza de costado y el eje de valores queda fijo. */
+function grafMadHTML(finca, variedad) {
+  const G = madGrupos, [k, t, u] = madPar, H = 230, T = 12, B = 26, eje = 40;
+  const lo = Math.min(...G.map(g => g.v[0])), hi = Math.max(...G.map(g => g.v[g.v.length - 1])), sp = (hi - lo) || Math.abs(hi) * .1 || 1;
+  const bruto = sp * 1.16 / 4, pot = 10 ** Math.floor(Math.log10(bruto)), paso = [1, 2, 2.5, 5, 10].map(x => x * pot).find(x => x >= bruto);
+  const y0 = Math.max(0, lo - sp * .08), y1 = hi + sp * .08, Y = v => T + (y1 - v) / (y1 - y0) * (H - T - B);
+  const ticks = []; for (let i = Math.ceil(y0 / paso); i * paso <= y1 + 1e-9; i++) ticks.push(i * paso);
+  const dec = Math.max(0, -Math.floor(Math.log10(paso) + 1e-9)) + (String(paso / pot).includes('.') ? 1 : 0);
+  const x0 = diaN(G[0].f), rango = diaN(G[G.length - 1].f) - x0, W0 = Math.max(240, ($('#con').clientWidth || 360) - 24 - 18 - eje), mg = 24;
+  const gap = G.length > 1 ? Math.min(...G.slice(1).map((g, i) => diaN(g.f) - diaN(G[i].f))) : 1;
+  const px = rango ? Math.max((W0 - 2 * mg) / rango, Math.min(18 / gap, 18)) : 0, W = Math.round(rango ? Math.max(W0, rango * px + 2 * mg) : W0);
+  const X = f => rango ? mg + (diaN(f) - x0) * px : W / 2, bw = Math.max(8, Math.min(28, rango ? gap * px * .66 : 28));
+  let ultX = Infinity; const rot = new Set();
+  [...G].reverse().forEach(g => { if (ultX - X(g.f) >= 36) { rot.add(g.f); ultX = X(g.f); } });
+  const cj = g => {
+    const x = X(g.f), c = g.c;
+    if (g.v.length < 2) return '';
+    return `<path d="M${x} ${Y(c.bInf)}V${Y(c.q1)}M${x} ${Y(c.q3)}V${Y(c.bSup)}M${x - bw / 4} ${Y(c.bInf)}h${bw / 2}M${x - bw / 4} ${Y(c.bSup)}h${bw / 2}" stroke="#888" stroke-width="1.5" fill="none"/>
+      <rect x="${x - bw / 2}" y="${Y(c.q3)}" width="${bw}" height="${Math.max(Y(c.q1) - Y(c.q3), 1.5)}" rx="3" fill="var(--v2)" stroke="var(--v)" stroke-width="1.5"/>
+      <line x1="${x - bw / 2}" x2="${x + bw / 2}" y1="${Y(c.med)}" y2="${Y(c.med)}" stroke="var(--v)" stroke-width="2.5"/>`
+      + c.out.map(o => `<circle cx="${x}" cy="${Y(o)}" r="4" fill="${o < c.lo ? COL_BAJO : COL_ALTO}" stroke="${o < c.lo ? '#a11' : '#9a7400'}"/>`).join('');
+  };
+  const f2 = x => fmtMad(k, x, 1), ev = 'Evolución de ' + t;
+  return `<div class="madG" id="madG"><h4>${esc(t)}${u ? ` (${esc(u)})` : ''} · ${esc(finca)} · ${esc(variedad)}</h4>
+    <div class="madP"><svg width="${eje}" height="${H}" aria-hidden="true">${ticks.map(v => `<text x="${eje - 5}" y="${Y(v) + 3.5}" font-size="11" fill="#666" text-anchor="end">${v.toFixed(dec).replace('.', ',')}</text>`).join('')}</svg>
+    <div id="madSc"><svg id="madSvg" width="${W}" height="${H}" role="img" aria-label="${esc(ev)}: cajas por fecha unidas por la mediana">
+      ${ticks.map(v => `<line x1="0" x2="${W}" y1="${Y(v)}" y2="${Y(v)}" stroke="#eee"/>`).join('')}<line x1="0" x2="${W}" y1="${H - B}" y2="${H - B}" stroke="#bbb"/>
+      ${G.map(cj).join('')}
+      <polyline id="madLin" points="${G.map(g => X(g.f).toFixed(1) + ',' + Y(g.c.med).toFixed(1)).join(' ')}" fill="none" stroke="#1f6fd1" stroke-width="2" stroke-linejoin="round"/>
+      ${G.map(g => `<circle cx="${X(g.f)}" cy="${Y(g.c.med)}" r="4" fill="#1f6fd1" stroke="#fff" stroke-width="1.5"/>`).join('')}
+      ${G.map(g => rot.has(g.f) ? `<text x="${X(g.f)}" y="${H - 9}" font-size="11" fill="#666" text-anchor="middle">${g.f.slice(8, 10)}/${g.f.slice(5, 7)}</text>` : '').join('')}
+      ${G.map((g, i) => { const a = i ? (X(G[i - 1].f) + X(g.f)) / 2 : 0, b = i < G.length - 1 ? (X(g.f) + X(G[i + 1].f)) / 2 : W; return `<rect class="h" data-i="${i}" x="${a}" y="0" width="${b - a}" height="${H - B}"/>`; }).join('')}
+    </svg></div></div>
+    <div id="madTip"></div>
+    <small>Caja = Q1–Q3 con la mediana; línea azul = une las medianas; punto suelto = atípico. Una fecha con una sola muestra se ve como un punto. Tocá una fecha para ver sus valores.</small>
+    <details><summary>Ver tabla</summary><div class="scroll"><table id="madTab"><tr><th>Fecha</th><th>n</th><th>Media</th><th>Mín</th><th>Q1</th><th>Mediana</th><th>Q3</th><th>Máx</th></tr>${
+      G.map(g => `<tr><td>${fDMA(g.f)}</td><td>${g.v.length}</td>${[g.m, g.c.min, g.c.q1, g.c.med, g.c.q3, g.c.max].map(x => `<td>${f2(x)}</td>`).join('')}</tr>`).join('')}</table></div></details></div>`;
+}
+function activarGrafMad() {
+  const svg = $('#madSvg'); if (!svg) return;
+  const f2 = x => fmtMad(madPar[0], x, 1);
+  const ver = i => {
+    const g = madGrupos[i]; $$('rect.h', svg).forEach(r => r.classList.toggle('on', +r.dataset.i === i));
+    $('#madTip').innerHTML = `<b>${fDMA(g.f)}</b> · n ${g.v.length} · media <b>${f2(g.m)}</b> · mediana <b>${f2(g.c.med)}</b>`
+      + (g.v.length > 1 ? `<br>Q1 ${f2(g.c.q1)} · Q3 ${f2(g.c.q3)} · mín ${f2(g.c.min)} · máx ${f2(g.c.max)}${g.c.out.length ? ` · atípicos: ${g.c.out.map(f2).join('; ')}` : ''}` : '');
+  };
+  $$('rect.h', svg).forEach(r => ['click', 'pointerenter'].forEach(ev => r.addEventListener(ev, () => ver(+r.dataset.i))));
+  ver(madGrupos.length - 1); $('#madSc').scrollLeft = 1e6;
+}
+let madAncho = innerWidth;
+addEventListener('resize', () => { if (innerWidth !== madAncho) { madAncho = innerWidth; if ($('#con').classList.contains('on') && $('#cTabla').value === 'Madurez') renderConsulta(); } });
+
+/* Tabla de conversión: la sube el usuario para su empresa (el admin elige la empresa) */
+function renderConv() {
+  const vs = Array.isArray(vigentes) && vigentes.length ? vigentes : cat, lista = (rs, k) => [...new Set(rs.map(l => String(l[k] || '')).filter(Boolean))].sort();
+  const op = (s, vals) => { const v = s.value; s.innerHTML = vals.map(x => `<option>${esc(x)}</option>`).join(''); if (vals.includes(v)) s.value = v; };
+  if (esAdmin()) op($('#cnvEmp'), lista(vs, 'empresa'));
+  const em = esAdmin() ? $('#cnvEmp').value : '';
+  op($('#cnvCul'), lista(vs.filter(l => !em || l.empresa === em), 'cultivo'));
+  $('#cnvLista').innerHTML = (conv.items || []).length ? conv.items.map(t => {
+    const b = t.puntos.map(p => p[0]), que = [t.puntos.some(p => p[1] !== '') ? 'Baumé' : '', t.puntos.some(p => p[2] !== '') ? 'alcohol' : ''].filter(Boolean).join(' y ');
+    return `<div class="card"><b>${esc(t.cultivo)}</b> · ${esc(t.empresa)}<br><small>${que} · ${t.puntos.length} filas · Brix ${uNum(b[0])} a ${uNum(b[b.length - 1])} · cargada ${fDMA(t.fecha_carga)} por ${esc(t.cargado_por)}</small></div>`;
+  }).join('') : '<small>No hay tablas cargadas: se muestran solo los grados Brix.</small>';
+}
+$('#dCnv').addEventListener('toggle', async e => { if (!e.target.open) return; renderConv(); cargarConversiones(true); if (await refrescarVigentes() !== undefined) renderConv(); });
+$('#cnvEmp').onchange = renderConv;
+$('#bCnvPlant').onclick = () => {
+  const cul = $('#cnvCul').value || 'cultivo', t = tablaConv(esAdmin() ? $('#cnvEmp').value : ses.perfil.empresa, cul), filas = [];
+  if (t) t.puntos.forEach(p => filas.push({ brix: p[0], baume: p[1], alcohol: p[2] }));
+  else for (let b = 10; b <= 30; b += .5) filas.push({ brix: b, baume: '', alcohol: '' });
+  const ayuda = ['Completá baume y/o alcohol (alcohol potencial, % vol) para cada valor de brix. Podés agregar, cambiar o borrar filas.',
+    'Entre dos filas la app interpola en línea recta. Fuera del rango de la tabla no convierte.', 'Las filas sin baume ni alcohol se ignoran.',
+    'Guardá como Excel (.xlsx) y cargalo en Consulta › Tabla de conversión.'];
+  bajarArchivo(`conversion_brix_${cul.replace(/[^\w-]+/g, '_')}.xlsx`, libroXL([{ nombre: 'Conversion', cols: ['brix', 'baume', 'alcohol'], filas }, { nombre: 'Instrucciones', cols: ['instrucciones'], filas: ayuda.map(x => ({ instrucciones: x })) }]));
+};
+let cnvFilas = [];
+$('#cnvFile').onchange = async e => {
+  const f = e.target.files[0]; cnvFilas = []; $('#bCnvCargar').disabled = true; $('#cnvPrev').innerHTML = ''; if (!f) return;
+  try {
+    const tabla = /\.csv$/i.test(f.name) ? parseCSV(await f.text()) : await leerXLSX(await f.arrayBuffer());
+    const col = h => { const x = normCol(h).replace(/[°º%()]/g, ''); return /brix/.test(x) ? 'brix' : /baume/.test(x) ? 'baume' : /alcohol/.test(x) ? 'alcohol' : ''; };
+    const hi = tabla.findIndex(r => r.some(c => typeof c === 'string' && col(c) === 'brix')); if (hi < 0) throw new Error('No encuentro la columna "brix"');
+    const H = tabla[hi].map(col); if (!H.includes('baume') && !H.includes('alcohol')) throw new Error('Faltan las columnas "baume" o "alcohol"');
+    if (['brix', 'baume', 'alcohol'].some(c => H.filter(x => x === c).length > 1)) throw new Error('Hay columnas repetidas de Brix, Baumé o alcohol');
+    const vistos = new Set();
+    tabla.slice(hi + 1).forEach((r, i) => {
+      const o = { fila: hi + i + 2 };
+      ['brix', 'baume', 'alcohol'].forEach(c => {
+        const j = H.indexOf(c), v = j < 0 || r[j] === undefined ? '' : r[j]; if (typeof v === 'object') throw new Error(`Fila ${o.fila}: ${c} tiene formato de fecha en el Excel`);
+        const s = String(v).trim().replace(',', '.'); o[c] = s === '' ? '' : Number(s);
+        if (Number.isNaN(o[c]) || o[c] < 0 || o[c] > 60) throw new Error(`Fila ${o.fila}: ${c} "${v}" no es un valor válido`);
+      });
+      if (o.baume === '' && o.alcohol === '') return;
+      if (o.brix === '') throw new Error(`Fila ${o.fila}: falta el valor de brix`);
+      if (vistos.has(o.brix)) throw new Error(`Fila ${o.fila}: brix ${uNum(o.brix)} repetido`);
+      vistos.add(o.brix); cnvFilas.push(o);
+    });
+    if (cnvFilas.length < 2) throw new Error('La tabla necesita al menos 2 filas con datos');
+    const b = [...vistos].sort((x, y) => x - y);
+    $('#cnvPrev').innerHTML = `<p><b>${cnvFilas.length}</b> filas · Brix ${uNum(b[0])} a ${uNum(b[b.length - 1])}</p>`; $('#bCnvCargar').disabled = false;
+  } catch (err) { cnvFilas = []; $('#cnvPrev').innerHTML = `<p style="color:var(--bad)">${esc(err.message || err)}</p>`; }
+};
+$('#bCnvCargar').onclick = async () => {
+  if (!cnvFilas.length) return;
+  if (!navigator.onLine) return toast('Para cargar la tabla hace falta señal', 3000);
+  const empresa = esAdmin() ? $('#cnvEmp').value : ses.perfil.empresa, cultivo = $('#cnvCul').value;
+  if (!cultivo) return toast('Elegí el cultivo', 3000);
+  if (tablaConv(empresa, cultivo) && !confirm(`${empresa} ya tiene una tabla para ${cultivo}. ¿Reemplazarla?`)) return;
+  const b = $('#bCnvCargar'); b.disabled = true;
+  try {
+    const j = await api('conversiones_guardar', { empresa, cultivo, filas: cnvFilas, archivo: ($('#cnvFile').files[0] || {}).name || '' });
+    cnvFilas = []; $('#cnvFile').value = ''; $('#cnvPrev').innerHTML = `<p style="color:var(--ok)"><b>Tabla cargada</b>: ${esc(j.cultivo)} · ${esc(j.empresa)} (${j.guardados} filas).</p>`;
+    toast('Tabla de conversión cargada'); await cargarConversiones(true);
+  } catch (err) { $('#cnvPrev').innerHTML = `<p style="color:var(--bad)">${esc(err.message || err)}</p>`; b.disabled = false; }
+};
+
 /* Selección del pronóstico (v2.38): cuarteles activos de la finca, filtrados por variedad y calidad, y el rendimiento de cada uno
    en la unidad elegida. La usan la tarjeta resumen (caja) y el mapa (color por cuartil: rojo < Q1 < amarillo < mediana < verde < Q3 < azul) */
 const U_COLS = ['#d73027', '#f2c500', '#2e9e44', '#2b5fb4'], U_COL_TXT = ['mín. – Q1', 'Q1 – mediana', 'mediana – Q3', 'Q3 – máx.'];
@@ -1928,7 +2266,7 @@ $('#uCal').onchange = e => { uCalSel = e.target.value; if (uCalSel) { uVista = '
 $('#uZoom').onclick = () => { uZReset(); if (uCercaYo) uVista = uVista === 'cerca' ? 'finca' : 'cerca'; renderUbi(); };
 $$('#uIr [data-ir]').forEach(b => b.onclick = () => {
   if (!uRes) return;
-  const fm = { fen: fFen, equ: fEqu, ral: fRal }[b.dataset.ir];
+  const fm = { fen: fFen, equ: fEqu, ral: fRal, mad: fMad }[b.dataset.ir];
   if (!fm.querySelector('.edit').classList.contains('hide')) { irTab(b.dataset.ir); return toast('Terminá o cancelá la edición primero', 3000); }
   const l = cat.find(c => UP(c.finca) === UP(uRes.finca) && UP(c.lote) === UP(uRes.lote)); if (!l) return;
   const se = fm.querySelector('.fEmp'); if (se && se.value) { se.value = ''; llenarFincas(); }
@@ -2023,7 +2361,7 @@ async function bajarDatos_(modo) {
     : { cosecha: 'actual', desde: (() => { const d = new Date(); d.setFullYear(d.getFullYear() - 1); return d.toISOString().slice(0, 10); })() };
   $('#espejoInfo').textContent = 'Descargando…';
   const j = await api('consulta', { filtros });
-  espejo = { Fenologia: j.datos.Fenologia || [], Equilibrio: j.datos.Equilibrio || [], Raleo: j.datos.Raleo || [], fecha: Date.now(), modo: manual ? 'manual' : 'cosecha', desde: manual ? filtros.desde : '' };
+  espejo = { Fenologia: j.datos.Fenologia || [], Equilibrio: j.datos.Equilibrio || [], Raleo: j.datos.Raleo || [], Madurez: j.datos.Madurez || [], fecha: Date.now(), modo: manual ? 'manual' : 'cosecha', desde: manual ? filtros.desde : '' };
   await idb.set('espejo', espejo);
   if ($('#ubi').classList.contains('on')) renderUbi();      // la ficha del cuartel usa los racimos/m medidos (v2.37)
   return j;
@@ -2031,7 +2369,7 @@ async function bajarDatos_(modo) {
 function bajarDatos(modo, silencioso) {
   if (descargando) return descargando;
   descargando = bajarDatos_(modo).then(j => {
-    if (!silencioso || j.truncado) toast(`Descargados: ${espejo.Fenologia.length} fenología · ${espejo.Equilibrio.length} equilibrio · ${espejo.Raleo.length} raleo${j.truncado ? ' (truncado: acotar fechas)' : ''}`, 4000);
+    if (!silencioso || j.truncado) toast(`Descargados: ${espejo.Fenologia.length} fenología · ${espejo.Equilibrio.length} equilibrio · ${espejo.Raleo.length} raleo · ${espejo.Madurez.length} madurez${j.truncado ? ' (truncado: acotar fechas)' : ''}`, 4000);
   }).catch(e => { if (!silencioso || navigator.onLine) toast('No se pudo descargar: ' + e.message, 4000); })
     .finally(() => { descargando = null; if ($('#con').classList.contains('on')) renderConsulta(); });
   return descargando;
@@ -2175,20 +2513,21 @@ function alertasHTML(i) {
 }
 function renderConsulta(origen) {
   if (!ses) return;
-  const tabla = $('#cTabla').value, fen = tabla === 'Fenologia', ral = tabla === 'Raleo', cfg = ral ? CFG_RAL : CFG_EQU;
+  const tabla = $('#cTabla').value, fen = tabla === 'Fenologia', ral = tabla === 'Raleo', mad = tabla === 'Madurez', cfg = ral ? CFG_RAL : CFG_EQU;
   if (!descargando) $('#espejoInfo').textContent = !espejo.fecha ? (navigator.onLine ? 'Sin datos descargados.' : 'Sin datos descargados: entrá a Consulta con señal y se descargan solos.')
     : `${espejo.modo === 'manual' ? (espejo.desde ? 'Datos desde ' + espejo.desde.split('-').reverse().join('/') : 'Toda la historia') : 'Cosecha en curso'} · descargados ${new Date(espejo.fecha).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}`;
   $('#cAbiertas').closest('label').classList.toggle('hide', !fen);
-  $('#cAlertas').closest('label').classList.toggle('hide', fen);
+  $('#cAlertas').closest('label').classList.toggle('hide', fen || mad);
   $('#lblCSub').textContent = fen ? 'Fase' : 'Momento';
-  $('#cSub').closest('div').classList.toggle('hide', ral);
+  $('#cSub').closest('div').classList.toggle('hide', ral || mad);
   // Indicador (solo Equilibrio): muestra una sola tarjeta y pinta el mapa con sus atípicos por cuartel
   $('#cIndD').classList.toggle('hide', fen);
-  if ($('#cInd').dataset.t !== (ral ? 'r' : 'e')) {             // indicadores de Equilibrio o de Raleo
+  $('#lblCInd').textContent = mad ? 'Parámetro' : 'Indicador';
+  if (!mad && $('#cInd').dataset.t !== (ral ? 'r' : 'e')) {             // indicadores de Equilibrio o de Raleo
     $('#cInd').innerHTML = '<option value="">Todos</option>' + cfg.kpis.map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('');
     $('#cInd').dataset.t = ral ? 'r' : 'e';
   }
-  const ind = fen ? '' : $('#cInd').value;
+  const ind = fen || mad ? '' : $('#cInd').value;
   let rows = vista(tabla);
   // Empresa (solo el administrador general; al usuario el servidor ya le manda solo su empresa)
   if (esAdmin()) { opciones($('#cEmp'), [...new Set(rows.map(r => r.empresa).filter(Boolean))].sort()); const em = $('#cEmp').value; if (em) rows = rows.filter(r => r.empresa === em); }
@@ -2207,19 +2546,20 @@ function renderConsulta(origen) {
   const se = $('#cSel').value, r3 = r2.filter(r => !se || String(r.seleccion ?? '') === se), v3 = v2.filter(l => !se || String(l.seleccion ?? '') === se);
   opciones($('#cLote'), une(lista(r3.filter(r => r.plantacion_actual !== false), 'lote'), lista(v3, 'lote')), 'Todos');
   if (origen === '#cTabla' || !$('#cSub').options.length || $('#cSub').dataset.t !== tabla) {
-    opciones($('#cSub'), fen ? ['Brotación', 'Floración', 'Cuaje', 'Envero', 'Cosecha', 'Caída de hojas'] : ral ? [] : ['Invierno', 'Prefloración', 'Posfloración', 'Posraleo', 'Cosecha'], 'Todos');
+    opciones($('#cSub'), fen ? ['Brotación', 'Floración', 'Cuaje', 'Envero', 'Cosecha', 'Caída de hojas'] : ral || mad ? [] : ['Invierno', 'Prefloración', 'Posfloración', 'Posraleo', 'Cosecha'], 'Todos');
     $('#cSub').dataset.t = tabla;
   }
-  const l = $('#cLote').value, s = ral ? '' : $('#cSub').value;
+  const l = $('#cLote').value, s = ral || mad ? '' : $('#cSub').value;
   rows = r3.filter(r => (!l || (r.lote === l && r.plantacion_actual !== false)) && (!s || (fen ? r.fase : r.momento) === s)
     && ($('#cBajas').checked || r.estado !== 'BAJA') && (!fen || !$('#cAbiertas').checked || !r.fecha_fin));
 
   // Revisión (faltantes / atípicos) y resumen
-  const rev = fen ? null : revisarEquilibrio(rows, cfg);
+  const rev = fen || mad ? null : revisarEquilibrio(rows, cfg);
   const conAlerta = r => { const i = rev && rev.info.get(r.id); return !!i && (i.faltan.length > 0 || i.atip.size > 0 || !!(i.kpis && i.kpis.length)); };
   const nAlertas = rev ? rows.filter(conAlerta).length : 0;
   if (rev && $('#cAlertas').checked) rows = rows.filter(conAlerta);
-  renderMapa(f, v3.filter(x => !l || x.lote === l), rows, ind && rev ? rev.kpis.find(x => x.k === ind) : null);
+  const enSel = v3.filter(x => !l || x.lote === l), dm = mad ? datosMadurez(rows) : null;
+  renderMapa(f, enSel, rows, ind && rev ? rev.kpis.find(x => x.k === ind) : null, dm);
   let res = `<small>${rows.length} registros${nAlertas ? ` · <span style="color:var(--bad)">⚠ ${nAlertas} con alertas</span>` : ''}</small>`;
   if (rev && rows.length) {
     const ks = rev.kpis.filter(x => (x.v.length || x.sin) && (!ind || x.k === ind));
@@ -2238,7 +2578,9 @@ function renderConsulta(origen) {
         <div class="qs">Q1 <i>${fmtN(c.q1)}</i> · med <i>${fmtN(c.med)}</i> · Q3 <i>${fmtN(c.q3)}</i> · n ${v.length}${atp}${falt}</div></div>`;
     }).join('') + '</div>';
   }
+  if (mad) res += madurezHTML(dm, f, va, enSel);
   $('#cResumen').innerHTML = res;
+  if (mad) activarGrafMad();
 
   $('#cLista').innerHTML = rows.slice(0, 200).map(r => {
     const ed = puede(r.finca) && r.estado !== 'BAJA';
@@ -2465,7 +2807,8 @@ const PLANTILLAS = {
   Lotes: ['empresa', 'finca', 'lote', 'cultivo', 'variedad', 'seleccion', 'anio_plantacion', 'portainjerto', 'superficie_ha', 'dist_hileras_m', 'dist_plantas_m', 'activo'],
   Fenologia: ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'hilera', 'planta', 'fase', 'fecha_inicio', 'fecha_fin', 'lat', 'lon', 'error_h_m', 'altitud_m', 'observaciones'],
   Equilibrio: ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'hilera', 'planta', 'momento', 'unidad', 'fecha_medicion', ...NUMS, 'lat', 'lon', 'error_h_m', 'altitud_m', 'observaciones'],
-  Raleo: ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'hilera', 'fecha_medicion', ...NUMS_RAL, 'lat', 'lon', 'error_h_m', 'altitud_m', 'observaciones']
+  Raleo: ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'hilera', 'fecha_medicion', ...NUMS_RAL, 'lat', 'lon', 'error_h_m', 'altitud_m', 'observaciones'],
+  Madurez: ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'fecha_medicion', ...NUMS_MAD, 'observaciones']
 };
 $('#bPlantilla').onclick = () => { const t = $('#iTabla').value; descargar(`plantilla_${t}.csv`, PLANTILLAS[t].join(';') + '\n'); };
 
@@ -2492,10 +2835,10 @@ $('#iFile').onchange = async e => {
   impArchivo = file.name;
   const rows = parseCSV(await file.text());
   const tabla = $('#iTabla').value, validos = PLANTILLAS[tabla];
-  const hdr = rows[0].map(h => ({ obs: 'observaciones', observacion: 'observaciones', variedad_lote: 'variedad', ano_plantacion: 'anio_plantacion', ano_de_plantacion: 'anio_plantacion', anio_de_plantacion: 'anio_plantacion', seleccion_clonal: 'seleccion' }[normH(h)] || normH(h)));
+  const hdr = rows[0].map(h => ({ obs: 'observaciones', observacion: 'observaciones', variedad_lote: 'variedad', ano_plantacion: 'anio_plantacion', ano_de_plantacion: 'anio_plantacion', anio_de_plantacion: 'anio_plantacion', seleccion_clonal: 'seleccion', fecha_muestra: 'fecha_medicion', peso_racimos: 'peso_racimos_g', at: 'acidez_total', am: 'acidez_malica' }[normH(h)] || normH(h)));
   const ok = hdr.filter(h => validos.includes(h)), ign = hdr.filter(h => h && !validos.includes(h));
   impFilas = rows.slice(1).map(r => { const o = {}; hdr.forEach((h, i) => { if (validos.includes(h)) o[h] = (r[i] ?? '').trim(); }); return o; });
-  const falt = (tabla === 'Lotes' ? ['finca', 'lote'] : tabla === 'Fenologia' ? ['finca', 'lote', 'fase', 'fecha_inicio'] : tabla === 'Raleo' ? ['finca', 'lote', 'fecha_medicion'] : ['finca', 'lote', 'momento', 'unidad', 'fecha_medicion']).filter(h => !ok.includes(h));
+  const falt = (tabla === 'Lotes' ? ['finca', 'lote'] : tabla === 'Fenologia' ? ['finca', 'lote', 'fase', 'fecha_inicio'] : tabla === 'Raleo' || tabla === 'Madurez' ? ['finca', 'lote', 'fecha_medicion'] : ['finca', 'lote', 'momento', 'unidad', 'fecha_medicion']).filter(h => !ok.includes(h));
   $('#iPrev').innerHTML = `<p><small><b>${impFilas.length}</b> filas · columnas reconocidas: ${esc(ok.join(', '))}
     ${ign.length ? '<br>Ignoradas: ' + esc(ign.join(', ')) : ''}${falt.length ? '<br><b style="color:var(--bad)">Faltan obligatorias: ' + esc(falt.join(', ')) + '</b>' : ''}</small></p>`;
   $('#bImportar').disabled = !impFilas.length || falt.length > 0;
@@ -2568,11 +2911,11 @@ function valoresForm(f, sinContexto) {
   });
   return o;
 }
-const deCampo = f => f === fFen || f === fEqu || f === fRal;
+const deCampo = f => f === fFen || f === fEqu || f === fRal || f === fMad;
 function marcarLimpio(f) { f._limpio = JSON.stringify(valoresForm(f, deCampo(f))); }
 const formSucio = f => f._limpio !== undefined && JSON.stringify(valoresForm(f, deCampo(f))) !== f._limpio;
 function trabajoEnCurso() {
-  if (edit.Fenologia || edit.Equilibrio || edit.Raleo) return 'edición';
+  if (edit.Fenologia || edit.Equilibrio || edit.Raleo || edit.Madurez) return 'edición';
   if (importando) return 'importación';
   const f = $$('form').find(formSucio);
   return f ? 'formulario ' + f.id : '';
@@ -2612,7 +2955,7 @@ const FILTROS = ['cEmp', 'cTabla', 'cFinca', 'cCul', 'cVar', 'cSel', 'cLote', 'c
 function guardarPantalla() {
   try {
     sessionStorage.setItem('pantalla', JSON.stringify({ ts: Date.now(), tab: ($('nav button.on') || {}).dataset.tab,
-      fFen: valoresForm(fFen), fEqu: valoresForm(fEqu), fRal: valoresForm(fRal),
+      fFen: valoresForm(fFen), fEqu: valoresForm(fEqu), fRal: valoresForm(fRal), fMad: valoresForm(fMad),
       filtros: Object.fromEntries(FILTROS.map(id => [id, $('#' + id).type === 'checkbox' ? $('#' + id).checked : $('#' + id).value])) }));
   } catch (e) { }
 }
@@ -2620,7 +2963,7 @@ function restaurarPantalla() {
   let p = null;
   try { p = JSON.parse(sessionStorage.getItem('pantalla')); sessionStorage.removeItem('pantalla'); } catch (e) { }
   if (!p || Date.now() - p.ts > 120000) return;
-  [fFen, fEqu, fRal].forEach(f => {
+  [fFen, fEqu, fRal, fMad].forEach(f => {
     const o = p[f.id] || {};
     if (o.finca !== undefined) { f.finca.value = o.finca; llenarLotes(f, o.lote); f.lote.value = o.lote || ''; }
     $$('input[type=radio]', f).forEach(r => r.checked = o[r.name] === r.value);
@@ -2630,6 +2973,7 @@ function restaurarPantalla() {
     });
     if (f === fEqu) aplicarMomento();
     if (f === fRal) tasaRaleo();
+    if (f === fMad) { if (!f.cantidad_racimos.value) racimosPorDefecto(); vivoMad(); }
   });
   const fl = p.filtros || {};
   ['cEmp', 'cTabla', 'cFinca', 'cCul', 'cVar', 'cSel', 'cLote', 'cSub', 'cInd'].forEach(id => { if (fl[id] !== undefined) { $('#' + id).value = fl[id]; renderConsulta(id === 'cTabla' ? '#cTabla' : undefined); $('#' + id).value = fl[id]; } });
@@ -2706,7 +3050,9 @@ renderInstalar();
   try { await idb.open(); espejo = (await idb.get('espejo')) || espejo; } catch (e) { console.warn(e); }
   renderStatus();
   if (!espejo.Raleo) espejo.Raleo = [];
+  if (!espejo.Madurez) espejo.Madurez = [];
   fFen.fecha_inicio.value = hoy(); fEqu.fecha_medicion.value = hoy(); fRal.fecha_medicion.value = hoy(); tasaRaleo();
+  fMad.fecha_medicion.value = hoy(); racimosPorDefecto();
   // Aviso después de actualizar
   const verUlt = LS.get('verUlt', null);
   if (verUlt !== VERSION) { if (verUlt || ses) toast(`App actualizada a la versión ${VERSION}`, 4000, true); LS.set('verUlt', VERSION); }

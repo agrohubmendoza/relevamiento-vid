@@ -7,7 +7,7 @@
  *
  * Qué hace:
  * - Lee (sin modificar nada) la planilla real y reemplaza en la de prueba los datos de: Fenologia, Equilibrio, Raleo, Lotes,
- *   Fincas, Cosechas, Poligonos y Pronosticos. Las columnas se ubican por nombre. Si una hoja no existe en la real,
+ *   Fincas, Cosechas, Poligonos, Pronosticos, Madurez y Conversiones. Las columnas se ubican por nombre. Si una hoja no existe en la real,
  *   en la de prueba queda vacía (la copia es un espejo de la real).
  * - Usuarios: en la de prueba queda SOLO el usuario admin (con el PIN que ya tenía en la de prueba). No se copia ningún usuario real.
  * - Sesiones: se cierran todas (hay que volver a ingresar en la app de prueba).
@@ -17,7 +17,7 @@
  * No poner en este archivo el ID real si se sube al repositorio (es público).
  */
 const ID_PLANILLA_REAL = 'PEGAR_ACA_EL_ID_DE_LA_PLANILLA_REAL';
-const HOJAS_A_COPIAR = ['Fenologia', 'Equilibrio', 'Raleo', 'Lotes', 'Fincas', 'Cosechas', 'Poligonos', 'Pronosticos'];
+const HOJAS_A_COPIAR = ['Fenologia', 'Equilibrio', 'Raleo', 'Lotes', 'Fincas', 'Cosechas', 'Poligonos', 'Pronosticos', 'Madurez', 'Conversiones'];
 
 function copiarDesdeReal(idReal) {
   const ID = typeof idReal === 'string' && idReal ? idReal : ID_PLANILLA_REAL;   // el parámetro es para las pruebas; desde el editor se usa la constante

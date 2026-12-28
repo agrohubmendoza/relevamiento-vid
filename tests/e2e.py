@@ -381,7 +381,7 @@ with sync_playwright() as p:
     with pg.expect_download() as dl:
         pg.click('#bExcel')
     xl = openpyxl.load_workbook(io.BytesIO(Path(dl.value.path()).read_bytes()))
-    check(xl.sheetnames == ['Fenologia', 'Equilibrio', 'Raleo', 'Info'] and dl.value.suggested_filename.endswith('.xlsx'), 'exportar: archivo .xlsx con Fenología, Equilibrio, Raleo e Info')
+    check(xl.sheetnames == ['Fenologia', 'Equilibrio', 'Raleo', 'Madurez', 'Info'] and dl.value.suggested_filename.endswith('.xlsx'), 'exportar: archivo .xlsx con Fenología, Equilibrio, Raleo, Madurez e Info')
     wf = xl['Fenologia']; hdr = [c.value for c in wf[1]]
     fincas_xl = {r[hdr.index('finca')] for r in wf.iter_rows(min_row=2, values_only=True)}
     check(fincas_xl == {'Santa Ana'} and vals('#xFinca') == ['Santa Ana'], 'exportar: archivo y lista de fincas solo con sus fincas habilitadas')

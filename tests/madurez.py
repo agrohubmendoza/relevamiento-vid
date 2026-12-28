@@ -257,6 +257,15 @@ with sync_playwright() as p:
         if u == 'vero':
             check(pg.is_hidden('nav button[data-tab=mad]') and pg.is_hidden('#cnvCarga') and pg.is_visible('#madSvg') and '°Bé' in pg.inner_text('#madCard'), 'rol CONSULTA: ve gráfico y tabla, no carga')
         else:
+            # importar y consultar enseguida (v2.41): la descarga es reciente y aun así aparece lo importado
+            pg.evaluate("$('#iTabla').value = 'Madurez'; $('#iTabla').onchange()"); pg.on('dialog', lambda d: d.accept())
+            pg.set_input_files('#iFile', {'name': 'm.csv', 'mimeType': 'text/csv', 'buffer': f'id;finca;lote;fecha_medicion;brix\nimp1;Santa Ana;M5;{F(lunes)};21,7\n'.encode()}); pg.wait_for_timeout(300)
+            pg.evaluate("$('#bImportar').onclick()"); pg.wait_for_timeout(1500)
+            check(pg.evaluate("vista('Madurez').some(r => r.id === 'imp1' && r.brix === 21.7)"), 'importar: los datos aparecen en Consulta sin esperar')
+            api(T, 'importar', tabla='Madurez', filas=[{'id': 'imp2', 'finca': 'Santa Ana', 'lote': 'M5', 'fecha_medicion': F(domingo), 'brix': '22'}])
+            pg.click('#bRefr'); pg.wait_for_timeout(1000)
+            check(pg.evaluate("vista('Madurez').some(r => r.id === 'imp2')"), 'consulta: el botón Actualizar baja lo último')
+            if SHOTS: pg.locator('#con').screenshot(path=str(SHOTS / 'actualizar.png'))
             check(pg.is_visible('#cnvEmp') and pg.locator('#cnvEmp option').count() == 2 and pg.locator('#cnvLista .card').count() == 2, 'admin: elige la empresa de la tabla')
             pg.select_option('#cTabla', 'Equilibrio'); pg.wait_for_timeout(200)
             check('Yemas/m' in pg.inner_text('#cInd') and pg.inner_text('#lblCInd') == 'Indicador', 'consulta: Equilibrio recupera sus indicadores')

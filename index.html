@@ -355,7 +355,7 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
 
 <!-- ================= CONSULTA ================= -->
 <section id="con" class="tab">
-  <small id="espejoInfo"></small>
+  <div class="row" style="align-items:center;margin-bottom:8px"><small id="espejoInfo"></small> <button class="btn sec sm" id="bRefr" style="width:auto;margin:0">Actualizar</button></div>
   <details id="dDesc"><summary>Descargar otras temporadas</summary><div>
     <small>Al entrar a Consulta con señal la app descarga sola la <b>cosecha en curso</b>. Para comparar con temporadas anteriores elegí una fecha más vieja.</small>
     <div class="g2">
@@ -594,7 +594,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.40';
+const VERSION = '2.41';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -2461,6 +2461,7 @@ function autoDescarga() {
 }
 $('#bDescargar').onclick = () => bajarDatos('manual');
 $('#bCosecha').onclick = () => bajarDatos('cosecha');
+$('#bRefr').onclick = () => bajarDatos(espejo.modo === 'manual' ? 'manual' : 'cosecha');
 addEventListener('online', () => { if ($('#con').classList.contains('on')) autoDescarga(); });
 ['#cEmp', '#cTabla', '#cFinca', '#cCul', '#cVar', '#cSel', '#cCal', '#cLote', '#cSub', '#cInd', '#cAbiertas', '#cBajas', '#cAlertas'].forEach(s => $(s).addEventListener('change', () => renderConsulta(s)));
 
@@ -2949,6 +2950,8 @@ $('#bImportar').onclick = async () => {
   importando = false;
   if (tabla === 'Lotes') { vigViejos(); actualizarCatalogo(true); }
   $('#bImportar').disabled = false;
+  // v2.41: lo importado se ve enseguida en Consulta (antes había que esperar a que la descarga tuviera más de 10 min)
+  if (tot.altas || tot.mods) { if (descargando) await descargando; bajarDatos(espejo.modo === 'manual' ? 'manual' : 'cosecha', true); }
 };
 
 /* Auditoría */

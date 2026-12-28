@@ -5,26 +5,14 @@ Al empezar una versión, se toman **varios pendientes del mismo tema juntos** y 
 Cuando algo se publica en la app real, se mueve a "Hecho".
 
 ## Para la próxima versión
-- [ ] Manual de uso (v2.42): **Usuarios y permisos**, **Exportar a Excel**, **Tabla de conversión** y **Ubicación**.
-- [ ] Manual de uso (v2.40): en **Consulta › Seguimiento de madurez** agregar curva del cuartel, filtro Calidad y proyección.
+- [x] Manuales de uso v2.42 (28/12/2026): uno por rol (operario, laboratorio, consulta, administrador), en Word con la plantilla de Pablo y PDF, entregados a Pablo; no están en el repo. Reemplazan al manual único de Claude Docs. Anotar acá, por rol y sección, lo que cambie desde v2.43.
 - [ ] Confirmar con Pablo (madurez): peso de racimos = total de la muestra en gramos; AT y AM en g/L; sin GPS.
-- [ ] Manual de uso (v2.39): sección nueva **Madurez**, **Consulta › Tabla de conversión** y **Consulta › Seguimiento de madurez**.
 - [ ] Confirmar con Pablo: qq = 100 kg y **qq boliviano = 46 kg** (100 libras); kg/planta usa plantas de inventario y, si faltan, las teóricas.
-- [ ] Manual de uso (v2.34–v2.35): **Consulta › Pronóstico de cosecha** (bajar planilla, completar, cargar) y **Ubicación** (tabla del pronóstico en la ficha, tarjeta resumen de la finca con diagrama de cajas, filtro Calidad, colores del mapa por cuartil, cuartil y peso de racimo en la ficha).
-- [ ] Manual de uso (v2.27–v2.31): sección nueva **Ubicación** (tarjeta, mapa, Ver finca, Buscar variedad, ficha del cuartel, zoom, botones Cargar en este cuartel).
-- [ ] Manual de uso (v2.26): **Equilibrio** (momento Posraleo), sección nueva **Raleo** y **Consulta** (Tabla "Evaluación de raleo").
 - [ ] Confirmar con Pablo: en Raleo los índices por metro usan **metros totales** (y aparte "Brotes/m de cordón"); la fertilidad usa racimos **preraleo**.
-- [ ] Manual de uso (v2.25): sección **Instalar la app** (botón en el ingreso y en Cuenta, franja arriba).
-- [ ] Manual de uso (v2.23): **Consulta › Mapa** (colores por cuartiles: rojo < Q1, amarillo > Q3) y **Fenología/Equilibrio** (selector Empresa del admin).
 - [ ] Propuesto: comparar el cultivo sin mayúsculas en los filtros (hoy "VID" y "Vid" salen como dos opciones). Falta que Pablo confirme.
-- [ ] Manual de uso (v2.18–v2.22): **Consulta › tarjetas** ("Racimos/brote" → "Fertilidad bruta", nueva "Fertilidad neta", CV, error, n necesario), **Consulta › Filtros › Indicador**, **Consulta › Mapa** (colores de atípicos) y **Admin › Usuarios** (rol CONSULTA).
-- [ ] Manual de uso: **Consulta › Mapa**: tocando un cuartel se ve su nombre y sus datos (v2.22).
 - [ ] Decidir si los registros viejos sin brotes con racimos deben dejar de marcar "Falta: brotes racimos" (criterio: fecha de corte a definir con Pablo).
 - [ ] **Nota de zona horaria en la planilla**: en `setup()`, nota "Hora de Bolivia (UTC−4)" en los encabezados de las columnas con fecha y hora (`fecha_hora_registro`, `fecha_hora_gps`, `recibido_servidor`, `fecha_modificacion`, auditoría). Regla acordada: la app muestra horas en la hora del celular; las fechas de evento nunca se convierten. *Propuesto, falta confirmación de Pablo.* Cambia el servidor.
 - [ ] **Revisar el umbral de GPS de 2 m** con la experiencia de campo (casi todos los registros preguntan "¿Guardar igual?"). Opción: subirlo o dejarlo solo como aviso de color.
-
-## Para la próxima sesión
-- [ ] Manual de uso: actualizar la sección **Consulta › Descargar** (ahora es automática), agregar **Consulta › Exportar a Excel** y **Consulta › Mapa** y corregir la fila "No veo datos en Consulta" de Problemas frecuentes.
 
 ## Documentación
 - [ ] `docs/SISTEMA.md`: actualizar el encabezado (dice versión 2.4) y revisar contra la v2.13 (empresas, plantaciones, lotes activos).

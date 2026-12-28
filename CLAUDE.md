@@ -31,7 +31,7 @@ App de campo (PWA, funciona sin señal) para relevar viñedos de alta gama en Ta
 5. **Probar antes de publicar**: `node tests/simulador.js 8790 &` y `python tests/e2e.py` deben pasar. Si el cambio es visual, revisar capturas en 390 px de ancho.
 6. Textos de la interfaz en **español rioplatense** (voseo: "Ingresá", "Tocá"), cortos y claros.
 7. Commits en español, descriptivos, con versión al inicio (`v2.4: …`).
-8. Si cambia algo que ve el relevador, avisar a Pablo que hay que actualizar el **Manual de uso** (Claude Docs, fuera del repo) y decirle qué sección.
+8. Si cambia algo que ve el relevador, avisar a Pablo que hay que actualizar los **manuales de uso** (desde v2.42, uno por rol: operario, laboratorio, consulta y administrador; Word + PDF, fuera del repo) y decirle cuáles y qué sección.
 
 ## Cambios en el servidor (Apps Script)
 **Copiar datos de la real a la de prueba** (19/12/2026): `servidor/CopiarDesdeReal.gs` es un archivo **aparte**, solo para el proyecto Apps Script de la planilla de PRUEBA (no se pega en la real). Pablo pega el ID de la real en `ID_PLANILLA_REAL` (**no subir ese ID al repo**) y ejecuta `copiarDesdeReal()`: lee la real sin modificarla, reemplaza Fenologia, Equilibrio, Raleo, Lotes, Fincas, Cosechas, Poligonos, Pronosticos, Madurez y Conversiones (columnas por nombre; hoja inexistente en la real → vacía en prueba), deja solo el usuario admin de prueba, cierra Sesiones, registra `COPIA_DESDE_REAL` en Auditoria y corre `setup()`. No corre si el nombre de la planilla activa no dice PRUEBA.

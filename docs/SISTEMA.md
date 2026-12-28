@@ -12,7 +12,7 @@
 | Servidor de ensayo | Planilla `Relevamiento_Vid_PRUEBA` con el mismo Apps Script | Pablo; datos inventados, se puede borrar |
 | Datos | Google Sheet de Pablo | Nadie a mano: solo la app |
 | Usuarios y lotes | Pestaña **Admin** de la app | Administrador |
-| Manual de uso | Claude Docs (para entregar a relevadores) | Claude, a pedido |
+| Manuales de uso (uno por rol) | Word y PDF, los guarda Pablo (no están en el repo) | Claude, a pedido |
 
 ## 2. Tareas del administrador (desde la app)
 

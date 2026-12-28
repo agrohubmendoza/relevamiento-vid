@@ -366,7 +366,7 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
     <button class="btn sec sm" id="bCosecha" style="margin-top:8px">Volver a la cosecha en curso</button>
   </div></details>
   <details id="dExp"><summary>Exportar a Excel</summary><div>
-    <small>Baja un archivo Excel (.xlsx) con Fenología, Equilibrio, Evaluación de raleo y Madurez del período elegido, de las fincas que tenés habilitadas. Con señal trae los datos del servidor; sin señal, lo descargado en el equipo.</small>
+    <small>Baja un archivo Excel (.xlsx) con los <b>datos cargados</b> (sin índices ni cálculos) de Fenología, Equilibrio, Evaluación de raleo y Madurez del período elegido, de las fincas que tenés habilitadas. Con señal trae los datos del servidor; sin señal, lo descargado en el equipo.</small>
     <div class="g2">
       <div><label>Desde (fecha de evento)</label><input type="date" id="xDesde"></div>
       <div><label>Hasta</label><input type="date" id="xHasta"></div>
@@ -510,7 +510,7 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
       <div class="g2">
         <div><label class="req">Usuario</label><input name="usuario" autocapitalize="none" required></div>
         <div><label class="req">Nombre</label><input name="nombre" required></div>
-        <div><label>Rol</label><select name="rol"><option value="USUARIO">USUARIO</option><option value="CONSULTA">CONSULTA (solo ver)</option><option value="ADMIN">ADMIN</option></select></div>
+        <div><label>Rol</label><select name="rol"><option value="USUARIO">USUARIO</option><option value="LABORATORIO">LABORATORIO (carga solo Madurez)</option><option value="CONSULTA">CONSULTA (solo ver)</option><option value="ADMIN">ADMIN</option></select></div>
         <div><label>Activo</label><select name="activo"><option>SI</option><option>NO</option></select></div>
       </div>
       <label>Empresa (usuarios comunes)</label><input name="empresa" list="dlEmp">
@@ -594,7 +594,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.41';
+const VERSION = '2.42';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -645,10 +645,12 @@ let espejo = { Fenologia: [], Equilibrio: [], Raleo: [], Madurez: [], fecha: nul
 const saveCola = () => { LS.set('cola', cola); renderStatus(); };
 const esAdmin = () => ses && ses.perfil.rol === 'ADMIN';
 const esConsulta = () => !!ses && ses.perfil.rol === 'CONSULTA';   // solo ve Consulta: sin carga, edición, registros ni exportación
+const esLab = () => !!ses && ses.perfil.rol === 'LABORATORIO';     // v2.42: carga y edita solo Madurez (en sus fincas); ve todas las consultas y mapas
 // El servidor se define solo en el código (API_URL); no se configura desde la app.
 localStorage.removeItem('url');
 if (ses && ses.url) { delete ses.url; LS.set('ses', ses); }
 const puede = finca => ses && !esConsulta() && (esAdmin() || ses.perfil.fincas.includes('*') || ses.perfil.fincas.includes(UP(finca)));
+const puedeEditar = (finca, tabla) => puede(finca) && (!esLab() || tabla === 'Madurez');
 
 /* =============================== API =============================== */
 async function api(action, payload = {}, conToken = true) {
@@ -681,6 +683,8 @@ $('#fLogin').onsubmit = async e => {
     const j = await api('login', { usuario, pin: f.pin.value }, false);
     ses = { token: j.token, perfil: j.perfil, expira: j.expira };
     LS.set('ses', ses);
+    if (LS.get('datosDe', '') !== usuario) await copiasEnBlanco();      // otro usuario en el equipo: no hereda lo descargado (puede ser de otra empresa)
+    LS.set('datosDe', usuario);
     cat = j.catalogo; LS.set('cat', cat);
     f.pin.value = ''; marcarLimpio(f);
     $('#login').classList.add('hide');
@@ -689,6 +693,17 @@ $('#fLogin').onsubmit = async e => {
     sync(true);
   } catch (err) { $('#loginMsg').textContent = err.message; }
 };
+
+/* Copias de lectura en blanco; la Cola (pendientes de sincronizar) no se toca */
+async function copiasEnBlanco() {
+  if (descargando) { try { await descargando; } catch (e) { } }
+  espejo = { Fenologia: [], Equilibrio: [], Raleo: [], Madurez: [], fecha: null };
+  try { await idb.set('espejo', espejo); } catch (e) { }
+  polig = { fecha: 0, items: [] }; geoCache.clear(); LS.set('polig', polig);
+  vigentes = []; LS.set('vigentes', vigentes); vigViejos();
+  pronos = { fecha: 0, items: [] }; LS.set('pronos', pronos);
+  conv = { fecha: 0, items: [] }; LS.set('conv', conv);
+}
 
 /* Soporte WhatsApp: mensaje precargado con usuario y versión */
 function linkSoporte() {
@@ -701,23 +716,28 @@ linkSoporte();
 function iniciarSesion() {
   linkSoporte();
   const p = ses.perfil;
-  $('#who').textContent = `${p.nombre} · ${p.rol === 'ADMIN' ? 'Admin' : p.rol === 'CONSULTA' ? 'Consulta' : 'Usuario'}`;
+  $('#who').textContent = `${p.nombre} · ${p.rol === 'ADMIN' ? 'Admin' : p.rol === 'CONSULTA' ? 'Consulta' : p.rol === 'LABORATORIO' ? 'Laboratorio' : 'Usuario'}`;
   $('#navAdm').classList.toggle('hide', !esAdmin());
   $$('.solo-adm').forEach(x => x.classList.toggle('hide', !esAdmin()));
-  // usuario de consulta: solo las pestañas Consulta y Cuenta; sin exportar ni lista de registros
-  $$('nav button[data-tab="fen"], nav button[data-tab="equ"], nav button[data-tab="ral"], nav button[data-tab="mad"], nav button[data-tab="cola"]').forEach(b => b.classList.toggle('hide', esConsulta()));
-  $$('#dExp, #dPro, #cnvCarga, #cLista, #gps, #pend').forEach(x => x.classList.toggle('hide', esConsulta()));
-  if (esConsulta()) { if (!['con', 'cta', 'ubi'].some(t => $('#' + t).classList.contains('on'))) irTab('con'); }
-  else iniciarGPS();
+  // CONSULTA: solo Ubicación, Consulta y Cuenta · LABORATORIO: además Madurez y Sincronización (sin GPS ni pronóstico)
+  const ocultas = esConsulta() ? ['fen', 'equ', 'ral', 'mad', 'cola'] : esLab() ? ['fen', 'equ', 'ral'] : [];
+  $$('nav button').forEach(b => { if (b.id !== 'navAdm') b.classList.toggle('hide', ocultas.includes(b.dataset.tab)); });
+  $$('#uIr [data-ir]').forEach(b => b.classList.toggle('hide', ocultas.includes(b.dataset.ir)));
+  $$('#dExp, #cLista, #pend').forEach(x => x.classList.toggle('hide', esConsulta()));
+  $$('#dPro, #gps').forEach(x => x.classList.toggle('hide', esConsulta() || esLab()));
+  $('#cnvCarga').classList.toggle('hide', !esAdmin() && !esLab());            // la tabla Brix la cargan solo el laboratorio y el administrador
+  if (!tabVisible(($('nav button.on') || { dataset: {} }).dataset.tab)) irTab(esLab() ? 'mad' : esConsulta() ? 'con' : 'fen');
+  if (!esConsulta() && !esLab()) iniciarGPS();
   $('#ctaInfo').innerHTML = `<b>${esc(p.nombre)}</b> (${esc(p.usuario)})<br>Rol: ${esc(p.rol)}<br>
     Empresa: ${esc(esAdmin() ? 'todas (administrador general)' : p.empresa || '—')}<br>
-    Fincas con edición: ${esc(esConsulta() ? 'ninguna (solo consulta)' : p.fincas.includes('*') || esAdmin() ? 'todas' : p.fincas.join(', '))}<br>
+    Fincas con edición: ${esc(esConsulta() ? 'ninguna (solo consulta)' : p.fincas.includes('*') || esAdmin() ? 'todas' : p.fincas.join(', '))}${esLab() ? ' (solo Madurez)' : ''}<br>
     <small>Sesión válida hasta ${new Date(ses.expira).toLocaleDateString()}</small>`;
   llenarFincas(); renderStatus(); renderConsulta(); cargarConversiones(true);
 }
 
 /* =============================== TABS =============================== */
 $$('nav button').forEach(b => b.onclick = () => irTab(b.dataset.tab));
+function tabVisible(t) { const b = $$('nav button').find(x => x.dataset.tab === t); return !!b && !b.classList.contains('hide'); }
 function irTab(t) {
   $$('nav button').forEach(x => x.classList.toggle('on', x.dataset.tab === t));
   $$('.tab').forEach(x => x.classList.toggle('on', x.id === t));
@@ -747,7 +767,7 @@ function iniciarGPS() {
   if (gpsOn || !('geolocation' in navigator)) return;
   gpsOn = true; navigator.geolocation.watchPosition(onPos, onPosErr, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
 }
-if (!esConsulta()) iniciarGPS();
+if (!esConsulta() && !esLab()) iniciarGPS();
 else onPosErr({ code: 2 });
 function getFix() {
   const now = Date.now();
@@ -1343,7 +1363,8 @@ function bajarArchivo(nombre, blob) {
 }
 
 /* Exportar a Excel: período (fecha de evento), empresa (admin) y finca; solo las fincas habilitadas del usuario (el servidor lo controla) */
-const OCULTAS_XL = ['plantacion_actual', '_pend'];
+/* v2.42: solo los datos cargados (columnas de la plantilla de importación) + variedad, selección y año del cuartel; sin índices ni valores calculados */
+const colsCrudas = t => PLANTILLAS[t].flatMap(c => c === 'lote' ? ['lote', 'variedad', 'seleccion', 'anio_plantacion'] : [c]);
 function opcionesExp() {
   const rs = [...espejo.Fenologia, ...espejo.Equilibrio, ...(espejo.Raleo || []), ...(espejo.Madurez || [])], vs = Array.isArray(vigentes) ? vigentes : [];
   if (esAdmin()) opciones($('#xEmp'), [...new Set([...rs, ...vs, ...cat].map(r => r.empresa).filter(Boolean))].sort());
@@ -1372,12 +1393,9 @@ $('#bExcel').onclick = async () => {
       datos = Object.fromEntries(['Fenologia', 'Equilibrio', 'Raleo', 'Madurez'].map(t => [t, vista(t).filter(r => r.estado !== 'BAJA' && puede(r.finca) && (!finca || r.finca === finca) && (!empresa || r.empresa === empresa)
         && (!desde || !r[campo(t)] || r[campo(t)] >= desde) && (!hasta || !r[campo(t)] || r[campo(t)] <= hasta))]));
     }
-    const hoja = (nombre, filas) => {
-      const cols = []; filas.forEach(r => Object.keys(r).forEach(k => { if (!cols.includes(k) && !OCULTAS_XL.includes(k)) cols.push(k); }));
-      return { nombre, cols, filas };
-    };
+    const hoja = (nombre, filas) => ({ nombre, cols: colsCrudas(nombre), filas });
     const xc = r => !cultivo || (r.cultivo || 'Vid') === cultivo;
-    const fen = (datos.Fenologia || []).filter(xc), equ = (datos.Equilibrio || []).filter(xc), ral = (datos.Raleo || []).filter(xc), mad = (datos.Madurez || []).filter(xc).map(r => derivar('Madurez', Object.assign({}, r)));   // con °Baumé y alcohol si hay tabla
+    const fen = (datos.Fenologia || []).filter(xc), equ = (datos.Equilibrio || []).filter(xc), ral = (datos.Raleo || []).filter(xc), mad = (datos.Madurez || []).filter(xc);
     const info = [['Usuario', `${ses.perfil.nombre} (${ses.perfil.usuario})`], ['Empresa', esAdmin() ? (empresa || 'todas') : ses.perfil.empresa || ''],
       ['Finca', finca || 'todas'], ['Cultivo', cultivo || 'todos'], ['Desde', desde || 'sin límite'], ['Hasta', hasta || 'sin límite'],
       ['Origen de los datos', origen === 'servidor' ? 'servidor (planilla)' : 'descargados en el equipo (sin señal)'],
@@ -1558,18 +1576,17 @@ function uInfoLote(finca, lote) {
   const vs = Array.isArray(vigentes) ? vigentes : [];
   return vs.find(l => UP(l.finca) === UP(finca) && UP(l.lote) === UP(lote)) || cat.find(c => UP(c.finca) === UP(finca) && UP(c.lote) === UP(lote)) || null;
 }
-/* Solo las fincas habilitadas del usuario (v2.29); el admin ve todas y el rol CONSULTA (sin fincas asignadas) las de su empresa */
-const uHabil = finca => esConsulta() || puede(finca);
+/* Ubicación muestra lo que manda el servidor: todas las fincas de la empresa del usuario (v2.42; antes solo las habilitadas). Cargar sigue limitado a puede() */
 function renderUbi() {
   const card = $('#uCard'), svg = $('#uMapa');
   const f = fix && Date.now() - fix.ts < 120000 ? fix : null;
-  const items = polig.items.filter(it => uHabil(it.finca) && anillos(geomDe(it)).length);
+  const items = polig.items.filter(it => anillos(geomDe(it)).length);
   const inac = new Set((Array.isArray(vigentes) ? vigentes : []).filter(l => l.activo === 'NO').map(l => UP(l.finca) + '|' + UP(l.lote)));
   $('#uIr').classList.add('hide'); $('#uAviso').innerHTML = ''; uRes = null;
   const estado = (cls, fin, lot, det) => { card.className = cls; $('#uFin').innerHTML = fin; $('#uLot').innerHTML = lot; $('#uDet').innerHTML = det || ''; };
   if (!items.length) {
     $('#uMapaBox').classList.add('hide'); $('#uAcc').textContent = '';
-    return estado('nada', 'Sin mapa de cuarteles', '—', navigator.onLine ? (polig.items.length ? 'Tus fincas habilitadas todavía no tienen polígonos de cuarteles' : 'Todavía no hay polígonos de cuarteles cargados para tus fincas') + ' (los carga el administrador en Admin › Polígonos de cuarteles).'
+    return estado('nada', 'Sin mapa de cuarteles', '—', navigator.onLine ? 'Todavía no hay polígonos de cuarteles cargados para tus fincas' + ' (los carga el administrador en Admin › Polígonos de cuarteles).'
       : 'Este equipo todavía no tiene el mapa. Abrí esta pestaña una vez con señal y después funciona sin señal.');
   }
   $('#uMapaBox').classList.remove('hide');
@@ -2197,7 +2214,7 @@ $('#bCnvCargar').onclick = async () => {
    en la unidad elegida. La usan la tarjeta resumen (caja) y el mapa (color por cuartil: rojo < Q1 < amarillo < mediana < verde < Q3 < azul) */
 const U_COLS = ['#d73027', '#f2c500', '#2e9e44', '#2b5fb4'], U_COL_TXT = ['mín. – Q1', 'Q1 – mediana', 'mediana – Q3', 'Q3 – máx.'];
 function uSeleccion(finca, u) {
-  const ls = finca ? (Array.isArray(vigentes) ? vigentes : []).filter(l => UP(l.finca) === UP(finca) && l.activo !== 'NO' && uHabil(l.finca)) : [];
+  const ls = finca ? (Array.isArray(vigentes) ? vigentes : []).filter(l => UP(l.finca) === UP(finca) && l.activo !== 'NO') : [];
   const conPro = ls.filter(l => proDe(l.finca, l.lote));
   const sel = ls.filter(l => (!uVarSel || UP(l.variedad) === UP(uVarSel)) && (!uCalSel || UP((proDe(l.finca, l.lote) || {}).calidad) === UP(uCalSel)));
   const xs = sel.map(l => ({ l, pr: proDe(l.finca, l.lote) })).filter(x => x.pr && String(x.pr.kg_totales).trim() !== '');
@@ -2260,7 +2277,7 @@ const uListaVieja = () => Array.isArray(vigentes) && vigentes.length > 0 && !('p
 function uFicha() {
   const box = $('#uFicha');
   if (!uFichaK) return box.classList.add('hide');
-  const [fi, lo] = uFichaK.split('|'), it = polig.items.find(x => UP(x.finca) === fi && UP(x.lote) === lo && uHabil(x.finca));
+  const [fi, lo] = uFichaK.split('|'), it = polig.items.find(x => UP(x.finca) === fi && UP(x.lote) === lo);
   if (!it) { uFichaK = ''; return box.classList.add('hide'); }
   const l = uInfoLote(it.finca, it.lote) || {}, n = v => Number(String(v == null ? '' : v).replace(',', '.')) || 0;
   const anio = n(l.anio_plantacion), edad = anio ? new Date().getFullYear() - anio : 0, dh = n(l.dist_hileras_m), dp = n(l.dist_plantas_m);
@@ -2672,7 +2689,7 @@ function renderConsulta(origen) {
   if (mad) activarGrafMad();
 
   $('#cLista').innerHTML = rows.slice(0, 200).map(r => {
-    const ed = puede(r.finca) && r.estado !== 'BAJA';
+    const ed = puedeEditar(r.finca, tabla) && r.estado !== 'BAJA';
     return `<div class="card">
       ${r._pend ? '<span class="st">pendiente</span> ' : ''}${r.plantacion_actual === false ? '<span class="st gray" title="Anterior al replante: cuenta para su variedad, no para el lote actual">plantación anterior</span> ' : ''}${r.estado === 'BAJA' ? '<span class="st bad">BAJA</span> ' : ''}${resumen(tabla, r)}
       ${r.observaciones ? `<br><small>Obs: ${esc(r.observaciones)}</small>` : ''}
@@ -2873,7 +2890,7 @@ $('#bPolCargar').onclick = async () => {
 
 /* Usuarios */
 $('#bUsr').onclick = async () => {
-  try { const j = await api('usuarios_listar'); if (j.empresas) llenarEmpresas(j.empresas);
+  try { const j = await api('usuarios_listar'); rolesSrv = j.roles || []; if (j.empresas) llenarEmpresas(j.empresas);
     tablaHTML($('#tUsr'), j.usuarios.map(u => Object.assign({}, u, { bloqueado: u.bloqueado ? 'SI' : '',
         'versión': u.version_app || '', 'última sincronización': u.ultima_sync || '' })),
       ['usuario', 'nombre', 'versión', 'última sincronización', 'empresa', 'rol', 'fincas', 'activo', 'bloqueado', 'ultimo_acceso'],
@@ -2884,9 +2901,12 @@ $('#bUsr').onclick = async () => {
   } catch (e) { toast(e.message, 4000); }
 };
 $('#dUsr').addEventListener('toggle', e => { if (e.target.open) $('#bUsr').click(); });
+let rolesSrv = [];
 $('#fUsr').onsubmit = async e => {
   e.preventDefault();
   const d = formData(e.target); d.desbloquear = e.target.desbloquear.checked;
+  // un servidor anterior al 2.42 lo guardaría como USUARIO (con permiso para cargar todo)
+  if (d.rol === 'LABORATORIO' && !rolesSrv.includes('LABORATORIO')) return toast('El servidor todavía no conoce el rol LABORATORIO: primero hay que pegar el Code.gs 2.42', 6000);
   try { await api('usuario_guardar', { usuario: d }); toast('Usuario guardado'); e.target.reset(); marcarLimpio(e.target); $('#bUsr').click(); }
   catch (err) { toast(err.message, 4000); }
 };
@@ -3069,7 +3089,7 @@ function restaurarPantalla() {
   const fl = p.filtros || {};
   ['cEmp', 'cTabla', 'cFinca', 'cCul', 'cVar', 'cSel', 'cCal', 'cLote', 'cSub', 'cInd'].forEach(id => { if (fl[id] !== undefined) { $('#' + id).value = fl[id]; renderConsulta(id === 'cTabla' ? '#cTabla' : undefined); $('#' + id).value = fl[id]; } });
   ['cAbiertas', 'cBajas', 'cAlertas'].forEach(id => $('#' + id).checked = !!fl[id]);
-  if (p.tab && (p.tab !== 'adm' || esAdmin()) && (!esConsulta() || ['con', 'cta', 'ubi'].includes(p.tab))) irTab(p.tab);
+  if (tabVisible(p.tab)) irTab(p.tab);
 }
 
 if ('serviceWorker' in navigator) {

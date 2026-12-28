@@ -1,7 +1,7 @@
 /**
- * Relevamiento Viñedo — Backend Apps Script (vinculado a la planilla de Drive) · servidor para la app v2.39
+ * Relevamiento Viñedo — Backend Apps Script (vinculado a la planilla de Drive) · servidor para la app v2.42
  * (si cambia el servidor, actualizar este número para saber qué versión está pegada en cada planilla)
- * Roles: ADMIN / USUARIO · Sesiones por usuario+PIN · Auditoría de todas las gestiones
+ * Roles: ADMIN / USUARIO / LABORATORIO / CONSULTA · Sesiones por usuario+PIN · Auditoría de todas las gestiones
  *
  * 1) Planilla nueva > Extensiones > Apps Script > pegar este archivo.
  * 2) Cambiar ADMIN_PIN_INICIAL. Ejecutar setup() una vez (autorizar).
@@ -196,7 +196,7 @@ let REQ_DISP = '';
 let REQ_VER = '';     // versión de la app que hizo el pedido
 let REQ_USR = null;   // {fila, version_app, ultima_sync} del usuario autenticado (para registrar versión / última sync)
 
-function doGet() { return out_({ ok: true, app: 'Relevamiento Viñedo', servidor: '2.39' }); }
+function doGet() { return out_({ ok: true, app: 'Relevamiento Viñedo', servidor: '2.42' }); }
 
 function doPost(e) {
   AUD_BUF = []; REQ_USR = null; FIN_CACHE = undefined; COS_CACHE = undefined;
@@ -369,10 +369,15 @@ function perfilDe_(u) {
   const rol = rolDe_(u.rol);
   return { usuario: String(u.usuario), nombre: u.nombre, rol, fincas: rol === 'CONSULTA' ? [] : fincas, empresa: rol === 'ADMIN' ? '' : String(u.empresa || '').trim() };
 }
-/* Roles: ADMIN (todo) · USUARIO (carga y edita sus fincas) · CONSULTA (desde v2.21: solo ve Consulta de su empresa; no carga, no edita, no exporta) */
-function rolDe_(r) { const x = up_(r); return x === 'ADMIN' || x === 'CONSULTA' ? x : 'USUARIO'; }
+/* Roles: ADMIN (todo) · USUARIO (carga y edita sus fincas) · CONSULTA (desde v2.21: solo ve Consulta de su empresa; no carga, no edita, no exporta)
+   · LABORATORIO (v2.42: carga y edita solo Madurez en sus fincas y la tabla de conversión de su empresa; ve y exporta; no toca lotes ni pronósticos) */
+const ROLES = ['ADMIN', 'USUARIO', 'LABORATORIO', 'CONSULTA'];
+function rolDe_(r) { const x = up_(r); return ROLES.includes(x) ? x : 'USUARIO'; }
 const SOLO_LECTURA = ['logout', 'cambiar_pin', 'catalogo', 'consulta', 'lotes_vigentes', 'poligonos', 'pronosticos', 'conversiones'];
 function soloLectura_(p, b) {
+  if (p && p.rol === 'USUARIO' && b.action === 'conversiones_guardar') return 'La tabla de conversión la cargan solo el laboratorio y el administrador';
+  if (p && p.rol === 'LABORATORIO')      // sync: aSync_ acepta solo la tabla Madurez
+    return [...SOLO_LECTURA, 'sync', 'conversiones_guardar'].includes(b.action) ? '' : 'Usuario de laboratorio: solo puede cargar datos de Madurez';
   if (!p || p.rol !== 'CONSULTA') return '';
   if (!SOLO_LECTURA.includes(b.action)) return 'Usuario de consulta: no puede cargar ni modificar datos';
   if (b.action === 'consulta' && (b.filtros || {}).exportar) return 'Usuario de consulta: no puede exportar datos';
@@ -669,6 +674,7 @@ function aSync_(p, b) {
     const t = T[op.tabla];
     try {
       if (!t) throw new Error('Tabla inválida');
+      if (p.rol === 'LABORATORIO' && op.tabla !== SH.MAD) throw new Error('Usuario de laboratorio: solo puede cargar datos de Madurez');
       if (!op.id) throw new Error('Falta id');
       const i = t.idx.get(String(op.id));
       const prev = i === undefined ? null : obj_(t, i);
@@ -831,7 +837,7 @@ function aLotesVigentes_(p) {
     if (!ve_(p, o.finca)) return;
     out.push({ finca: String(o.finca), lote: String(o.lote), variedad: String(o.variedad), seleccion: String(o.seleccion || ''),
       anio_plantacion: String(o.anio_plantacion || ''), superficie_ha: o.superficie_ha, activo: up_(o.activo) === 'NO' ? 'NO' : 'SI',
-      puede: puede_(p, o.finca), empresa: empresaDe_(o.finca), cultivo: cultivoDe_(o),
+      puede: p.rol !== 'LABORATORIO' && puede_(p, o.finca), empresa: empresaDe_(o.finca), cultivo: cultivoDe_(o),
       portainjerto: String(o.portainjerto || ''), dist_hileras_m: o.dist_hileras_m, dist_plantas_m: o.dist_plantas_m });   // ficha varietal (v2.28)
   });
   out.sort((a, b) => key_(a.finca, a.lote).localeCompare(key_(b.finca, b.lote)));
@@ -881,7 +887,7 @@ function aUsuariosListar_() {
   return { usuarios: T.vals.map((r, i) => obj_(T, i)).filter(o => o.usuario !== '').map(o => ({
     usuario: o.usuario, nombre: o.nombre, rol: o.rol, fincas: o.fincas, activo: o.activo, empresa: String(o.empresa || ''),
     bloqueado: Number(o.intentos_fallidos || 0) >= CONFIG.MAX_INTENTOS, ultimo_acceso: fmtOut_('ultimo_acceso', o.ultimo_acceso),
-    version_app: String(o.version_app || ''), ultima_sync: fmtOut_('ultima_sync', o.ultima_sync) })), version_min: CONFIG.VERSION_MIN, empresas: empresas_() };
+    version_app: String(o.version_app || ''), ultima_sync: fmtOut_('ultima_sync', o.ultima_sync) })), version_min: CONFIG.VERSION_MIN, empresas: empresas_(), roles: ROLES };
 }
 
 function aUsuarioGuardar_(p, b) {
@@ -894,7 +900,7 @@ function aUsuarioGuardar_(p, b) {
   o.nombre = String(d.nombre || '').trim(); if (!o.nombre) throw new Error('Nombre obligatorio');
   o.rol = rolDe_(d.rol);
   o.fincas = o.rol === 'CONSULTA' ? '' : String(d.fincas || '').split(/[,;]/).map(s => s.trim()).filter(Boolean).join(', ');
-  if (o.rol === 'USUARIO' && !o.fincas) throw new Error('Asignar al menos una finca');
+  if (['USUARIO', 'LABORATORIO'].includes(o.rol) && !o.fincas) throw new Error('Asignar al menos una finca');
   // empresa: obligatoria para USUARIO (el admin es general); sus fincas tienen que ser de esa empresa
   // (app anterior sin el campo: conserva la que tenía o, si hay una sola empresa, usa esa)
   o.empresa = o.rol === 'ADMIN' ? '' : String(d.empresa === undefined || d.empresa === '' ? (o.empresa || (empresas_().length === 1 ? empresas_()[0] : '')) : d.empresa).trim();

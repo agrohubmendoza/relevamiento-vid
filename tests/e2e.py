@@ -383,6 +383,8 @@ with sync_playwright() as p:
     xl = openpyxl.load_workbook(io.BytesIO(Path(dl.value.path()).read_bytes()))
     check(xl.sheetnames == ['Fenologia', 'Equilibrio', 'Raleo', 'Madurez', 'Info'] and dl.value.suggested_filename.endswith('.xlsx'), 'exportar: archivo .xlsx con Fenología, Equilibrio, Raleo, Madurez e Info')
     wf = xl['Fenologia']; hdr = [c.value for c in wf[1]]
+    from_der = {'duracion_dias', 'fertilidad_rac_brote', 'fertilidad_neta', 'brotes_m', 'kg_m', 'raleo_pct', 'peso_racimo_g', 'estado', 'en_cosecha', 'cultivo'}
+    check(all(not from_der & {c.value for c in xl[h][1]} for h in xl.sheetnames) and {'mts_totales', 'racimos_totales'} <= {c.value for c in xl['Equilibrio'][1]}, 'exportar: datos crudos, sin índices ni calculados')
     fincas_xl = {r[hdr.index('finca')] for r in wf.iter_rows(min_row=2, values_only=True)}
     check(fincas_xl == {'Santa Ana'} and vals('#xFinca') == ['Santa Ana'], 'exportar: archivo y lista de fincas solo con sus fincas habilitadas')
     fi = [r[hdr.index('fecha_inicio')] for r in wf.iter_rows(min_row=2, values_only=True)]
@@ -667,12 +669,13 @@ with sync_playwright() as p:
     pg.click('#uFicha .x'); pg.select_option('#uVar', ''); pg.wait_for_timeout(200)
     c.set_geolocation({'latitude': -21.5995, 'longitude': -64.5995, 'accuracy': 3})
     pg.wait_for_timeout(1500)
-    check(pg.evaluate("polig.items.some(x => x.finca === 'Chaguaya')") and 'Chaguaya' not in pg.text_content('#uCard')
-          and 'fuera de la finca' in pg.text_content('#uFin'), 'ubicación: solo muestra las fincas habilitadas del usuario')
+    check('Chaguaya' in pg.text_content('#uCard') and pg.is_hidden('#uIr') and pg.is_visible('#uFinD'), 'ubicación: muestra todas las fincas de la empresa y carga solo en las habilitadas (v2.42)')
+    c.set_geolocation({'latitude': -21.5995, 'longitude': -64.59, 'accuracy': 3}); pg.wait_for_timeout(1200)
+    pg.select_option('#uFinca', 'Santa Ana'); pg.wait_for_timeout(400)
     vb = [float(x) for x in pg.get_attribute('#uMapa', 'viewBox').split()]
     check(not (vb[0] <= 0 <= vb[0] + vb[2]) and pg.is_hidden('#uZoom') and 'km al' in pg.text_content('#uLot'),
           f'ubicación: lejos de la finca muestra la distancia y no achica la finca para incluir el punto {vb}')
-    check(pg.is_hidden('#uFinD'), 'ubicación: con una sola finca habilitada no aparece el selector de finca')
+    pg.select_option('#uFinca', '')
     c.set_geolocation({'latitude': -21.5995, 'longitude': -64.7091, 'accuracy': 15})
     c.set_offline(True); pg.evaluate("dispatchEvent(new Event('offline'))")
     pg.reload(); pg.wait_for_timeout(1500); pg.click('nav button[data-tab=ubi]'); pg.wait_for_timeout(1500)

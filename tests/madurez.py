@@ -46,7 +46,9 @@ check(r['altas'] == 7, f'base: lotes {r}')
 api(T, 'usuario_guardar', usuario={'usuario': 'juan', 'nombre': 'Juan', 'rol': 'USUARIO', 'fincas': 'Santa Ana', 'empresa': 'Bodega Aranjuez', 'pin': '1234'})
 api(T, 'usuario_guardar', usuario={'usuario': 'vero', 'nombre': 'Vero', 'rol': 'CONSULTA', 'empresa': 'Bodega Aranjuez', 'pin': '1234'})
 api(T, 'usuario_guardar', usuario={'usuario': 'dos', 'nombre': 'Dos', 'rol': 'USUARIO', 'fincas': '*', 'empresa': 'Bodega Dos', 'pin': '1234'})
-J, V, D = (api('', 'login', usuario=u, pin='1234')['token'] for u in ('juan', 'vero', 'dos'))
+for u, e, f in (('lara', 'Bodega Aranjuez', 'Santa Ana'), ('lab2', 'Bodega Dos', '*')):
+    check(api(T, 'usuario_guardar', usuario={'usuario': u, 'nombre': u.title(), 'rol': 'LABORATORIO', 'fincas': f, 'empresa': e, 'pin': '1234'}).get('ok'), f'base: usuario de laboratorio {u}')
+J, V, D, L, D2 = (api('', 'login', usuario=u, pin='1234')['token'] for u in ('juan', 'vero', 'dos', 'lara', 'lab2'))
 
 
 def cuad(x, y, d=.004):
@@ -79,9 +81,10 @@ check(not api(V, 'sync', ops=[]).get('ok'), 'servidor: el usuario de consulta no
 # ---------- servidor: tabla de conversión ----------
 TAB = [{'brix': '10', 'baume': '5,6', 'alcohol': '5'}, {'brix': '20', 'baume': '11,1', 'alcohol': '11'}, {'brix': '30', 'baume': '16,6', 'alcohol': '17'}]
 check(not api(V, 'conversiones_guardar', cultivo='Vid', filas=TAB).get('ok'), 'conversión: el usuario de consulta no la carga')
-check(not api(J, 'conversiones_guardar', cultivo='Olivo', filas=TAB).get('ok'), 'conversión: rechaza un cultivo que la empresa no tiene')
-check(not api(J, 'conversiones_guardar', cultivo='Vid', filas=TAB + [TAB[0]]).get('ok') and api(J, 'conversiones')['conversiones'] == [], 'conversión: todo o nada (Brix repetido)')
-r = api(D, 'conversiones_guardar', empresa='Bodega Aranjuez', cultivo='Vid', filas=TAB)
+check('laboratorio' in api(J, 'conversiones_guardar', cultivo='Vid', filas=TAB).get('error', ''), 'conversión: USUARIO no la carga (solo laboratorio y administrador)')
+check(not api(L, 'conversiones_guardar', cultivo='Olivo', filas=TAB).get('ok'), 'conversión: rechaza un cultivo que la empresa no tiene')
+check(not api(L, 'conversiones_guardar', cultivo='Vid', filas=TAB + [TAB[0]]).get('ok') and api(J, 'conversiones')['conversiones'] == [], 'conversión: todo o nada (Brix repetido)')
+r = api(D2, 'conversiones_guardar', empresa='Bodega Aranjuez', cultivo='Vid', filas=TAB)
 check(r.get('empresa') == 'Bodega Dos' and api(J, 'conversiones')['conversiones'] == [] and len(api(T, 'conversiones')['conversiones']) == 1,
       'conversión: el usuario solo la carga para su empresa y las demás no la ven')
 
@@ -93,6 +96,15 @@ for s in range(3, 0, -1):
 mad(J, 'M1', F(lunes), brix=22)
 mad(J, 'M2', F(domingo), brix=23)
 mad(J, 'M3', F(domingo), brix=24)
+
+# ---------- rol LABORATORIO en el servidor (v2.42) ----------
+check(not api(T, 'usuario_guardar', usuario={'usuario': 'sinf', 'nombre': 'S', 'rol': 'LABORATORIO', 'empresa': 'Bodega Aranjuez', 'pin': '1234'}).get('ok'), 'laboratorio: exige al menos una finca')
+op = lambda tabla, id, **k: {'qid': id, 'op': 'alta', 'tabla': tabla, 'id': id, 'data': dict({'finca': 'Santa Ana', 'lote': 'S1'}, **k)}
+r = api(L, 'sync', ops=[op('Fenologia', 'lf', fase='Envero', fecha_inicio=F(lunes)), op('Madurez', 'lm', fecha_medicion=F(lunes - dt.timedelta(20)), brix=15), op('Madurez', 'lo', finca='Otra', lote='O1', fecha_medicion=F(lunes), brix=15)])['resultados']
+check([z['ok'] for z in r] == [False, True, False], f'laboratorio: carga Madurez en sus fincas y nada más {r}')
+check(api(L, 'sync', ops=[{'qid': 2, 'op': 'baja', 'tabla': 'Madurez', 'id': 'lm', 'data': {'motivo': 'prueba'}}])['resultados'][0]['ok'], 'laboratorio: da de baja una muestra')
+check(all(not api(L, a, finca='Santa Ana', lote='S1', motivo='x', filas=[], items=[]).get('ok') for a in ('lote_inactivar', 'pronosticos_guardar', 'usuarios_listar', 'importar', 'poligonos_guardar')), 'laboratorio: sin lotes, pronósticos ni administración')
+check(api(L, 'consulta', filtros={'exportar': True}).get('ok') and api(L, 'poligonos')['poligonos'] and not any(z['puede'] for z in api(L, 'lotes_vigentes')['lotes']), 'laboratorio: exporta, ve los mapas y no edita lotes')
 
 with sync_playwright() as p:
     b = p.chromium.launch()
@@ -109,7 +121,17 @@ with sync_playwright() as p:
         pg.goto(BASE + '/'); pg.wait_for_selector('#fLogin'); pg.fill('#fLogin [name=usuario]', u); pg.fill('#fLogin [name=pin]', pin)
         pg.click('#fLogin button[type=submit]'); pg.wait_for_selector('#login', state='hidden'); pg.wait_for_timeout(500)
 
-    entrar('juan', '1234')
+    entrar('juan', '1234'); pg.click('nav button[data-tab=con]'); pg.wait_for_timeout(1200)
+    check(pg.is_hidden('#cnvCarga') and pg.is_visible('#dPro') and pg.evaluate("$('#cnvCarga').classList.contains('hide') && espejo.Madurez.length > 0"), 'USUARIO: ve la tabla de conversión y no la carga')
+    pg.evaluate("ses = null; localStorage.removeItem('ses')")
+    entrar('lara', '1234')
+    vis = pg.eval_on_selector_all('nav button', 'o => o.filter(x => !x.classList.contains("hide")).map(x => x.dataset.tab)')
+    check(vis == ['mad', 'ubi', 'con', 'cola', 'cta'] and pg.is_visible('#mad') and pg.evaluate("espejo.fecha === null && !polig.items.length"), f'laboratorio: pestañas y copias del usuario anterior en blanco {vis}')
+    pg.click('nav button[data-tab=con]'); pg.wait_for_timeout(1200)
+    check(pg.is_hidden('#dPro') and pg.is_visible('#dExp') and pg.is_visible('#dCnv'), 'laboratorio: Consulta sin pronóstico, con Excel y tabla de conversión')
+    pg.evaluate("espejo.Fenologia.push({ id: 'ff', finca: 'Santa Ana', lote: 'M1', variedad: 'Malbec', fase: 'Envero', fecha_inicio: '%s', estado: 'ACTIVO' })" % F(lunes))
+    pg.select_option('#cTabla', 'Fenologia'); pg.wait_for_timeout(200)
+    check(pg.locator('#cLista .card').count() >= 1 and pg.locator('#cLista [data-editar], #cLista [data-baja], #cLista [data-cerrar]').count() == 0, 'laboratorio: ve Fenología sin botones de edición')
     # ---------- formulario ----------
     pg.click('nav button[data-tab=mad]')
     q = lambda k: f'#fMad [name={k}]'
@@ -229,7 +251,7 @@ with sync_playwright() as p:
     with pg.expect_download() as d:
         pg.click('#bExcel')
     ws = openpyxl.load_workbook(io.BytesIO(Path(d.value.path()).read_bytes()))['Madurez']; H = [z.value for z in ws[1]]
-    check({'brix', 'baume', 'alcohol', 'peso_racimo_g'} <= set(H) and ws.max_row > 20, f'exportar: hoja Madurez con Baumé y alcohol {H}')
+    check(H == ['id', 'fecha_hora_registro', 'relevador', 'finca', 'lote', 'variedad', 'seleccion', 'anio_plantacion', 'fecha_medicion', 'brix', 'acidez_total', 'acidez_malica', 'ph', 'indice_fenolico', 'cantidad_racimos', 'peso_racimos_g', 'observaciones'] and ws.max_row > 20, f'exportar: hoja Madurez solo con los datos cargados {H}')
     pg.click('#dExp summary')
 
     # ---------- sin señal ----------

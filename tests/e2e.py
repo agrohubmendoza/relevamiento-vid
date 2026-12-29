@@ -535,6 +535,15 @@ with sync_playwright() as p:
     th = pp.inner_text('#tUsr tr:first-child')
     check('versión' in th and 'última sincronización' in th, 'Admin › Usuarios: columnas versión y última sincronización')
     check(pp.inner_text('#tUsr tr[data-i] td:nth-child(3)') == '9.2', 'Admin › Usuarios: muestra la versión usada')
+    with pp.expect_download() as dl:
+        pp.click('#bUsrXls')
+    hu = openpyxl.load_workbook(io.BytesIO(Path(dl.value.path()).read_bytes()))['Usuarios']
+    fu = [[c.value for c in f] for f in hu.iter_rows()]
+    lu = api_p({'action': 'usuarios_listar', 'token': Tp})['usuarios']
+    check(fu[0] == ['usuario', 'nombre', 'empresa', 'rol', 'fincas', 'activo', 'bloqueado', 'version_app', 'ultima_sync', 'ultimo_acceso'] and
+          [f[0] for f in fu[1:]] == [u['usuario'] for u in lu], 'usuarios en Excel: columnas (sin PIN) y todos los usuarios')
+    fa = next(f for f in fu[1:] if f[0] == 'admin')
+    check(fa[5] == 'SI' and fa[6] == 'NO' and fa[7] == '9.2' and hasattr(fa[9], 'year'), 'usuarios en Excel: activo, versión como texto y último acceso como fecha')
     check(not errores, 'sin errores de JavaScript (preview)')
     b.close()
 

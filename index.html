@@ -504,6 +504,7 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
 
   <details id="dUsr"><summary>Usuarios</summary><div>
     <button class="btn sec sm" id="bUsr">Actualizar listado</button>
+    <button class="btn sec sm" id="bUsrXls">Descargar Excel</button>
     <div class="scroll" style="margin-top:8px"><table id="tUsr"></table></div>
     <form id="fUsr" autocomplete="off">
       <h4 style="margin:12px 0 0">Alta / modificación</h4>
@@ -594,7 +595,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.42';
+const VERSION = '2.43';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -1321,7 +1322,7 @@ function celdaXL(ref, v, col) {
     const ser = (Date.UTC(+m[1], m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)) - EPOCA) / 864e5;
     return `<c r="${ref}" s="${m[4] ? 3 : 2}"><v>${ser}</v></c>`;
   }
-  if (typeof v === 'number' || (/^-?\d+(\.\d+)?$/.test(s) && !['id', 'lote', 'hilera', 'planta', 'seleccion'].includes(col) && s.length < 16))
+  if (typeof v === 'number' || (/^-?\d+(\.\d+)?$/.test(s) && !['id', 'lote', 'hilera', 'planta', 'seleccion', 'usuario', 'nombre', 'fincas', 'version_app'].includes(col) && s.length < 16))
     return `<c r="${ref}"><v>${Number(v)}</v></c>`;
   if (typeof v === 'boolean') return `<c r="${ref}" t="b"><v>${v ? 1 : 0}</v></c>`;
   return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xmlEsc(s)}</t></is></c>`;
@@ -2899,6 +2900,18 @@ $('#bUsr').onclick = async () => {
     $$('#tUsr tr[data-i]').forEach(tr => { const v = j.usuarios[tr.dataset.i].version_app, td = tr.children[2];
       if (v && cmpVer(v, VERSION) < 0) { td.classList.add('vieja'); td.title = 'Versión anterior a la ' + VERSION; } });
   } catch (e) { toast(e.message, 4000); }
+};
+/* Listado de usuarios en Excel (v2.43): se pide de nuevo al servidor (solo ADMIN); el servidor nunca manda el PIN */
+$('#bUsrXls').onclick = async () => {
+  const b = $('#bUsrXls'); b.disabled = true;
+  try {
+    const j = await api('usuarios_listar'), siNo = v => /^(true|si|sí|1|verdadero)$/i.test(String(v)) ? 'SI' : 'NO';
+    const filas = j.usuarios.map(u => ({ ...u, activo: siNo(u.activo), bloqueado: siNo(u.bloqueado) }));
+    bajarArchivo(`usuarios_${hoy()}.xlsx`, libroXL([{ nombre: 'Usuarios', filas,
+      cols: ['usuario', 'nombre', 'empresa', 'rol', 'fincas', 'activo', 'bloqueado', 'version_app', 'ultima_sync', 'ultimo_acceso'] }]));
+    toast(`Excel descargado: ${filas.length} usuarios`);
+  } catch (e) { toast(e.message, 4000); }
+  finally { b.disabled = false; }
 };
 $('#dUsr').addEventListener('toggle', e => { if (e.target.open) $('#bUsr').click(); });
 let rolesSrv = [];

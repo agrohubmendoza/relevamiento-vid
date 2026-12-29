@@ -5,7 +5,7 @@ Al empezar una versión, se toman **varios pendientes del mismo tema juntos** y 
 Cuando algo se publica en la app real, se mueve a "Hecho".
 
 ## Para la próxima versión
-- [x] v2.43 (en `pruebas`, falta el "publicalo"): Admin › Usuarios › **Descargar Excel** (usuario, nombre, empresa, rol, fincas, activo, bloqueado, versión, última sincronización, último acceso; sin PIN). Sin cambios de servidor. Manual a actualizar: administrador, sección de usuarios.
+- [ ] Manual del administrador, sección Usuarios: agregar el botón Descargar Excel (v2.43).
 - [x] Manuales de uso v2.42 (28/12/2026): uno por rol (operario, laboratorio, consulta, administrador), en Word con la plantilla de Pablo y PDF, entregados a Pablo; no están en el repo. Reemplazan al manual único de Claude Docs. Anotar acá, por rol y sección, lo que cambie desde v2.43.
 - [ ] Confirmar con Pablo (madurez): peso de racimos = total de la muestra en gramos; AT y AM en g/L; sin GPS.
 - [ ] Confirmar con Pablo: qq = 100 kg y **qq boliviano = 46 kg** (100 libras); kg/planta usa plantas de inventario y, si faltan, las teóricas.
@@ -24,6 +24,7 @@ Cuando algo se publica en la app real, se mueve a "Hecho".
 - [ ] Publicación automática del servidor con clasp + GitHub (Pablo prefirió seguir pegando a mano; reconsiderar si hay errores de pegado).
 
 ## Hecho
+- v2.43 publicada en la app real el 29/12/2026: Admin › Usuarios › **Descargar Excel** (usuario, nombre, empresa, rol, fincas, activo, bloqueado, versión, última sincronización, último acceso; sin PIN). Sin cambios de servidor.
 - v2.32–v2.42 publicadas en la app real el 28/12/2026, **con Raleo**: momento Posraleo y Evaluación de raleo, Pronóstico de cosecha (carga por Excel, ficha, resumen por finca, cuartiles, mapa y peso de racimo), Seguimiento de madurez con tabla Brix y proyección a 14 días, rol LABORATORIO, Excel solo con datos cargados y botón Actualizar en Consulta. Servidor 2.42 pegado en la planilla real (confirmado por Pablo).
 - v2.27–v2.31 publicadas en la app real el 18/12/2026 **sin Raleo** (pestaña Ubicación: ficha varietal, Buscar variedad, Ver finca, zoom, solo fincas habilitadas). Servidor real 2.31 = 2.21 + portainjerto y marco en `lotes_vigentes`. `pruebas` siguió como v2.32 (= lo mismo + Raleo).
 - v2.24–v2.25 publicadas en la app real el 12/12/2026 (lista de cuarteles activos se actualiza sola; botón Instalar la app en el celular). Sin cambios de servidor.

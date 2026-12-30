@@ -68,7 +68,7 @@ details>summary{padding:12px;font-weight:600;color:var(--v);cursor:pointer}
 details>div{padding:0 10px 10px}
 #login{position:fixed;inset:0;top:var(--pb);background:var(--v);z-index:30;display:flex;align-items:center;justify-content:center;padding:20px}
 #login .box{background:#fff;border-radius:14px;padding:18px;width:100%;max-width:360px}
-#proDlg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:25;display:flex;overflow:auto;padding:16px}#proDlg .box{background:#fff;border-radius:14px;padding:18px;width:100%;max-width:400px;margin:auto}#proDlg h3{margin:0;color:var(--v)}#proErr{color:var(--bad);margin:8px 0;font-size:14px}#proDlg .btn{margin-top:8px}
+#proDlg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:25;display:flex;overflow:auto;padding:16px}#proDlg .box{background:#fff;border-radius:14px;padding:18px;width:100%;max-width:400px;margin:auto}#proDlg h3{margin:0;color:var(--v)}#proErr{color:var(--bad);margin:8px 0;font-size:14px}#proDlg .btn{margin-top:8px}#proAct{background:#f6eef1;border-radius:8px;padding:8px 10px;margin:8px 0;font-size:14px;line-height:1.5}#proAct small{color:var(--mut)}
 .proH{list-style:none;margin:4px 0;padding:0;font-size:13px}.proH li{border-left:3px solid var(--v);padding:2px 0 2px 8px;margin:0 0 8px}.proH small{color:var(--mut)}.proH i{display:block}.proIni{background:#fff4d6;border-radius:8px;padding:8px 10px;margin:8px 0;font-size:14px;color:#6b4700}
 #login h2{margin:0 0 4px;color:var(--v)}
 #cMapa{position:relative}
@@ -590,6 +590,7 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
 
 <div id="proDlg" class="hide"><form class="box" id="fPro" autocomplete="off" novalidate>
   <h3>Corregir pronóstico de cosecha</h3><small id="proTit"></small>
+  <div id="proAct"></div>
   <label>Kilos totales del cuartel</label><input name="kg_totales" type="number" inputmode="decimal" step="any" min="0">
   <label>Calidad</label><select name="calidad" id="proCal"></select>
   <div id="proOtra" class="hide"><label>Nueva calidad</label><input name="calidad_otra" maxlength="60"><small>Queda en la lista para todos los usuarios de la empresa.</small></div>
@@ -614,7 +615,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.45';
+const VERSION = '2.46';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -1828,12 +1829,17 @@ function proSelector() {
 let proEd = null;
 const OTRA = '__otra';
 const empDe = finca => ((Array.isArray(vigentes) ? vigentes : []).find(l => UP(l.finca) === UP(finca)) || {}).empresa || '';
+// fecha en que quedó el valor actual de un campo: la versión más vieja seguida que ya lo tenía (historial de nueva a vieja)
+function proDesde(pr, f) { const h = pr.historial; let i = 0; while (i + 1 < h.length && f(h[i + 1]) === f(h[0])) i++; return fDMA(h[i].fecha); }
 const calidadesDe = empresa => (pronos.calidades || {})[empresa] || [];
 function editarPro(pr) {
   if (!proEditable(pr)) return;
   if (!navigator.onLine) return toast('Para corregir el pronóstico hace falta señal', 3000);
   proEd = pr; const f = $('#fPro'), cs = calidadesDe(pr.empresa);
   $('#proTit').textContent = `Cuartel ${pr.lote} · Finca ${pr.finca}`; $('#proErr').textContent = '';
+  const sinKg = pr.kg_totales === '' || pr.kg_totales == null, desde = fn => `<small>(desde el ${esc(proDesde(pr, fn))})</small>`;
+  $('#proAct').innerHTML = `Kilos actuales: <b>${sinKg ? 'sin cargar' : fmtMil(numL(pr.kg_totales)) + ' kg'}</b>${sinKg ? '' : ' ' + desde(x => String(x.kg_totales))}<br>`
+    + `Calidad actual: <b>${esc(pr.calidad || 'sin asignar')}</b>${pr.calidad ? ' ' + desde(x => x.calidad) : ''}`;
   f.reset();
   $('#proCal').innerHTML = (pr.calidad ? '' : '<option value="">(sin calidad)</option>') + cs.map(c => `<option>${esc(c)}</option>`).join('') + `<option value="${OTRA}">Otra…</option>`;
   f.calidad.value = pr.calidad || ''; f.kg_totales.value = pr.kg_totales === '' || pr.kg_totales == null ? '' : numL(pr.kg_totales);
@@ -1860,7 +1866,7 @@ $('#fPro').onsubmit = async e => {
   const cam = [];
   if (kg !== kg0) cam.push(`Kilos totales: ${kg0 === '' ? '(vacío)' : fmtMil(kg0)} → ${fmtMil(kg, Number.isInteger(kg) ? 0 : 2)}`);
   if (cal !== (pr.calidad || '')) cam.push(`Calidad: ${pr.calidad || '(vacía)'} → ${cal}`);
-  if (!cam.length) return err.textContent = 'No cambiaste los kilos ni la calidad';
+  if (!cam.length) return err.textContent = 'No cambiaste los kilos ni la calidad: no se guardó nada';
   if (!confirm(`Cuartel ${pr.lote} · Finca ${pr.finca}\n\n${cam.join('\n')}${nueva ? `\n\n"${cal}" es una calidad nueva: queda en la lista para toda la empresa. Revisá que esté bien escrita.` : ''}\n\n¿Guardar la corrección?`)) return;
   const b = $('#proOk'); b.disabled = true;
   try {

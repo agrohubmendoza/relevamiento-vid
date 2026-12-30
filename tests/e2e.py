@@ -750,7 +750,7 @@ with sync_playwright() as p:
     pg.click('nav button[data-tab=ubi]'); pg.wait_for_timeout(1500)
     pg.locator('#uMapa path[data-lote="L02"]').dispatch_event('click'); pg.wait_for_timeout(400)
     tx = pg.text_content('#uFicha')
-    check('Premium' in tx and '20.000' in tx and '8.000' in tx and '18/12/2026' in tx and '2 cargadas' in tx,
+    check('Premium' in tx and '20.000' in tx and '8.000' in tx and '18/12/2026' in tx and 'Historial de cambios' in tx and '10.000 kg → 20.000 kg' in tx,
           f'pronóstico: la ficha muestra calidad, kilos, plantas teóricas y la última versión {tx}')
     pg.screenshot(path=SC + 'pro_ficha.png', full_page=True)
     vals = {}

@@ -1,5 +1,5 @@
 """
-Corrección del pronóstico de cosecha (v2.44) contra el simulador, independiente de e2e.py.
+Corrección del pronóstico de cosecha, lista de calidades e historial (v2.45) contra el simulador, independiente de e2e.py.
 Uso:  node tests/simulador.js 8792 &   ·   python tests/pronostico.py [puerto] [carpeta capturas]
 """
 import datetime, json, re, sys, urllib.request
@@ -39,37 +39,49 @@ for u, rol, fincas in [('ana', 'USUARIO', 'F1'), ('beto', 'USUARIO', 'F2'), ('ca
     tok[u] = api('login', usuario=u, pin='1234')['token']
 A = tok['ana']
 fila = lambda f, l, d, kg: {'fila': 2, 'finca': f, 'lote': l, 'fecha_pronostico': dia(d), 'kg_totales': kg, 'calidad': 'A'}
+cals = lambda t: api('pronosticos', t)['calidades']
+check(api('pronosticos', A)['pronosticos'] == [], 'arranca sin pronósticos')
+check(api('pronosticos_guardar', A, filas=[dict(fila('F1', 'A1', 800, '1'), calidad='Reserva')])['ok'], 'pronóstico de una cosecha anterior')
+viejo = [r for r in json.loads(urllib.request.urlopen(BASE + '/__dump').read())['Pronosticos'] if 'Reserva' in json.dumps(r, ensure_ascii=False)][0]
+r = api('pronostico_modificar', A, id=viejo['id'] if isinstance(viejo, dict) else viejo[0], data={'kg_totales': '5', 'calidad': 'A'})
+check(not r['ok'] and 'Excel' in r['error'], f"sin pronóstico de la cosecha en curso exige el Excel: {r.get('error')}")
 check(api('pronosticos_guardar', A, filas=[fila('F1', 'A1', 10, '9000')])['ok'], 'primera versión')
-check(api('pronosticos_guardar', A, filas=[fila('F1', 'A1', 5, '10000'), fila('F1', 'A2', 5, '4000')])['ok'], 'segunda versión')
-check(api('pronosticos_guardar', T, filas=[fila('F2', 'B1', 5, '7000')])['ok'], 'pronóstico de F2')
+check(api('pronosticos_guardar', A, filas=[dict(fila('F1', 'A1', -30, '10000'), plantas_inventario='7900')])['ok'], 'segunda versión, con fecha futura en el Excel')
+check(api('pronosticos_guardar', T, filas=[dict(fila('F2', 'B1', 5, '7000'), calidad='Ícono')])['ok'], 'pronóstico de F2')
+api('finca_guardar', T, finca={'finca': 'F9', 'empresa': 'Bodega Dos'}); api('lote_guardar', T, lote={'finca': 'F9', 'lote': 'Z1', 'variedad': 'Malbec'})
+check(api('pronosticos_guardar', T, filas=[dict(fila('F9', 'Z1', 5, '1'), calidad='Ajena')])['ok'], 'pronóstico de otra empresa')
 pro = lambda t, l: next(x for x in api('pronosticos', t)['pronosticos'] if x['lote'] == l)
 dump = lambda: json.loads(urllib.request.urlopen(BASE + '/__dump').read())
-a1 = pro(A, 'A1')
-check(a1['id'] and a1['versiones'] == 2 and float(a1['kg_totales']) == 10000, f'la lectura trae el id de la versión vigente {a1}')
+check(set(cals(A)) == {'Bodega Aranjuez'} and sorted(cals(A)['Bodega Aranjuez']) == ['A', 'Reserva', 'Ícono'], f'lista de calidades de toda la empresa, sin las de otra {cals(A)}')
+check(set(cals(T)) == {'Bodega Aranjuez', 'Bodega Dos'}, 'el administrador recibe las de cada empresa')
+a1 = pro(A, 'A1'); hoy = None
+check(a1['versiones'] == 2 and float(a1['kg_totales']) == 10000, f'versión vigente {a1}')
 
 
 def mod(t, x, **d):
-    base = {k: x[k] for k in ['kg_totales', 'plantas_inventario', 'calidad', 'fecha_pronostico']}
-    return api('pronostico_modificar', t, id=x['id'], fecha_modificacion=x['fecha_modificacion'], data=dict(base, **d))
+    return api('pronostico_modificar', t, id=x['id'], data=dict({'kg_totales': x['kg_totales'], 'calidad': x['calidad'], 'observaciones': ''}, **d))
 
 
 for u in ['beto', 'labo', 'vista']:
     r = mod(tok[u], a1, kg_totales='1'); check(not r['ok'], f"{u} no puede corregir un cuartel de F1: {r.get('error')}")
-check(float(pro(A, 'A1')['kg_totales']) == 10000, 'los rechazos no tocan el dato')
 check(json.dumps(dump()['Auditoria']).count('DENEGADO') >= 3, 'los rechazos quedan en Auditoría')
 check(not api('pronostico_modificar', None, id=a1['id'], data={})['ok'], 'sin sesión no corrige')
-for d, q in [({'kg_totales': '-1'}, 'kilos negativos'), ({'kg_totales': 'x'}, 'kilos con letras'), ({'plantas_inventario': '1.5'}, 'plantas con decimales'), ({'fecha_pronostico': ''}, 'sin fecha'),
-             ({'kg_totales': '', 'calidad': ''}, 'sin datos'), ({'fecha_pronostico': dia(20)}, 'fecha anterior a otra versión'), ({'fecha_pronostico': dia(800)}, 'fecha de otra cosecha')]:
+for d, q in [({'kg_totales': '-1'}, 'kilos negativos'), ({'kg_totales': 'x'}, 'kilos con letras'), ({'kg_totales': ''}, 'sin kilos'), ({'calidad': ''}, 'sin calidad')]:
     r = mod(A, a1, **d); check(not r['ok'], f"rechaza {q}: {r.get('error')}")
-check(pro(A, 'A1') == a1, 'ningún rechazo cambió el pronóstico')
-check(mod(A, a1).get('resultado') == 'sin cambios', 'sin cambios no escribe')
-r = mod(A, a1, kg_totales='8500'); check(r.get('resultado') == 'modificado', f'ana corrige su cuartel {r}')
+check(mod(A, a1, observaciones='nada').get('resultado') == 'sin cambios' and pro(A, 'A1') == a1, 'sin cambios no escribe')
+r = mod(A, a1, kg_totales='8500', observaciones='=Granizo 15%', plantas_inventario='1', fecha_pronostico=dia(3)); check(r.get('resultado') == 'modificado', f'ana corrige su cuartel {r}')
 n = pro(A, 'A1')
-check(float(n['kg_totales']) == 8500 and n['modificado_por'] == 'ana' and n['cargado_por'] == 'ana' and n['versiones'] == 2 and n['id'] == a1['id'], f'corrige la misma versión y deja quién {n}')
+ahora = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=4)).date().isoformat()
+check(n['fecha_pronostico'] == ahora and float(n['kg_totales']) == 8500 and n['cargado_por'] == 'ana' and float(n['plantas_inventario']) == 7900,
+      f'fecha = hoy (aunque el Excel tenga fecha futura), quién, y plantas sin tocar {n}')
+h = n['historial']
+check(len(h) == 3 and h[0]['correccion'] and h[0]['observaciones'] == 'Granizo 15%' and [float(x['kg_totales']) for x in h] == [8500, 10000, 9000] and not h[1]['correccion'], f'historial completo {h}')
 r = mod(tok['caro'], a1, kg_totales='1'); check(not r['ok'] and 'ana' in r['error'], f"no pisa la corrección de otro: {r.get('error')}")
 aud = json.dumps(dump()['Auditoria'], ensure_ascii=False)
-check('PRONOSTICO_MOD' in aud and '10000' in aud and '8500' in aud, 'Auditoría guarda el antes y el después')
-check(mod(T, pro(T, 'B1'), kg_totales='7100')['ok'], 'el administrador corrige cualquiera')
+check('PRONOSTICO_MOD' in aud and '10000' in aud and '8500' in aud and 'Granizo' in aud, 'Auditoría guarda antes, después y motivo')
+check(mod(tok['caro'], n, calidad='  icono ')['ok'] and pro(A, 'A1')['calidad'] == 'Ícono', 'una calidad escrita distinto toma la forma de la lista')
+check(mod(A, pro(A, 'A1'), calidad='Gran Reserva')['ok'] and 'Gran Reserva' in cals(tok['beto'])['Bodega Aranjuez'], 'calidad nueva: la ve otro usuario de la empresa')
+check(api('pronosticos_guardar', T, filas=[dict(fila('F2', 'B1', 1, '7100'), calidad='GRAN  RESERVA')])['ok'] and pro(T, 'B1')['calidad'] == 'Gran Reserva', 'el Excel también usa la lista')
 
 with sync_playwright() as p:
     b = p.chromium.launch(); c = b.new_context(viewport={'width': 390, 'height': 844}); pg = c.new_page()
@@ -81,36 +93,49 @@ with sync_playwright() as p:
         pg.fill('#fLogin [name=usuario]', u); pg.fill('#fLogin [name=pin]', '1234'); pg.click('#fLogin button'); pg.wait_for_timeout(1000)
         pg.click('nav button[data-tab=con]'); pg.wait_for_timeout(1200)
 
-    entrar('ana'); pg.click('#dPro summary')
+    entrar('ana'); pg.click('#dPro summary'); pg.wait_for_timeout(300)
     ops = pg.locator('#proSel option').all_text_contents()
-    check(len(ops) == 2 and all(o.startswith('F1') for o in ops), f'la lista ofrece solo sus cuarteles {ops}')
-    pg.click('#bProCorr'); check(pg.input_value('#fPro [name=kg_totales]') == '8500', 'el formulario viene con lo cargado')
-    if CAP: pg.screenshot(path=str(CAP / 'pro_corregir.png'))
+    check(len(ops) == 1 and ops[0].startswith('F1 · A1'), f'la lista ofrece solo sus cuarteles con pronóstico {ops}')
+    check('carga inicial' in pg.text_content('#proFalta') and 'F1 A2' in pg.text_content('#proFalta') and 'B1' not in pg.text_content('#proFalta'), 'avisa qué cuarteles propios necesitan la carga inicial')
+    if CAP: pg.locator('#dPro').screenshot(path=str(CAP / 'pro_carga.png'))
+    pg.click('#bProCorr')
+    nom = pg.evaluate("[...document.querySelectorAll('#fPro input,#fPro select,#fPro textarea')].map(x => x.name)")
+    check(nom == ['kg_totales', 'calidad', 'calidad_otra', 'observaciones'], f'solo kilos, calidad y observaciones {nom}')
+    ops = pg.locator('#proCal option').all_text_contents()
+    check(sorted(ops[:-1]) == ['A', 'Gran Reserva', 'Reserva', 'Ícono'] and ops[-1] == 'Otra…' and pg.input_value('#proCal') == 'Gran Reserva', f'lista de calidades + Otra {ops}')
     check(pg.evaluate("trabajoEnCurso()") == '', 'abierto sin tocar no frena la actualización')
-    pg.fill('#fPro [name=kg_totales]', '9200'); pg.fill('#fPro [name=calidad]', 'Premium')
+    pg.click('#proOk'); check('No cambiaste' in pg.text_content('#proErr'), 'sin cambios lo dice')
+    pg.fill('#fPro [name=kg_totales]', '9200'); pg.select_option('#proCal', label='Otra…')
+    pg.click('#proOk'); check('Escribí' in pg.text_content('#proErr'), 'Otra vacía no guarda')
+    pg.fill('#fPro [name=calidad_otra]', 'Parcela Única'); pg.fill('#fPro [name=observaciones]', 'Reconteo de racimos')
+    if CAP: pg.screenshot(path=str(CAP / 'pro_corregir.png'))
     check('fPro' in pg.evaluate("trabajoEnCurso()"), 'a medio corregir no se recarga la app')
-    pg.click('#proOk'); pg.wait_for_timeout(1200)
-    check('8.500 → 9.200' in dial[-1] and 'A → Premium' in dial[-1], f'confirma mostrando antes → después {dial[-1:]}')
-    check(pg.is_hidden('#proDlg') and float(pro(A, 'A1')['kg_totales']) == 9200, 'guarda y cierra')
-    ficha = "l => proFicha(l[0], l[1], { superficie_ha: 2 })"
-    h = pg.evaluate(ficha, ['F1', 'A1']); check('uProEdit' in h and '9.200' in h and 'corrigió ana' in h, 'la ficha muestra el dato nuevo, quién corrigió y el botón')
-    h = pg.evaluate(ficha, ['F2', 'B1']); check('uProEdit' not in h and '7.100' in h, 'cuartel de otra finca: se ve, sin botón')
+    pg.click('#proOk'); pg.wait_for_timeout(1500)
+    check('8.500 → 9.200' in dial[-1] and 'es una calidad nueva' in dial[-1], f'confirma y avisa la calidad nueva {dial[-1:]}')
+    check(pg.is_hidden('#proDlg') and pro(A, 'A1')['calidad'] == 'Parcela Única', 'guarda y cierra')
+    pg.click('#bProCorr'); check('Parcela Única' in pg.locator('#proCal option').all_text_contents(), 'la nueva ya está en la lista')
     # otro usuario corrige mientras tanto
-    pg.click('#bProCorr'); mod(T, pro(T, 'A1'), kg_totales='9300')
-    pg.fill('#fPro [name=kg_totales]', '1'); pg.click('#proOk'); pg.wait_for_timeout(1200)
+    mod(T, pro(T, 'A1'), kg_totales='9300')
+    pg.fill('#fPro [name=kg_totales]', '1'); pg.click('#proOk'); pg.wait_for_timeout(1500)
     check('admin' in pg.text_content('#proErr') and float(pro(A, 'A1')['kg_totales']) == 9300, f"avisa y no pisa: {pg.text_content('#proErr')}")
     pg.click('#proCancel')
     c.set_offline(True); pg.click('#bProCorr'); check(pg.is_hidden('#proDlg') and 'señal' in pg.text_content('#toast'), 'sin señal avisa'); c.set_offline(False)
-    # ficha real en el mapa
-    pg.evaluate("""() => { polig = { fecha: Date.now(), items: [{ finca: 'F1', lote: 'A1', empresa: 'Bodega Aranjuez', geometria: { type: 'Polygon', coordinates: [[[-64.71,-21.6],[-64.709,-21.6],[-64.709,-21.599],[-64.71,-21.599],[-64.71,-21.6]]] } }] }; }""")
-    pg.click('nav button[data-tab=ubi]'); pg.wait_for_timeout(800)
-    pg.evaluate("uFichaK = 'F1|A1'; uFicha()")
-    pg.click('#uProEdit'); check(pg.is_visible('#proDlg') and pg.input_value('#fPro [name=kg_totales]') == '9300', 'se abre desde la ficha de Ubicación, con el dato actualizado')
-    pg.click('#proCancel')
+    # ficha en el mapa
+    pg.evaluate("""() => { const g = d => ({ type: 'Polygon', coordinates: [[[-64.71 + d,-21.6],[-64.709 + d,-21.6],[-64.709 + d,-21.599],[-64.71 + d,-21.599],[-64.71 + d,-21.6]]] });
+        polig = { fecha: Date.now(), items: [['F1', 'A1', 0], ['F1', 'A2', .002], ['F2', 'B1', .004]].map(x => ({ finca: x[0], lote: x[1], empresa: 'Bodega Aranjuez', geometria: g(x[2]) })) }; }""")
+    pg.click('nav button[data-tab=ubi]'); pg.wait_for_timeout(3000)
+    ver = lambda k: (pg.evaluate("k => { uFichaK = k; uFicha() }", k), pg.text_content('#uFicha'))[1]
+    tx = ver('F1|A1')
+    check('Historial de cambios' in tx and 'Reconteo de racimos' in tx and '9.200 kg → 9.300 kg' in tx and 'Ver 4 más' in tx, f'la tarjeta muestra el historial {tx}')
     if CAP: pg.locator('#uFicha').screenshot(path=str(CAP / 'pro_ficha.png'))
+    pg.click('#uProEdit'); check(pg.input_value('#fPro [name=kg_totales]') == '9300', 'se corrige desde la ficha'); pg.click('#proCancel')
+    tx = ver('F2|B1'); check('Historial' in tx and pg.locator('#uProEdit').count() == 0, 'cuartel de otra finca: se ve el historial, sin botón')
+    tx = ver('F1|A2'); check('carga inicial con el Excel' in tx, 'cuartel sin pronóstico exige el Excel')
+    pg.click('#uProIni'); pg.wait_for_timeout(300); check(pg.is_visible('#proFile'), 'y lleva a la carga')
     for u in ['labo', 'vista']:
         pg.evaluate("localStorage.clear()"); entrar(u)
-        check(pg.is_hidden('#dPro') and 'uProEdit' not in pg.evaluate(ficha, ['F1', 'A1']), f'{u}: ve el pronóstico sin poder corregirlo')
+        h = pg.evaluate("proFicha('F1', 'A1', {}) + proFicha('F1', 'A2', {})")
+        check(pg.is_hidden('#dPro') and 'uProEdit' not in h and 'uProIni' not in h and 'Reconteo' in h, f'{u}: ve el historial sin poder corregir ni cargar')
     check(not errores, f'sin errores de JavaScript {errores}')
     b.close()
 print('\nTODAS LAS PRUEBAS PASARON')

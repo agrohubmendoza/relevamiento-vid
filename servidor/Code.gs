@@ -1,5 +1,5 @@
 /**
- * Relevamiento Viñedo — Backend Apps Script (vinculado a la planilla de Drive) · servidor para la app v2.44
+ * Relevamiento Viñedo — Backend Apps Script (vinculado a la planilla de Drive) · servidor para la app v2.45
  * (si cambia el servidor, actualizar este número para saber qué versión está pegada en cada planilla)
  * Roles: ADMIN / USUARIO / LABORATORIO / CONSULTA · Sesiones por usuario+PIN · Auditoría de todas las gestiones
  *
@@ -67,7 +67,7 @@ const HDR = {
   Cosechas: ['finca', 'cultivo', 'inicio', 'actualizado_por', 'fecha_actualizacion'],
   Poligonos: ['finca', 'lote', 'geometria', 'actualizado_por', 'fecha_actualizacion'],
   // Pronóstico de cosecha (v2.34): una fila por cuartel y carga; se conservan todas las versiones (la app muestra la última de la cosecha en curso)
-  Pronosticos: ['id', 'finca', 'lote', 'fecha_pronostico', 'plantas_inventario', 'kg_totales', 'calidad', 'cargado_por', 'fecha_carga', 'archivo', 'modificado_por', 'fecha_modificacion'],
+  Pronosticos: ['id', 'finca', 'lote', 'fecha_pronostico', 'plantas_inventario', 'kg_totales', 'calidad', 'cargado_por', 'fecha_carga', 'archivo', 'observaciones', 'origen'],
   // Conversión °Brix → °Baumé / alcohol potencial por empresa + cultivo (v2.39): cada carga agrega filas; rige la última carga
   Conversiones: ['carga', 'empresa', 'cultivo', 'brix', 'baume', 'alcohol', 'cargado_por', 'fecha_carga', 'archivo'],
   Sesiones: ['token_hash', 'usuario', 'creada', 'expira', 'dispositivo', 'activa'],
@@ -103,7 +103,7 @@ function setup() {
       else if (c === 'lat' || c === 'lon') r.setNumberFormat('0.0000000');
       else if (c === 'anio_plantacion') r.setNumberFormat('0');            // si no, una columna vecina con formato fecha muestra 2026 como 1905-07-18
       else if (c === 'fertilidad_neta') r.setNumberFormat('0.000');         // columna agregada al final: heredaba formato de fecha (v2.20)
-      else if (['id', 'hilera', 'planta', 'lote', 'usuario', 'fincas', 'version_app', 'seleccion', 'inicio', 'geometria', 'calidad', 'carga'].includes(c)) r.setNumberFormat('@');
+      else if (['id', 'hilera', 'planta', 'lote', 'usuario', 'fincas', 'version_app', 'seleccion', 'inicio', 'geometria', 'calidad', 'carga'].includes(c) || (n === SH.PRO && (c === 'observaciones' || c === 'origen'))) r.setNumberFormat('@');
     });
   });
 
@@ -197,7 +197,7 @@ let REQ_DISP = '';
 let REQ_VER = '';     // versión de la app que hizo el pedido
 let REQ_USR = null;   // {fila, version_app, ultima_sync} del usuario autenticado (para registrar versión / última sync)
 
-function doGet() { return out_({ ok: true, app: 'Relevamiento Viñedo', servidor: '2.44' }); }
+function doGet() { return out_({ ok: true, app: 'Relevamiento Viñedo', servidor: '2.45' }); }
 
 function doPost(e) {
   AUD_BUF = []; REQ_USR = null; FIN_CACHE = undefined; COS_CACHE = undefined;
@@ -1067,65 +1067,85 @@ function aPoligonosGuardar_(p, b) {
   return { guardados: nuevas.size, fincas };
 }
 
-/* =================================================================== PRONÓSTICO DE COSECHA (v2.34)
-   Hoja Pronosticos: cada carga agrega filas (no pisa las anteriores: quedan como historial de versiones).
-   Lectura: por cuartel, la última versión de la cosecha en curso (fecha_pronostico ≥ inicio de la cosecha de su finca + cultivo;
-   desempate por fecha de carga). Carga: ADMIN todas las fincas; USUARIO solo sus fincas habilitadas (puede_); las filas de otras
-   fincas o de cuarteles inexistentes se rechazan y se informan, las demás se guardan. CONSULTA solo lee. */
-/* Por cuartel: la versión vigente (ult) y cuántas hay en la cosecha en curso (nver) */
-function pronVigentes_(T, lotes, filtro) {
-  const ult = new Map(), nver = new Map();
-  const t = o => [o.fecha_pronostico.getTime(), isDate_(o.fecha_carga) ? o.fecha_carga.getTime() : 0];
+/* =================================================================== PRONÓSTICO DE COSECHA (v2.34; correcciones e historial v2.45)
+   Hoja Pronosticos: cada carga por Excel (origen IMPORTACION) y cada corrección en la app (origen CORRECCION) agrega una fila; nada se
+   pisa: las filas de un cuartel son su historial. Rige la más nueva de la cosecha en curso (fecha_pronostico ≥ inicio de la cosecha de su
+   finca + cultivo; desempate por fecha de carga). Carga y corrección: ADMIN todas las fincas; USUARIO solo sus fincas habilitadas (puede_).
+   En la carga, las filas de otras fincas o de cuarteles inexistentes se rechazan y se informan, las demás se guardan. CONSULTA solo lee. */
+/* Por cuartel (finca|lote): sus versiones de la cosecha en curso, de la más nueva (la vigente) a la más vieja */
+function pronHist_(T, lotes, filtro) {
+  const m = new Map();
   T.vals.forEach((r, i) => {
     const o = obj_(T, i);
     if (o.finca === '' || !filtro(o.finca) || !isDate_(o.fecha_pronostico)) return;
     const k = key_(o.finca, o.lote), arr = lotes.get(k); if (!arr) return;
-    const vig = arr[arr.length - 1], prev = ult.get(k);
+    const vig = arr[arr.length - 1];
     if (o.fecha_pronostico.getTime() < inicioCosechaActual_(vig.finca, cultivoDe_(vig)).getTime()) return;   // de cosechas anteriores
-    nver.set(k, (nver.get(k) || 0) + 1);
-    if (!prev || t(o)[0] > t(prev)[0] || (t(o)[0] === t(prev)[0] && t(o)[1] >= t(prev)[1])) ult.set(k, Object.assign(o, { finca: vig.finca, lote: String(vig.lote) }));
+    const tc = isDate_(o.fecha_carga) ? o.fecha_carga.getTime() : 0;
+    // un pronóstico con fecha futura rige desde el día en que se cargó: si no, taparía las correcciones posteriores
+    const tp = tc && o.fecha_pronostico.getTime() > tc ? fecha_(Utilities.formatDate(o.fecha_carga, CONFIG.TZ, 'yyyy-MM-dd')).getTime() : o.fecha_pronostico.getTime();
+    if (!m.has(k)) m.set(k, []);
+    m.get(k).push(Object.assign(o, { finca: vig.finca, lote: String(vig.lote), _o: [tp, tc, i] }));
   });
-  return { ult, nver };
+  m.forEach(a => a.sort((x, y) => y._o[0] - x._o[0] || y._o[1] - x._o[1] || y._o[2] - x._o[2]));
+  return m;
 }
+/* Lista de calidades de cada empresa: todas las que aparecen en sus pronósticos, sin repetir por mayúsculas, acentos o espacios
+   (queda la primera forma en que se escribió). canon() devuelve la forma de la lista y, si es nueva, la agrega. */
+const keyCal_ = c => sinAcento_(c).replace(/\s+/g, ' ');
+function calidades_(T) {
+  const m = new Map();
+  const canon = (finca, cal) => {
+    const c = textoLibre_(cal).replace(/\s+/g, ' ').trim(); if (!c) return '';
+    const e = empresaDe_(finca); if (!m.has(e)) m.set(e, new Map());
+    const l = m.get(e), k = keyCal_(c); if (!l.has(k)) l.set(k, c);
+    return l.get(k);
+  };
+  T.vals.forEach((r, i) => { const o = obj_(T, i); if (o.finca !== '') canon(o.finca, o.calidad); });
+  return { canon, lista: e => [...(m.get(e) || new Map()).values()].sort((a, b) => a.localeCompare(b)), empresas: () => [...m.keys()] };
+}
+/* Texto que escribe el usuario: la planilla no lo tiene que tomar como fórmula */
+function textoLibre_(v) { return String(v == null ? '' : v).trim().replace(/^[=+]+\s*/, ''); }
+
 function aPronosticos_(p, b) {
-  if (!SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH.PRO)) return { pronosticos: [] };
-  const { ult, nver } = pronVigentes_(tabla_(SH.PRO), lotesHist_(), f => ve_(p, f)), out = [];
-  ult.forEach((o, k) => out.push({ id: String(o.id), finca: String(o.finca), lote: String(o.lote), fecha_pronostico: fmtOut_('fecha_pronostico', o.fecha_pronostico),
-    plantas_inventario: o.plantas_inventario, kg_totales: o.kg_totales, calidad: String(o.calidad || ''), cargado_por: String(o.cargado_por || ''),
-    fecha_carga: fmtOut_('fecha_carga', o.fecha_carga), modificado_por: String(o.modificado_por || ''), fecha_modificacion: fmtOut_('fecha_modificacion', o.fecha_modificacion), versiones: nver.get(k) }));
-  return { pronosticos: out };
+  if (!SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH.PRO)) return { pronosticos: [], calidades: {} };
+  const T = tabla_(SH.PRO), C = calidades_(T), out = [], calidades = {};
+  pronHist_(T, lotesHist_(), f => ve_(p, f)).forEach(h => {
+    const o = h[0];
+    out.push({ id: String(o.id), empresa: empresaDe_(o.finca), finca: String(o.finca), lote: String(o.lote), fecha_pronostico: fmtOut_('fecha_pronostico', o.fecha_pronostico),
+      plantas_inventario: o.plantas_inventario, kg_totales: o.kg_totales, calidad: C.canon(o.finca, o.calidad), cargado_por: String(o.cargado_por || ''),
+      fecha_carga: fmtOut_('fecha_carga', o.fecha_carga), versiones: h.length,
+      historial: h.map(x => ({ fecha: fmtOut_('fecha_pronostico', x.fecha_pronostico), usuario: String(x.cargado_por || ''), kg_totales: x.kg_totales, calidad: C.canon(x.finca, x.calidad),
+        observaciones: String(x.observaciones || ''), correccion: x.origen === 'CORRECCION' })) });
+  });
+  C.empresas().forEach(e => { if (p.rol === 'ADMIN' || !fincas_() || e === p.empresa) calidades[e] = C.lista(e); });
+  return { pronosticos: out, calidades };
 }
-/* Valida los datos de un pronóstico (carga por archivo y corrección en la app) */
-function pronDatos_(f) {
-  const fp = fecha_(f.fecha_pronostico);
-  if (!fp) throw new Error('falta la fecha del pronóstico');
-  const kg = num_(f.kg_totales), pl = num_(f.plantas_inventario), cal = String(f.calidad == null ? '' : f.calidad).trim();
-  if (Number.isNaN(kg) || kg < 0) throw new Error('kilos totales inválidos');
-  if (Number.isNaN(pl) || pl < 0 || (pl !== '' && Math.round(pl) !== pl)) throw new Error('plantas de inventario inválidas (número entero)');
-  if (kg === '' && pl === '' && !cal) throw new Error('sin datos: completá kilos, plantas o calidad');
-  return { fecha_pronostico: fp, plantas_inventario: pl, kg_totales: kg, calidad: cal };
-}
-/* Corrección del pronóstico vigente de un cuartel (v2.44): solo ADMIN o el USUARIO con la finca habilitada (puede_).
-   Cambia la misma fila (no crea versión); conserva quién y cuándo lo cargó, y el antes / después queda en Auditoria.
-   b: {id, fecha_modificacion (la que vio la app), data: {fecha_pronostico, plantas_inventario, kg_totales, calidad}} */
+/* Corrección del pronóstico vigente (v2.45): solo kilos y calidad, con observaciones. Agrega una versión con fecha de hoy (hora de la
+   planilla) a nombre de quien la hace; las plantas de inventario pasan igual. Sin pronóstico en la cosecha en curso, no: primero el Excel.
+   b: {id (la versión que vio la app), data: {kg_totales, calidad, observaciones}} */
 function aPronosticoModificar_(p, b) {
   if (!SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH.PRO)) throw new Error('Falta la hoja Pronosticos: ejecutá setup() en Apps Script');
-  const T = tabla_(SH.PRO), id = String(b.id || ''), i = id ? T.idx.get(id) : undefined;
+  const T = tabla_(SH.PRO), id = String(b.id || ''), i = id ? T.idx.get(id) : undefined, d = b.data || {};
   if (i === undefined) throw new Error('Pronóstico inexistente: cancelá y volvé a abrirlo');
-  const viejo = obj_(T, i), k = key_(viejo.finca, viejo.lote), lotes = lotesHist_();
-  if (!puede_(p, viejo.finca)) { aud_(p, 'DENEGADO', SH.PRO, id, viejo.finca, 'ERROR', { action: 'pronostico_modificar' }); throw new Error('Sin permiso sobre la finca ' + viejo.finca); }
-  const vigente = () => { const o = pronVigentes_(T, lotes, f => up_(f) === up_(viejo.finca)).ult.get(k); return !!o && String(o.id) === id; };
-  if (!vigente()) throw new Error('Ese cuartel ya tiene un pronóstico más nuevo: cancelá y volvé a abrirlo');
-  if (String(fmtOut_('fecha_modificacion', viejo.fecha_modificacion) || '') !== String(b.fecha_modificacion || '')) throw new Error(`${viejo.modificado_por || 'Otro usuario'} corrigió este pronóstico recién: cancelá y volvé a abrirlo para ver el dato nuevo`);
-  const CAMPOS = ['fecha_pronostico', 'plantas_inventario', 'kg_totales', 'calidad'];
-  const o = Object.assign({}, viejo, pronDatos_(b.data || {})), cambios = diff_(viejo, o, CAMPOS);
-  if (!Object.keys(cambios).length) return { resultado: 'sin cambios' };
-  o.modificado_por = p.usuario; o.fecha_modificacion = new Date();
-  T.vals[i] = fila_(T, o);
-  if (!vigente()) throw new Error('La fecha del pronóstico no puede ser anterior a la cosecha en curso ni a otra versión ya cargada de este cuartel');
-  T.sh.getRange(i + 2, 1, 1, T.h.length).setValues([T.vals[i]]);
-  aud_(p, 'PRONOSTICO_MOD', SH.PRO, id, o.finca, 'OK', { lote: String(o.lote), cambios });
-  return { resultado: 'modificado' };
+  const visto = obj_(T, i);
+  if (!puede_(p, visto.finca)) { aud_(p, 'DENEGADO', SH.PRO, id, visto.finca, 'ERROR', { action: 'pronostico_modificar' }); throw new Error('Sin permiso sobre la finca ' + visto.finca); }
+  const h = pronHist_(T, lotesHist_(), f => up_(f) === up_(visto.finca)).get(key_(visto.finca, visto.lote));
+  if (!h) throw new Error('Este cuartel no tiene pronóstico para la cosecha en curso: primero cargalo con el Excel');
+  const v = h[0];
+  if (String(v.id) !== id) throw new Error(`${v.cargado_por || 'Otro usuario'} ya cambió este pronóstico: cancelá y volvé a abrirlo para ver el dato nuevo`);
+  const C = calidades_(T), antes = C.canon(v.finca, v.calidad), nCal = C.lista(empresaDe_(v.finca)).length;
+  const kg = num_(d.kg_totales), cal = C.canon(v.finca, String(d.calidad == null ? '' : d.calidad).slice(0, 60)), obs = textoLibre_(d.observaciones).slice(0, 500);
+  if (Number.isNaN(kg) || kg < 0) throw new Error('kilos totales inválidos');
+  if (kg === '' && v.kg_totales !== '') throw new Error('faltan los kilos totales');
+  if (!cal && antes) throw new Error('falta la calidad');
+  if (String(kg) === String(v.kg_totales) && cal === antes) return { resultado: 'sin cambios' };
+  const ahora = new Date(), o = { id: Utilities.getUuid(), finca: v.finca, lote: v.lote, fecha_pronostico: fecha_(Utilities.formatDate(ahora, CONFIG.TZ, 'yyyy-MM-dd')),
+    plantas_inventario: v.plantas_inventario, kg_totales: kg, calidad: cal, cargado_por: p.usuario, fecha_carga: ahora, archivo: '', observaciones: obs, origen: 'CORRECCION' };
+  guardar_(T, o); flush_(T);
+  aud_(p, 'PRONOSTICO_MOD', SH.PRO, o.id, o.finca, 'OK', { lote: o.lote, version_anterior: id, cambios: diff_(Object.assign({}, v, { calidad: antes }), o, ['kg_totales', 'calidad', 'fecha_pronostico']), observaciones: obs,
+    calidad_nueva: C.lista(empresaDe_(v.finca)).length > nCal ? cal : undefined });
+  return { resultado: 'modificado', id: o.id };
 }
 /* b.filas: [{finca, lote, fecha_pronostico, plantas_inventario, kg_totales, calidad, fila}] · b.archivo: nombre del archivo */
 function aPronosticosGuardar_(p, b) {
@@ -1133,7 +1153,7 @@ function aPronosticosGuardar_(p, b) {
   if (!ss.getSheetByName(SH.PRO)) throw new Error('Falta la hoja Pronosticos: ejecutá setup() en Apps Script');
   const filas = Array.isArray(b.filas) ? b.filas : [];
   if (!filas.length) throw new Error('El archivo no tiene pronósticos para cargar');
-  const lotes = lotesHist_(), ahora = new Date(), vistos = new Set(), nuevas = [], rech = [];
+  const lotes = lotesHist_(), ahora = new Date(), vistos = new Set(), nuevas = [], rech = [], C = calidades_(tabla_(SH.PRO));
   filas.forEach((f, j) => {
     const ref = `Fila ${f.fila || j + 2} (${f.finca || '?'} / ${f.lote || '?'})`;
     try {
@@ -1141,11 +1161,16 @@ function aPronosticosGuardar_(p, b) {
       if (!arr) throw new Error('cuartel inexistente en Lotes');
       const vig = arr[arr.length - 1];
       if (!puede_(p, vig.finca)) throw new Error('finca fuera de tus fincas habilitadas');
-      const d = pronDatos_(f);
+      const fp = fecha_(f.fecha_pronostico);
+      if (!fp) throw new Error('falta la fecha del pronóstico');
+      const kg = num_(f.kg_totales), pl = num_(f.plantas_inventario);
+      if (Number.isNaN(kg) || kg < 0) throw new Error('kilos totales inválidos');
+      if (Number.isNaN(pl) || pl < 0 || (pl !== '' && Math.round(pl) !== pl)) throw new Error('plantas de inventario inválidas (número entero)');
+      if (kg === '' && pl === '' && !textoLibre_(f.calidad)) throw new Error('sin datos: completá kilos, plantas o calidad');
       const k = key_(vig.finca, vig.lote);
       if (vistos.has(k)) throw new Error('cuartel repetido en el archivo');
       vistos.add(k);
-      nuevas.push([Utilities.getUuid(), vig.finca, String(vig.lote), d.fecha_pronostico, d.plantas_inventario, d.kg_totales, d.calidad, p.usuario, ahora, String(b.archivo || '').slice(0, 200), '', '']);
+      nuevas.push([Utilities.getUuid(), vig.finca, String(vig.lote), fp, pl, kg, C.canon(vig.finca, f.calidad), p.usuario, ahora, String(b.archivo || '').slice(0, 200), '', 'IMPORTACION']);
     } catch (e) { rech.push(`${ref}: ${String(e.message || e)}`); }
   });
   if (!nuevas.length) {

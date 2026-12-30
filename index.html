@@ -69,6 +69,7 @@ details>div{padding:0 10px 10px}
 #login{position:fixed;inset:0;top:var(--pb);background:var(--v);z-index:30;display:flex;align-items:center;justify-content:center;padding:20px}
 #login .box{background:#fff;border-radius:14px;padding:18px;width:100%;max-width:360px}
 #proDlg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:25;display:flex;overflow:auto;padding:16px}#proDlg .box{background:#fff;border-radius:14px;padding:18px;width:100%;max-width:400px;margin:auto}#proDlg h3{margin:0;color:var(--v)}#proErr{color:var(--bad);margin:8px 0;font-size:14px}#proDlg .btn{margin-top:8px}
+.proH{list-style:none;margin:4px 0;padding:0;font-size:13px}.proH li{border-left:3px solid var(--v);padding:2px 0 2px 8px;margin:0 0 8px}.proH small{color:var(--mut)}.proH i{display:block}.proIni{background:#fff4d6;border-radius:8px;padding:8px 10px;margin:8px 0;font-size:14px;color:#6b4700}
 #login h2{margin:0 0 4px;color:var(--v)}
 #cMapa{position:relative}
 #uCard{background:#fff;border:2px solid var(--v);border-radius:12px;padding:12px 14px;margin-bottom:10px;text-align:center}
@@ -378,12 +379,13 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
     <button class="btn" id="bExcel">Descargar Excel</button>
   </div></details>
   <details id="dPro"><summary>Pronóstico de cosecha</summary><div>
-    <small>Bajá la planilla Excel con tus cuarteles activos, completá <b>plantas_inventario</b>, <b>kg_totales</b>, <b>calidad</b> y <b>fecha_pronostico</b> y cargala acá. Cada carga queda como una versión nueva; en Ubicación, al tocar un cuartel, se ve la última de la cosecha en curso. Solo se aceptan cuarteles de tus fincas habilitadas.</small>
+    <small>Bajá la planilla Excel con tus cuarteles activos, completá <b>plantas_inventario</b>, <b>kg_totales</b>, <b>calidad</b> y <b>fecha_pronostico</b> y cargala acá. La carga inicial de cada cosecha es con este Excel; después se pueden corregir los kilos y la calidad de cada cuartel. En Ubicación, al tocar un cuartel, se ve el pronóstico y su historial. Solo se aceptan cuarteles de tus fincas habilitadas.</small>
     <button class="btn sec sm" id="bProPlant" style="margin-top:8px">Descargar planilla (Excel)</button>
     <label>Archivo completado (.xlsx o .csv)</label><input type="file" id="proFile" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv">
     <div id="proPrev"></div>
     <button class="btn" id="bProCargar" disabled>Cargar pronóstico</button>
     <div id="proRes"></div>
+    <div id="proFalta"></div>
     <div id="proCorr" class="hide">
       <label>Corregir un pronóstico ya cargado</label><select id="proSel"></select>
       <button type="button" class="btn sec sm" id="bProCorr" style="margin-top:8px">Corregir</button>
@@ -589,9 +591,10 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
 <div id="proDlg" class="hide"><form class="box" id="fPro" autocomplete="off" novalidate>
   <h3>Corregir pronóstico de cosecha</h3><small id="proTit"></small>
   <label>Kilos totales del cuartel</label><input name="kg_totales" type="number" inputmode="decimal" step="any" min="0">
-  <label>Plantas de inventario</label><input name="plantas_inventario" type="number" inputmode="numeric" step="1" min="0">
-  <label>Calidad</label><input name="calidad" maxlength="60">
-  <label>Fecha del pronóstico</label><input name="fecha_pronostico" type="date">
+  <label>Calidad</label><select name="calidad" id="proCal"></select>
+  <div id="proOtra" class="hide"><label>Nueva calidad</label><input name="calidad_otra" maxlength="60"><small>Queda en la lista para todos los usuarios de la empresa.</small></div>
+  <label>Observaciones (motivo del ajuste)</label><textarea name="observaciones" rows="2" maxlength="500"></textarea>
+  <small>La fecha del pronóstico pasa a ser la de hoy. El valor anterior queda en el historial.</small>
   <p id="proErr" role="alert"></p>
   <button class="btn" id="proOk">Guardar corrección</button>
   <button type="button" class="btn sec" id="proCancel">Cancelar</button>
@@ -611,7 +614,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.44';
+const VERSION = '2.45';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -1753,18 +1756,18 @@ function uDibujar(cs, o) {
 /* =============================== PRONÓSTICO DE COSECHA (v2.34) ===============================
    Hoja Pronosticos (servidor 2.34). Carga desde Consulta › Pronóstico de cosecha con la planilla Excel que arma la app (cuarteles
    activos de las fincas habilitadas en filas). En la ficha del cuartel (Ubicación) se ve la última versión de la cosecha en curso.
-   Corrección (v2.44): editarPro(). Caché en el equipo (LS 'pronos'), se renueva al entrar a Ubicación o Consulta cada 10 min. */
+   Corrección (v2.45): editarPro(). Caché en el equipo (LS 'pronos'), se renueva al entrar a Ubicación o Consulta cada 10 min. */
 let pronos = LS.get('pronos', { fecha: 0, items: [] }), cargandoPro = null;
 function cargarPronosticos(forzar) {
   if (!ses || !ses.token || !navigator.onLine || cargandoPro || (!forzar && !proSinId() && Date.now() - (pronos.fecha || 0) < AUTO_MIN)) return cargandoPro;
   cargandoPro = api('pronosticos').then(j => {
-    pronos = { fecha: Date.now(), items: j.pronosticos || [] }; LS.set('pronos', pronos); proSelector();
+    pronos = { fecha: Date.now(), items: j.pronosticos || [], calidades: j.calidades || {} }; LS.set('pronos', pronos); proSelector();
     if ($('#con').classList.contains('on') && $('#cTabla').value === 'Madurez') renderConsulta();
     if ($('#ubi').classList.contains('on')) renderUbi();
   }).catch(() => { }).finally(() => { cargandoPro = null; });
   return cargandoPro;
 }
-const proSinId = () => (pronos.items || []).some(x => !x.id);    // lista guardada con un servidor anterior al 2.44
+const proSinId = () => (pronos.items || []).some(x => !x.historial);    // lista guardada con un servidor anterior al 2.45
 const proDe = (finca, lote) => (pronos.items || []).find(x => UP(x.finca) === UP(finca) && UP(x.lote) === UP(lote));
 const numL = v => Number(String(v == null ? '' : v).replace(',', '.')) || 0;
 const plantasTeo = l => { const sup = numL(l.superficie_ha), dh = numL(l.dist_hileras_m), dp = numL(l.dist_plantas_m); return sup && dh && dp ? Math.round(sup * 10000 / (dh * dp)) : 0; };
@@ -1783,7 +1786,8 @@ function proFicha(finca, lote, l) {
   const pr = proDe(finca, lote), teo = plantasTeo(l), u = LS.get('uUni', 'kgha');
   const fila = (t, v) => `<tr><td>${esc(t)}</td><td>${v === '' || v == null ? '<span style="color:var(--mut)">—</span>' : v}</td></tr>`;
   let h = '<h4>Pronóstico de cosecha</h4>';
-  if (!pr) return h + `<table>${fila('Plantas teóricas', teo ? `<b>${fmtMil(teo)}</b>` : '')}</table><p class="nota">Sin pronóstico cargado para la cosecha en curso.</p>`;
+  if (!pr) return h + `<table>${fila('Plantas teóricas', teo ? `<b>${fmtMil(teo)}</b>` : '')}</table>` + (!pronos.fecha ? '<p class="nota">El pronóstico todavía no se descargó en este equipo: entrá con señal.</p>'
+    : `<div class="proIni"><b>Sin pronóstico para la cosecha en curso.</b>${puede(finca) && !esLab() ? ' Primero hay que hacer la carga inicial con el Excel.<br><button type="button" class="btn sec sm" id="uProIni" style="margin-top:6px">Ir a la carga con Excel</button>' : ''}</div>`);
   const kg = numL(pr.kg_totales), inv = numL(pr.plantas_inventario);
   const val = rindeU(pr, l, u), dec = DEC_U[u];
   const sel = `<select id="uUni" aria-label="Unidad">${UNIDADES.map(([k, t]) => `<option value="${k}"${k === u ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
@@ -1796,30 +1800,47 @@ function proFicha(finca, lote, l) {
     + fila('Plantas de inventario', inv ? `<b>${fmtMil(inv)}</b>` : '')
     + fila('Fecha del pronóstico', `<b>${esc(fDMA(pr.fecha_pronostico))}</b>`)
     + '</table>' + proPesoRacimo(finca, lote, l, pr) + proCuartil(finca, lote, l, pr, u, val)
-    + `<p class="nota">Última versión de la cosecha en curso${pr.versiones > 1 ? ` (${pr.versiones} cargadas)` : ''} · cargó ${esc(pr.cargado_por || '—')} el ${esc(fDMA(pr.fecha_carga))}${pr.modificado_por ? ` · corrigió ${esc(pr.modificado_por)} el ${esc(fDMA(pr.fecha_modificacion))}` : ''}</p>`
-    + (proEditable(pr) ? '<button type="button" class="btn sec sm" id="uProEdit">Corregir pronóstico</button>' : '');
+    + (proEditable(pr) ? '<button type="button" class="btn sec sm" id="uProEdit">Corregir pronóstico</button>' : '') + proHistorial(pr);
 }
-/* Corregir el pronóstico vigente de un cuartel (v2.44): admin o usuario con la finca habilitada. El servidor vuelve a validar el permiso */
-const proEditable = pr => !!(pr && pr.id) && puede(pr.finca) && !esLab();
+/* Historial de la cosecha en curso (v2.45), de lo más nuevo a lo más viejo: 3 a la vista y el resto desplegable */
+function proHistorial(pr) {
+  const h = pr.historial;
+  if (!h) return `<p class="nota">Última versión de la cosecha en curso${pr.versiones > 1 ? ` (${pr.versiones} cargadas)` : ''} · cargó ${esc(pr.cargado_por || '—')} el ${esc(fDMA(pr.fecha_carga))}</p>`;
+  const kg = x => x.kg_totales === '' || x.kg_totales == null ? 'sin kilos' : fmtMil(numL(x.kg_totales)) + ' kg', cal = x => x.calidad || 'sin calidad';
+  const li = h.map((x, i) => {
+    const a = h[i + 1], par = (f) => a && f(a) !== f(x) ? `${esc(f(a))} → <b>${esc(f(x))}</b>` : esc(f(x));
+    return `<li><b>${esc(fDMA(x.fecha))}</b> · ${esc(x.usuario || '—')} <small>(${x.correccion ? 'corrección' : 'carga con Excel'})</small><br>${par(kg)} · ${par(cal)}${x.observaciones ? `<i>${esc(x.observaciones)}</i>` : ''}</li>`;
+  });
+  return `<h4>Historial de cambios</h4><ul class="proH">${li.slice(0, 3).join('')}</ul>` + (li.length > 3 ? `<details><summary>Ver ${li.length - 3} más</summary><ul class="proH">${li.slice(3).join('')}</ul></details>` : '');
+}
+/* Corregir kilos y calidad del pronóstico vigente de un cuartel (v2.45; agrega una versión con fecha de hoy): admin o usuario con la finca habilitada. El servidor vuelve a validar el permiso */
+const proEditable = pr => !!(pr && pr.id && pr.historial) && puede(pr.finca) && !esLab();
 function proSelector() {
   const xs = (pronos.items || []).filter(proEditable).sort((a, b) => String(a.finca).localeCompare(String(b.finca)) || String(a.lote).localeCompare(String(b.lote), 'es', { numeric: true }));
   const s = $('#proSel'), v = s.value;
   s.innerHTML = xs.map(x => `<option value="${esc(x.id)}">${esc(x.finca)} · ${esc(x.lote)} · ${esc(fDMA(x.fecha_pronostico))}</option>`).join('');
   if (xs.some(x => x.id === v)) s.value = v;
   $('#proCorr').classList.toggle('hide', !xs.length);
+  // cuarteles activos propios sin pronóstico en la cosecha en curso: la carga inicial es con el Excel
+  const f = !pronos.fecha ? [] : (Array.isArray(vigentes) ? vigentes : []).filter(l => l.activo !== 'NO' && puede(l.finca) && !proDe(l.finca, l.lote)).map(l => `${l.finca} ${l.lote}`);
+  $('#proFalta').innerHTML = f.length ? `<div class="proIni"><b>Falta la carga inicial con el Excel</b> de ${f.length} cuartel${f.length === 1 ? '' : 'es'} para la cosecha en curso: ${esc(f.slice(0, 12).join(', '))}${f.length > 12 ? '…' : ''}. Sin esa carga no se pueden corregir.</div>` : '';
 }
 let proEd = null;
-const PRO_NOM = { kg_totales: 'Kilos totales', plantas_inventario: 'Plantas de inventario', calidad: 'Calidad', fecha_pronostico: 'Fecha del pronóstico' };
-const proVals = x => ({ kg_totales: x.kg_totales == null || x.kg_totales === '' ? '' : String(numL(x.kg_totales)), plantas_inventario: x.plantas_inventario == null || x.plantas_inventario === '' ? '' : String(numL(x.plantas_inventario)),
-  calidad: String(x.calidad || '').trim(), fecha_pronostico: String(x.fecha_pronostico || '').slice(0, 10) });
+const OTRA = '__otra';
+const empDe = finca => ((Array.isArray(vigentes) ? vigentes : []).find(l => UP(l.finca) === UP(finca)) || {}).empresa || '';
+const calidadesDe = empresa => (pronos.calidades || {})[empresa] || [];
 function editarPro(pr) {
   if (!proEditable(pr)) return;
   if (!navigator.onLine) return toast('Para corregir el pronóstico hace falta señal', 3000);
-  proEd = pr; const f = $('#fPro'), v = proVals(pr);
+  proEd = pr; const f = $('#fPro'), cs = calidadesDe(pr.empresa);
   $('#proTit').textContent = `Cuartel ${pr.lote} · Finca ${pr.finca}`; $('#proErr').textContent = '';
-  Object.keys(v).forEach(k => { f[k].value = v[k]; });
+  f.reset();
+  $('#proCal').innerHTML = (pr.calidad ? '' : '<option value="">(sin calidad)</option>') + cs.map(c => `<option>${esc(c)}</option>`).join('') + `<option value="${OTRA}">Otra…</option>`;
+  f.calidad.value = pr.calidad || ''; f.kg_totales.value = pr.kg_totales === '' || pr.kg_totales == null ? '' : numL(pr.kg_totales);
+  $('#proOtra').classList.add('hide');
   marcarLimpio(f); $('#proDlg').classList.remove('hide');
 }
+$('#proCal').onchange = e => { const o = e.target.value === OTRA; $('#proOtra').classList.toggle('hide', !o); if (o) $('#fPro').calidad_otra.focus(); };
 function cerrarPro() { proEd = null; $('#fPro').reset(); marcarLimpio($('#fPro')); $('#proDlg').classList.add('hide'); intentarActualizar(); }
 $('#proCancel').onclick = cerrarPro;
 $('#bProCorr').onclick = () => editarPro((pronos.items || []).find(x => x.id === $('#proSel').value));
@@ -1827,19 +1848,23 @@ $('#fPro').onsubmit = async e => {
   e.preventDefault();
   const f = e.target, err = $('#proErr'), pr = proEd; if (!pr) return;
   err.textContent = '';
-  const mal = ['kg_totales', 'plantas_inventario'].find(k => f[k].validity.badInput || Number(f[k].value) < 0);
-  if (mal) return err.textContent = `${PRO_NOM[mal]}: número no válido (sin puntos de miles)`;
-  const antes = proVals(pr), d = proVals(formData(f));
-  if (!d.fecha_pronostico) return err.textContent = 'Falta la fecha del pronóstico';
-  if (d.plantas_inventario !== '' && !Number.isInteger(Number(d.plantas_inventario))) return err.textContent = 'Plantas de inventario: tiene que ser un número entero';
-  if (!d.kg_totales && !d.plantas_inventario && !d.calidad) return err.textContent = 'Completá kilos, plantas o calidad';
-  const cam = Object.keys(PRO_NOM).filter(k => antes[k] !== d[k]);
-  if (!cam.length) return cerrarPro(), toast('Sin cambios');
-  const ver = (k, x) => x === '' ? '(vacío)' : k === 'fecha_pronostico' ? fDMA(x) : k === 'calidad' ? x : fmtMil(x, Number.isInteger(Number(x)) ? 0 : 2);
-  if (!confirm(`Cuartel ${pr.lote} · Finca ${pr.finca}\n\n${cam.map(k => `${PRO_NOM[k]}: ${ver(k, antes[k])} → ${ver(k, d[k])}`).join('\n')}\n\n¿Guardar la corrección?`)) return;
+  const kg0 = pr.kg_totales === '' || pr.kg_totales == null ? '' : numL(pr.kg_totales), kg = f.kg_totales.value === '' ? '' : Number(f.kg_totales.value);
+  if (f.kg_totales.validity.badInput || kg < 0) return err.textContent = 'Kilos totales: número no válido (sin puntos de miles)';
+  if (kg === '' && kg0 !== '') return err.textContent = 'Faltan los kilos totales';
+  let cal = f.calidad.value, nueva = false;
+  if (cal === OTRA) {
+    cal = f.calidad_otra.value.trim().replace(/\s+/g, ' ').replace(/^[=+]+\s*/, '');
+    if (!cal) return err.textContent = 'Escribí la nueva calidad';
+    const ya = calidadesDe(pr.empresa).find(c => sinAc(c) === sinAc(cal)); nueva = !ya; cal = ya || cal;      // ya existe escrita de otra forma: se usa la de la lista
+  }
+  const cam = [];
+  if (kg !== kg0) cam.push(`Kilos totales: ${kg0 === '' ? '(vacío)' : fmtMil(kg0)} → ${fmtMil(kg, Number.isInteger(kg) ? 0 : 2)}`);
+  if (cal !== (pr.calidad || '')) cam.push(`Calidad: ${pr.calidad || '(vacía)'} → ${cal}`);
+  if (!cam.length) return err.textContent = 'No cambiaste los kilos ni la calidad';
+  if (!confirm(`Cuartel ${pr.lote} · Finca ${pr.finca}\n\n${cam.join('\n')}${nueva ? `\n\n"${cal}" es una calidad nueva: queda en la lista para toda la empresa. Revisá que esté bien escrita.` : ''}\n\n¿Guardar la corrección?`)) return;
   const b = $('#proOk'); b.disabled = true;
   try {
-    await api('pronostico_modificar', { id: pr.id, fecha_modificacion: pr.fecha_modificacion || '', data: d });
+    await api('pronostico_modificar', { id: pr.id, data: { kg_totales: kg, calidad: cal, observaciones: f.observaciones.value.trim() } });
     cerrarPro(); toast('Pronóstico corregido');
     if (cargandoPro) await cargandoPro;
     await cargarPronosticos(true);
@@ -1926,7 +1951,7 @@ $('#bProPlant').onclick = async () => {
     'Completá solo las columnas plantas_inventario, kg_totales, calidad y fecha_pronostico. No cambies finca ni lote.',
     'kg_totales: kilos pronosticados para todo el cuartel. La app calcula kg/ha, qq/ha (100 kg), qq bolivianos/ha (46 kg) y kg/planta.',
     'plantas_inventario: plantas contadas en el cuartel (número entero). Si queda vacío, kg/planta usa las plantas teóricas.',
-    'calidad: texto libre (por ejemplo A, B, Premium).',
+    ...(cals => [cals.length ? `calidad: usá una de las que ya tiene la empresa: ${cals.join(', ')}. Si escribís otra, se agrega a la lista de la empresa.` : 'calidad: texto libre (por ejemplo A, B, Premium). Las que cargues forman la lista de calidades de la empresa.'])([...new Set(ls.flatMap(l => calidadesDe(l.empresa)))]),
     'fecha_pronostico: fecha del pronóstico (día/mes/año). Obligatoria en cada fila que cargues.',
     'Las filas sin datos se ignoran. Cada carga es una versión nueva: no borra las anteriores.',
     'Guardá el archivo como Excel (.xlsx) y cargalo en Consulta › Pronóstico de cosecha.'];
@@ -1997,6 +2022,7 @@ function fechaISO(v) {                       // celda de fecha de Excel, dd/mm/a
 }
 const normCol = h => String(h || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/[\s.]+/g, '_');
 let proFilas = [];
+$('#dPro').addEventListener('toggle', proSelector);
 $('#proFile').onchange = async e => {
   const f = e.target.files[0]; proFilas = []; $('#bProCargar').disabled = true; $('#proPrev').innerHTML = ''; $('#proRes').innerHTML = '';
   if (!f) return;
@@ -2020,6 +2046,8 @@ $('#proFile').onchange = async e => {
     $('#proPrev').innerHTML = `<p><b>${proFilas.length}</b> cuartel${proFilas.length === 1 ? '' : 'es'} con datos en el archivo.</p>`
       + (ajenas.length ? `<p class="m-msg" style="color:#8a5a00">⚠ ${ajenas.length} de fincas que no tenés habilitadas: se van a rechazar (filas ${ajenas.slice(0, 10).join(', ')}${ajenas.length > 10 ? '…' : ''}).</p>` : '')
       + (malas.length ? `<p style="color:var(--bad)">${malas.slice(0, 8).map(esc).join('<br>')}</p>` : '');
+    const nue = [...new Set(proFilas.filter(x => x.calidad && !calidadesDe(empDe(x.finca)).some(c => sinAc(c) === sinAc(x.calidad))).map(x => x.calidad))];
+    if (nue.length) $('#proPrev').innerHTML += `<p style="color:#8a5a00">Calidades nuevas que se agregan a la lista de la empresa: <b>${nue.map(esc).join(', ')}</b>. Revisá que estén bien escritas.</p>`;
     $('#bProCargar').disabled = !!malas.length;
   } catch (err) { $('#proPrev').innerHTML = `<p style="color:var(--bad)">${esc(err.message || err)}</p>`; }
 };
@@ -2368,6 +2396,7 @@ function uFicha() {
   const su = box.querySelector('#uUni'); if (su) su.onchange = () => { LS.set('uUni', su.value); renderUbi(); };
   box.querySelector('.x').onclick = () => { uFichaK = ''; renderUbi(); };
   const be = box.querySelector('#uProEdit'); if (be) be.onclick = () => editarPro(proDe(it.finca, it.lote));
+  const bi = box.querySelector('#uProIni'); if (bi) bi.onclick = () => { irTab('con'); $('#dPro').open = true; $('#dPro').scrollIntoView(); };
   const ba = box.querySelector('#uFichaAct');
   if (ba) ba.onclick = async () => {
     if (!navigator.onLine) return toast('Sin señal: probá de nuevo con señal', 3000);

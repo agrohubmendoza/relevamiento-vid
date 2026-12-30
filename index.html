@@ -68,6 +68,7 @@ details>summary{padding:12px;font-weight:600;color:var(--v);cursor:pointer}
 details>div{padding:0 10px 10px}
 #login{position:fixed;inset:0;top:var(--pb);background:var(--v);z-index:30;display:flex;align-items:center;justify-content:center;padding:20px}
 #login .box{background:#fff;border-radius:14px;padding:18px;width:100%;max-width:360px}
+#proDlg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:25;display:flex;overflow:auto;padding:16px}#proDlg .box{background:#fff;border-radius:14px;padding:18px;width:100%;max-width:400px;margin:auto}#proDlg h3{margin:0;color:var(--v)}#proErr{color:var(--bad);margin:8px 0;font-size:14px}#proDlg .btn{margin-top:8px}
 #login h2{margin:0 0 4px;color:var(--v)}
 #cMapa{position:relative}
 #uCard{background:#fff;border:2px solid var(--v);border-radius:12px;padding:12px 14px;margin-bottom:10px;text-align:center}
@@ -383,6 +384,11 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
     <div id="proPrev"></div>
     <button class="btn" id="bProCargar" disabled>Cargar pronóstico</button>
     <div id="proRes"></div>
+    <div id="proCorr" class="hide">
+      <label>Corregir un pronóstico ya cargado</label><select id="proSel"></select>
+      <button type="button" class="btn sec sm" id="bProCorr" style="margin-top:8px">Corregir</button>
+      <small>Solo los cuarteles de tus fincas habilitadas. También se puede desde Ubicación, tocando el cuartel.</small>
+    </div>
   </div></details>
   <details id="dCnv"><summary>Tabla de conversión Brix → Baumé / alcohol</summary><div>
     <small>Vale para todos los cuarteles de tu empresa con el cultivo elegido. El archivo lleva las columnas <b>brix</b>, <b>baume</b> y <b>alcohol</b> (% vol); entre dos filas la app interpola. Cargar una tabla nueva reemplaza la anterior. Sin tabla se muestran solo los grados Brix.</small>
@@ -580,6 +586,16 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
   <p><small id="verTxt">Versión 2.4</small></p>
 </section>
 
+<div id="proDlg" class="hide"><form class="box" id="fPro" autocomplete="off" novalidate>
+  <h3>Corregir pronóstico de cosecha</h3><small id="proTit"></small>
+  <label>Kilos totales del cuartel</label><input name="kg_totales" type="number" inputmode="decimal" step="any" min="0">
+  <label>Plantas de inventario</label><input name="plantas_inventario" type="number" inputmode="numeric" step="1" min="0">
+  <label>Calidad</label><input name="calidad" maxlength="60">
+  <label>Fecha del pronóstico</label><input name="fecha_pronostico" type="date">
+  <p id="proErr" role="alert"></p>
+  <button class="btn" id="proOk">Guardar corrección</button>
+  <button type="button" class="btn sec" id="proCancel">Cancelar</button>
+</form></div>
 <div id="toast"></div>
 <div id="instAyuda" class="hide"><div class="box"><h3>Instalar la app</h3><div id="instPasos"></div><button class="btn" type="button" id="instOk">Entendido</button></div></div>
 
@@ -595,7 +611,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.43';
+const VERSION = '2.44';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -742,7 +758,7 @@ function tabVisible(t) { const b = $$('nav button').find(x => x.dataset.tab === 
 function irTab(t) {
   $$('nav button').forEach(x => x.classList.toggle('on', x.dataset.tab === t));
   $$('.tab').forEach(x => x.classList.toggle('on', x.id === t));
-  if (t === 'con') { renderConsulta(); autoDescarga(); cargarPoligonos(); refrescarVigentes(); cargarPronosticos(); cargarConversiones(); }
+  if (t === 'con') { renderConsulta(); autoDescarga(); cargarPoligonos(); refrescarVigentes(); cargarPronosticos(); proSelector(); cargarConversiones(); }
   if (t === 'mad') { cargarConversiones(); vivoMad(); }
   if (t === 'cola') renderCola();
   if (t === 'ubi') { iniciarGPS(); cargarPoligonos(); refrescarVigentes(uListaVieja()); cargarPronosticos(); autoDescarga(); renderUbi(); }
@@ -1737,17 +1753,18 @@ function uDibujar(cs, o) {
 /* =============================== PRONÓSTICO DE COSECHA (v2.34) ===============================
    Hoja Pronosticos (servidor 2.34). Carga desde Consulta › Pronóstico de cosecha con la planilla Excel que arma la app (cuarteles
    activos de las fincas habilitadas en filas). En la ficha del cuartel (Ubicación) se ve la última versión de la cosecha en curso.
-   Por ahora no se edita en la app. Caché en el equipo (LS 'pronos'), se renueva al entrar a Ubicación o Consulta cada 10 min. */
+   Corrección (v2.44): editarPro(). Caché en el equipo (LS 'pronos'), se renueva al entrar a Ubicación o Consulta cada 10 min. */
 let pronos = LS.get('pronos', { fecha: 0, items: [] }), cargandoPro = null;
 function cargarPronosticos(forzar) {
-  if (!ses || !ses.token || !navigator.onLine || cargandoPro || (!forzar && Date.now() - (pronos.fecha || 0) < AUTO_MIN)) return cargandoPro;
+  if (!ses || !ses.token || !navigator.onLine || cargandoPro || (!forzar && !proSinId() && Date.now() - (pronos.fecha || 0) < AUTO_MIN)) return cargandoPro;
   cargandoPro = api('pronosticos').then(j => {
-    pronos = { fecha: Date.now(), items: j.pronosticos || [] }; LS.set('pronos', pronos);
+    pronos = { fecha: Date.now(), items: j.pronosticos || [] }; LS.set('pronos', pronos); proSelector();
     if ($('#con').classList.contains('on') && $('#cTabla').value === 'Madurez') renderConsulta();
     if ($('#ubi').classList.contains('on')) renderUbi();
   }).catch(() => { }).finally(() => { cargandoPro = null; });
   return cargandoPro;
 }
+const proSinId = () => (pronos.items || []).some(x => !x.id);    // lista guardada con un servidor anterior al 2.44
 const proDe = (finca, lote) => (pronos.items || []).find(x => UP(x.finca) === UP(finca) && UP(x.lote) === UP(lote));
 const numL = v => Number(String(v == null ? '' : v).replace(',', '.')) || 0;
 const plantasTeo = l => { const sup = numL(l.superficie_ha), dh = numL(l.dist_hileras_m), dp = numL(l.dist_plantas_m); return sup && dh && dp ? Math.round(sup * 10000 / (dh * dp)) : 0; };
@@ -1779,8 +1796,56 @@ function proFicha(finca, lote, l) {
     + fila('Plantas de inventario', inv ? `<b>${fmtMil(inv)}</b>` : '')
     + fila('Fecha del pronóstico', `<b>${esc(fDMA(pr.fecha_pronostico))}</b>`)
     + '</table>' + proPesoRacimo(finca, lote, l, pr) + proCuartil(finca, lote, l, pr, u, val)
-    + `<p class="nota">Última versión de la cosecha en curso${pr.versiones > 1 ? ` (${pr.versiones} cargadas)` : ''} · cargó ${esc(pr.cargado_por || '—')} el ${esc(fDMA(pr.fecha_carga))}</p>`;
+    + `<p class="nota">Última versión de la cosecha en curso${pr.versiones > 1 ? ` (${pr.versiones} cargadas)` : ''} · cargó ${esc(pr.cargado_por || '—')} el ${esc(fDMA(pr.fecha_carga))}${pr.modificado_por ? ` · corrigió ${esc(pr.modificado_por)} el ${esc(fDMA(pr.fecha_modificacion))}` : ''}</p>`
+    + (proEditable(pr) ? '<button type="button" class="btn sec sm" id="uProEdit">Corregir pronóstico</button>' : '');
 }
+/* Corregir el pronóstico vigente de un cuartel (v2.44): admin o usuario con la finca habilitada. El servidor vuelve a validar el permiso */
+const proEditable = pr => !!(pr && pr.id) && puede(pr.finca) && !esLab();
+function proSelector() {
+  const xs = (pronos.items || []).filter(proEditable).sort((a, b) => String(a.finca).localeCompare(String(b.finca)) || String(a.lote).localeCompare(String(b.lote), 'es', { numeric: true }));
+  const s = $('#proSel'), v = s.value;
+  s.innerHTML = xs.map(x => `<option value="${esc(x.id)}">${esc(x.finca)} · ${esc(x.lote)} · ${esc(fDMA(x.fecha_pronostico))}</option>`).join('');
+  if (xs.some(x => x.id === v)) s.value = v;
+  $('#proCorr').classList.toggle('hide', !xs.length);
+}
+let proEd = null;
+const PRO_NOM = { kg_totales: 'Kilos totales', plantas_inventario: 'Plantas de inventario', calidad: 'Calidad', fecha_pronostico: 'Fecha del pronóstico' };
+const proVals = x => ({ kg_totales: x.kg_totales == null || x.kg_totales === '' ? '' : String(numL(x.kg_totales)), plantas_inventario: x.plantas_inventario == null || x.plantas_inventario === '' ? '' : String(numL(x.plantas_inventario)),
+  calidad: String(x.calidad || '').trim(), fecha_pronostico: String(x.fecha_pronostico || '').slice(0, 10) });
+function editarPro(pr) {
+  if (!proEditable(pr)) return;
+  if (!navigator.onLine) return toast('Para corregir el pronóstico hace falta señal', 3000);
+  proEd = pr; const f = $('#fPro'), v = proVals(pr);
+  $('#proTit').textContent = `Cuartel ${pr.lote} · Finca ${pr.finca}`; $('#proErr').textContent = '';
+  Object.keys(v).forEach(k => { f[k].value = v[k]; });
+  marcarLimpio(f); $('#proDlg').classList.remove('hide');
+}
+function cerrarPro() { proEd = null; $('#fPro').reset(); marcarLimpio($('#fPro')); $('#proDlg').classList.add('hide'); intentarActualizar(); }
+$('#proCancel').onclick = cerrarPro;
+$('#bProCorr').onclick = () => editarPro((pronos.items || []).find(x => x.id === $('#proSel').value));
+$('#fPro').onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target, err = $('#proErr'), pr = proEd; if (!pr) return;
+  err.textContent = '';
+  const mal = ['kg_totales', 'plantas_inventario'].find(k => f[k].validity.badInput || Number(f[k].value) < 0);
+  if (mal) return err.textContent = `${PRO_NOM[mal]}: número no válido (sin puntos de miles)`;
+  const antes = proVals(pr), d = proVals(formData(f));
+  if (!d.fecha_pronostico) return err.textContent = 'Falta la fecha del pronóstico';
+  if (d.plantas_inventario !== '' && !Number.isInteger(Number(d.plantas_inventario))) return err.textContent = 'Plantas de inventario: tiene que ser un número entero';
+  if (!d.kg_totales && !d.plantas_inventario && !d.calidad) return err.textContent = 'Completá kilos, plantas o calidad';
+  const cam = Object.keys(PRO_NOM).filter(k => antes[k] !== d[k]);
+  if (!cam.length) return cerrarPro(), toast('Sin cambios');
+  const ver = (k, x) => x === '' ? '(vacío)' : k === 'fecha_pronostico' ? fDMA(x) : k === 'calidad' ? x : fmtMil(x, Number.isInteger(Number(x)) ? 0 : 2);
+  if (!confirm(`Cuartel ${pr.lote} · Finca ${pr.finca}\n\n${cam.map(k => `${PRO_NOM[k]}: ${ver(k, antes[k])} → ${ver(k, d[k])}`).join('\n')}\n\n¿Guardar la corrección?`)) return;
+  const b = $('#proOk'); b.disabled = true;
+  try {
+    await api('pronostico_modificar', { id: pr.id, fecha_modificacion: pr.fecha_modificacion || '', data: d });
+    cerrarPro(); toast('Pronóstico corregido');
+    if (cargandoPro) await cargandoPro;
+    await cargarPronosticos(true);
+  } catch (x) { err.textContent = x.message || x; if (cargandoPro) await cargandoPro; cargarPronosticos(true); }
+  finally { b.disabled = false; }
+};
 
 /* Peso de racimo estimado (v2.37) = kilos pronosticados / (racimos por metro medidos × metros de hilera del cuartel).
    Racimos/m: media de las mediciones de Equilibrio del cuartel (plantación vigente, cosecha en curso) del último momento medido
@@ -2302,6 +2367,7 @@ function uFicha() {
   box.dataset.h = html; box.innerHTML = html;
   const su = box.querySelector('#uUni'); if (su) su.onchange = () => { LS.set('uUni', su.value); renderUbi(); };
   box.querySelector('.x').onclick = () => { uFichaK = ''; renderUbi(); };
+  const be = box.querySelector('#uProEdit'); if (be) be.onclick = () => editarPro(proDe(it.finca, it.lote));
   const ba = box.querySelector('#uFichaAct');
   if (ba) ba.onclick = async () => {
     if (!navigator.onLine) return toast('Sin señal: probá de nuevo con señal', 3000);

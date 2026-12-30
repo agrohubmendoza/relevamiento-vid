@@ -5,6 +5,9 @@ Al empezar una versión, se toman **varios pendientes del mismo tema juntos** y 
 Cuando algo se publica en la app real, se mueve a "Hecho".
 
 ## Para la próxima versión
+- [ ] **v2.44 lista, falta probar y publicar**: corregir el pronóstico de cosecha cargado (Ubicación › ficha del cuartel y Consulta › Pronóstico de cosecha), solo admin o usuario con la finca habilitada. Cambia el servidor (2.44): pegar en la planilla de PRUEBA + `setup()` + nueva versión; después en la real.
+- [ ] Confirmar con Pablo (v2.44): "a cargo del cuartel" = finca habilitada del usuario. Si dentro de una finca hay varios responsables, habría que asignar cuarteles por usuario.
+- [ ] Manuales operario y administrador, secciones Pronóstico de cosecha y Ubicación: agregar Corregir pronóstico (v2.44).
 - [ ] Manual del administrador, sección Usuarios: agregar el botón Descargar Excel (v2.43).
 - [x] Manuales de uso v2.42 (28/12/2026): uno por rol (operario, laboratorio, consulta, administrador), en Word con la plantilla de Pablo y PDF, entregados a Pablo; no están en el repo. Reemplazan al manual único de Claude Docs. Anotar acá, por rol y sección, lo que cambie desde v2.43.
 - [ ] Confirmar con Pablo (madurez): peso de racimos = total de la muestra en gramos; AT y AM en g/L; sin GPS.

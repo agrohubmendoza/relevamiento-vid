@@ -1,5 +1,5 @@
 /**
- * Relevamiento Viñedo — Backend Apps Script (vinculado a la planilla de Drive) · servidor para la app v2.45
+ * Relevamiento Viñedo — Backend Apps Script (vinculado a la planilla de Drive) · servidor para la app v2.47
  * (si cambia el servidor, actualizar este número para saber qué versión está pegada en cada planilla)
  * Roles: ADMIN / USUARIO / LABORATORIO / CONSULTA · Sesiones por usuario+PIN · Auditoría de todas las gestiones
  *
@@ -197,7 +197,7 @@ let REQ_DISP = '';
 let REQ_VER = '';     // versión de la app que hizo el pedido
 let REQ_USR = null;   // {fila, version_app, ultima_sync} del usuario autenticado (para registrar versión / última sync)
 
-function doGet() { return out_({ ok: true, app: 'Relevamiento Viñedo', servidor: '2.45' }); }
+function doGet() { return out_({ ok: true, app: 'Relevamiento Viñedo', servidor: '2.47' }); }
 
 function doPost(e) {
   AUD_BUF = []; REQ_USR = null; FIN_CACHE = undefined; COS_CACHE = undefined;
@@ -1121,7 +1121,7 @@ function aPronosticos_(p, b) {
   C.empresas().forEach(e => { if (p.rol === 'ADMIN' || !fincas_() || e === p.empresa) calidades[e] = C.lista(e); });
   return { pronosticos: out, calidades };
 }
-/* Corrección del pronóstico vigente (v2.45): solo kilos y calidad, con observaciones. Agrega una versión con fecha de hoy (hora de la
+/* Corrección del pronóstico vigente (v2.45): solo kilos y calidad, con observaciones obligatorias (v2.47). Agrega una versión con fecha de hoy (hora de la
    planilla) a nombre de quien la hace; las plantas de inventario pasan igual. Sin pronóstico en la cosecha en curso, no: primero el Excel.
    b: {id (la versión que vio la app), data: {kg_totales, calidad, observaciones}} */
 function aPronosticoModificar_(p, b) {
@@ -1140,6 +1140,7 @@ function aPronosticoModificar_(p, b) {
   if (kg === '' && v.kg_totales !== '') throw new Error('faltan los kilos totales');
   if (!cal && antes) throw new Error('falta la calidad');
   if (String(kg) === String(v.kg_totales) && cal === antes) return { resultado: 'sin cambios' };
+  if (!obs) throw new Error('faltan las observaciones: escribí el motivo del ajuste');
   const ahora = new Date(), o = { id: Utilities.getUuid(), finca: v.finca, lote: v.lote, fecha_pronostico: fecha_(Utilities.formatDate(ahora, CONFIG.TZ, 'yyyy-MM-dd')),
     plantas_inventario: v.plantas_inventario, kg_totales: kg, calidad: cal, cargado_por: p.usuario, fecha_carga: ahora, archivo: '', observaciones: obs, origen: 'CORRECCION' };
   guardar_(T, o); flush_(T);

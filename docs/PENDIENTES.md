@@ -5,8 +5,7 @@ Al empezar una versión, se toman **varios pendientes del mismo tema juntos** y 
 Cuando algo se publica en la app real, se mueve a "Hecho".
 
 ## Para la próxima versión
-- [ ] **v2.46 en `pruebas` (30/12/2026), falta que Pablo la pruebe y publicarla** (incluye 2.44 y 2.45): corregir kilos y calidad del pronóstico, lista de calidades por empresa con "Otra", observaciones, historial en la ficha y carga inicial obligatoria con Excel. Servidor 2.45: pegar en la planilla de PRUEBA + `setup()` + nueva versión; después en la real.
-- [ ] Confirmar con Pablo: "a cargo del cuartel" = finca habilitada del usuario. Si dentro de una finca hay varios responsables, habría que asignar cuarteles por usuario.
+- [ ] **v2.47 en `pruebas` (30/12/2026), falta que Pablo la pruebe y publicarla** (incluye 2.44 a 2.46): corregir kilos y calidad del pronóstico, lista de calidades por empresa con "Otra", observaciones obligatorias, historial en la ficha y carga inicial obligatoria con Excel. Servidor 2.47: pegar en la planilla de PRUEBA + `setup()` + nueva versión; después en la real.
 - [ ] Manuales operario y administrador, secciones Pronóstico de cosecha y Ubicación: agregar Corregir pronóstico, lista de calidades e historial (v2.45). Laboratorio y consulta, sección Ubicación: el historial en la ficha.
 - [ ] Manual del administrador, sección Usuarios: agregar el botón Descargar Excel (v2.43).
 - [x] Manuales de uso v2.42 (28/12/2026): uno por rol (operario, laboratorio, consulta, administrador), en Word con la plantilla de Pablo y PDF, entregados a Pablo; no están en el repo. Reemplazan al manual único de Claude Docs. Anotar acá, por rol y sección, lo que cambie desde v2.43.

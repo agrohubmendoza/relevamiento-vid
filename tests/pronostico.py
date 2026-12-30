@@ -59,7 +59,7 @@ check(a1['versiones'] == 2 and float(a1['kg_totales']) == 10000, f'versión vige
 
 
 def mod(t, x, **d):
-    return api('pronostico_modificar', t, id=x['id'], data=dict({'kg_totales': x['kg_totales'], 'calidad': x['calidad'], 'observaciones': ''}, **d))
+    return api('pronostico_modificar', t, id=x['id'], data=dict({'kg_totales': x['kg_totales'], 'calidad': x['calidad'], 'observaciones': 'ajuste'}, **d))
 
 
 for u in ['beto', 'labo', 'vista']:
@@ -68,6 +68,8 @@ check(json.dumps(dump()['Auditoria']).count('DENEGADO') >= 3, 'los rechazos qued
 check(not api('pronostico_modificar', None, id=a1['id'], data={})['ok'], 'sin sesión no corrige')
 for d, q in [({'kg_totales': '-1'}, 'kilos negativos'), ({'kg_totales': 'x'}, 'kilos con letras'), ({'kg_totales': ''}, 'sin kilos'), ({'calidad': ''}, 'sin calidad')]:
     r = mod(A, a1, **d); check(not r['ok'], f"rechaza {q}: {r.get('error')}")
+for o in ['', '   ', '=']:
+    r = mod(A, a1, kg_totales='1', observaciones=o); check(not r['ok'] and 'observaciones' in r['error'], f'exige observaciones ({o!r})')
 check(mod(A, a1, observaciones='nada').get('resultado') == 'sin cambios' and pro(A, 'A1') == a1, 'sin cambios no escribe')
 r = mod(A, a1, kg_totales='8500', observaciones='=Granizo 15%', plantas_inventario='1', fecha_pronostico=dia(3)); check(r.get('resultado') == 'modificado', f'ana corrige su cuartel {r}')
 n = pro(A, 'A1')
@@ -112,7 +114,9 @@ with sync_playwright() as p:
     pg.fill('#fPro [name=observaciones]', '')
     pg.fill('#fPro [name=kg_totales]', '9200'); pg.select_option('#proCal', label='Otra…')
     pg.click('#proOk'); check('Escribí' in pg.text_content('#proErr'), 'Otra vacía no guarda')
-    pg.fill('#fPro [name=calidad_otra]', 'Parcela Única'); pg.fill('#fPro [name=observaciones]', 'Reconteo de racimos')
+    pg.fill('#fPro [name=calidad_otra]', 'Parcela Única')
+    nd = len(dial); pg.click('#proOk'); check('Faltan las observaciones' in pg.text_content('#proErr') and len(dial) == nd, 'la pantalla exige observaciones')
+    pg.fill('#fPro [name=observaciones]', 'Reconteo de racimos')
     if CAP: pg.screenshot(path=str(CAP / 'pro_corregir.png'))
     check('fPro' in pg.evaluate("trabajoEnCurso()"), 'a medio corregir no se recarga la app')
     pg.click('#proOk'); pg.wait_for_timeout(1500)
@@ -121,7 +125,7 @@ with sync_playwright() as p:
     pg.click('#bProCorr'); check('Parcela Única' in pg.locator('#proCal option').all_text_contents(), 'la nueva ya está en la lista')
     # otro usuario corrige mientras tanto
     mod(T, pro(T, 'A1'), kg_totales='9300')
-    pg.fill('#fPro [name=kg_totales]', '1'); pg.click('#proOk'); pg.wait_for_timeout(1500)
+    pg.fill('#fPro [name=kg_totales]', '1'); pg.fill('#fPro [name=observaciones]', 'x'); pg.click('#proOk'); pg.wait_for_timeout(1500)
     check('admin' in pg.text_content('#proErr') and float(pro(A, 'A1')['kg_totales']) == 9300, f"avisa y no pisa: {pg.text_content('#proErr')}")
     pg.click('#proCancel')
     c.set_offline(True); pg.click('#bProCorr'); check(pg.is_hidden('#proDlg') and 'señal' in pg.text_content('#toast'), 'sin señal avisa'); c.set_offline(False)

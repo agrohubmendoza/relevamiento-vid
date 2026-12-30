@@ -594,7 +594,7 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
   <label>Kilos totales del cuartel</label><input name="kg_totales" type="number" inputmode="decimal" step="any" min="0">
   <label>Calidad</label><select name="calidad" id="proCal"></select>
   <div id="proOtra" class="hide"><label>Nueva calidad</label><input name="calidad_otra" maxlength="60"><small>Queda en la lista para todos los usuarios de la empresa.</small></div>
-  <label>Observaciones (motivo del ajuste)</label><textarea name="observaciones" rows="2" maxlength="500"></textarea>
+  <label>Observaciones: motivo del ajuste (obligatorio)</label><textarea name="observaciones" rows="2" maxlength="500"></textarea>
   <small>La fecha del pronóstico pasa a ser la de hoy. El valor anterior queda en el historial.</small>
   <p id="proErr" role="alert"></p>
   <button class="btn" id="proOk">Guardar corrección</button>
@@ -615,7 +615,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.46';
+const VERSION = '2.47';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -1867,10 +1867,12 @@ $('#fPro').onsubmit = async e => {
   if (kg !== kg0) cam.push(`Kilos totales: ${kg0 === '' ? '(vacío)' : fmtMil(kg0)} → ${fmtMil(kg, Number.isInteger(kg) ? 0 : 2)}`);
   if (cal !== (pr.calidad || '')) cam.push(`Calidad: ${pr.calidad || '(vacía)'} → ${cal}`);
   if (!cam.length) return err.textContent = 'No cambiaste los kilos ni la calidad: no se guardó nada';
+  const obs = f.observaciones.value.trim().replace(/^[=+]+\s*/, '');
+  if (!obs) { f.observaciones.focus(); return err.textContent = 'Faltan las observaciones: escribí el motivo del ajuste'; }
   if (!confirm(`Cuartel ${pr.lote} · Finca ${pr.finca}\n\n${cam.join('\n')}${nueva ? `\n\n"${cal}" es una calidad nueva: queda en la lista para toda la empresa. Revisá que esté bien escrita.` : ''}\n\n¿Guardar la corrección?`)) return;
   const b = $('#proOk'); b.disabled = true;
   try {
-    await api('pronostico_modificar', { id: pr.id, data: { kg_totales: kg, calidad: cal, observaciones: f.observaciones.value.trim() } });
+    await api('pronostico_modificar', { id: pr.id, data: { kg_totales: kg, calidad: cal, observaciones: obs } });
     cerrarPro(); toast('Pronóstico corregido');
     if (cargandoPro) await cargandoPro;
     await cargarPronosticos(true);

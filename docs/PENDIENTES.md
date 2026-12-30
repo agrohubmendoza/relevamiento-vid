@@ -5,7 +5,7 @@ Al empezar una versión, se toman **varios pendientes del mismo tema juntos** y 
 Cuando algo se publica en la app real, se mueve a "Hecho".
 
 ## Para la próxima versión
-- [ ] **v2.44 lista, falta probar y publicar**: corregir el pronóstico de cosecha cargado (Ubicación › ficha del cuartel y Consulta › Pronóstico de cosecha), solo admin o usuario con la finca habilitada. Cambia el servidor (2.44): pegar en la planilla de PRUEBA + `setup()` + nueva versión; después en la real.
+- [ ] **v2.44 en `pruebas` (30/12/2026), falta que Pablo la pruebe y publicarla**: corregir el pronóstico de cosecha cargado (Ubicación › ficha del cuartel y Consulta › Pronóstico de cosecha), solo admin o usuario con la finca habilitada. Cambia el servidor (2.44): pegar en la planilla de PRUEBA + `setup()` + nueva versión; después en la real.
 - [ ] Confirmar con Pablo (v2.44): "a cargo del cuartel" = finca habilitada del usuario. Si dentro de una finca hay varios responsables, habría que asignar cuarteles por usuario.
 - [ ] Manuales operario y administrador, secciones Pronóstico de cosecha y Ubicación: agregar Corregir pronóstico (v2.44).
 - [ ] Manual del administrador, sección Usuarios: agregar el botón Descargar Excel (v2.43).

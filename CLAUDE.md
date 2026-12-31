@@ -75,7 +75,7 @@ No hay despliegue automático. Al modificar `servidor/Code.gs`:
 - Bajas lógicas (`estado = BAJA`), nunca borrado físico. Las modificaciones conservan fecha, GPS y autor originales.
 
 ## Flujo de trabajo (obligatorio)
-> **Situación al 31/12/2026:** `main` y `pruebas` tienen la misma app (v2.47) y el mismo servidor (2.47). Flujo normal: merge de `pruebas` en `main`.
+> **Situación al 31/12/2026:** `main` y `pruebas` tienen la misma app (v2.50) y el mismo servidor (2.47). Flujo normal: merge de `pruebas` en `main`.
 1. **Todo cambio va primero a la rama `pruebas`** → la publica el Worker `relevamiento-vid-pruebas` en `https://relevamiento-vid-pruebas.agrohub-mendoza.workers.dev` (planilla de prueba, franja MODO PRUEBA). Verificar el check "Workers Builds: relevamiento-vid-pruebas" del commit.
 2. Pablo lo prueba en su celular. **Recién cuando escribe "publicalo"** se pasa a `main` (merge de `pruebas` en `main`, sin cambios nuevos en el medio) y se publica en `relevamiento-vid.agrohub-mendoza.workers.dev`.
 3. Cambios de servidor: se pegan primero en la planilla de prueba (con la preview), y con el "publicalo" en la planilla real. Orden al publicar: primero el servidor real (es compatible con la app anterior), después `main`.

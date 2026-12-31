@@ -5,7 +5,7 @@ Al empezar una versión, se toman **varios pendientes del mismo tema juntos** y 
 Cuando algo se publica en la app real, se mueve a "Hecho".
 
 ## Para la próxima versión
-- [ ] **v2.50 en `pruebas` (31/12/2026), falta que Pablo la pruebe y publicarla**: Consulta › Descargar pronóstico de cosecha (Excel), vigente + historial de los cuarteles con cambios, en las unidades elegidas, para todos los usuarios de la empresa. Sin cambios de servidor. Manuales: los cuatro, sección Consulta.
+- [ ] Manuales (los cuatro), sección Consulta: agregar Descargar pronóstico de cosecha (Excel), con las unidades y el historial (v2.50).
 - [ ] Manuales operario y administrador, secciones Pronóstico de cosecha y Ubicación: agregar Corregir pronóstico, lista de calidades e historial (v2.45). Laboratorio y consulta, sección Ubicación: el historial en la ficha.
 - [ ] Manual del administrador, sección Usuarios: agregar el botón Descargar Excel (v2.43).
 - [x] Manuales de uso v2.42 (28/12/2026): uno por rol (operario, laboratorio, consulta, administrador), en Word con la plantilla de Pablo y PDF, entregados a Pablo; no están en el repo. Reemplazan al manual único de Claude Docs. Anotar acá, por rol y sección, lo que cambie desde v2.43.
@@ -26,6 +26,7 @@ Cuando algo se publica en la app real, se mueve a "Hecho".
 - [ ] Publicación automática del servidor con clasp + GitHub (Pablo prefirió seguir pegando a mano; reconsiderar si hay errores de pegado).
 
 ## Hecho
+- v2.48–v2.50 publicadas en la app real el 31/12/2026: **descargar el pronóstico de cosecha en Excel**, vigente + historial de los cuarteles con cambios, en las unidades elegidas, para todos los usuarios de la empresa. Sin cambios de servidor (2.47).
 - v2.44–v2.47 publicadas en la app real el 31/12/2026: **corregir el pronóstico de cosecha** (kilos y calidad, observaciones obligatorias, permiso por finca), lista de calidades por empresa con "Otra", historial en la ficha y carga inicial obligatoria con Excel. Servidor 2.47: necesita `setup()` en la planilla real (columnas nuevas en Pronosticos).
 - v2.43 publicada en la app real el 29/12/2026: Admin › Usuarios › **Descargar Excel** (usuario, nombre, empresa, rol, fincas, activo, bloqueado, versión, última sincronización, último acceso; sin PIN). Sin cambios de servidor.
 - v2.32–v2.42 publicadas en la app real el 28/12/2026, **con Raleo**: momento Posraleo y Evaluación de raleo, Pronóstico de cosecha (carga por Excel, ficha, resumen por finca, cuartiles, mapa y peso de racimo), Seguimiento de madurez con tabla Brix y proyección a 14 días, rol LABORATORIO, Excel solo con datos cargados y botón Actualizar en Consulta. Servidor 2.42 pegado en la planilla real (confirmado por Pablo).

@@ -2,8 +2,9 @@
 Corrección del pronóstico de cosecha, lista de calidades e historial (v2.45) contra el simulador, independiente de e2e.py.
 Uso:  node tests/simulador.js 8792 &   ·   python tests/pronostico.py [puerto] [carpeta capturas]
 """
-import datetime, json, re, sys, urllib.request
+import datetime, io, json, re, sys, urllib.request
 from pathlib import Path
+import openpyxl
 from playwright.sync_api import sync_playwright
 
 BASE = f"http://localhost:{sys.argv[1] if len(sys.argv) > 1 else 8792}"
@@ -141,10 +142,36 @@ with sync_playwright() as p:
     tx = ver('F2|B1'); check('Historial' in tx and pg.locator('#uProEdit').count() == 0, 'cuartel de otra finca: se ve el historial, sin botón')
     tx = ver('F1|A2'); check('carga inicial con el Excel' in tx, 'cuartel sin pronóstico exige el Excel')
     pg.click('#uProIni'); pg.wait_for_timeout(300); check(pg.is_visible('#proFile'), 'y lleva a la carga')
+    # Excel del pronóstico vigente (v2.48): todos los roles, toda la empresa
+    def bajar():
+        pg.click('nav button[data-tab=con]'); pg.wait_for_timeout(300)
+        if not pg.is_visible('#bProXls'): pg.click('#dProX summary')
+        with pg.expect_download() as dl: pg.click('#bProXls')
+        f = dl.value.path(); return dl.value.suggested_filename, f, openpyxl.load_workbook(io.BytesIO(Path(f).read_bytes()))
+
+    def revisar(u):
+        nom, f, wb = bajar(); v, hh = wb['Vigente'], wb['Historial']
+        check(wb.sheetnames == ['Vigente', 'Historial'] and nom.startswith('pronostico_vigente_') and v.auto_filter.ref.startswith('A4:') and v.freeze_panes == 'A5', f'{u}: baja las dos hojas {nom}')
+        for w in (v, hh):
+            check('SOLO para la fecha de descarga' in w['A2'].value and dma(datetime.date.today().isoformat()) in w['A2'].value and f'({u})' in w['A3'].value and 'Fecha de descarga' in w['A3'].value, f"{u}: rótulo, fecha y usuario {w['A3'].value}")
+        t = lambda w: [dict(zip([c.value for c in w[4]], [c.value for c in r])) for r in w.iter_rows(min_row=5)]
+        return f, t(v), t(hh)
+    f, v, hh = revisar('ana')
+    check([(x['Finca'], x['Cuartel']) for x in v] == [('F1', 'A1'), ('F2', 'B1')], f'todas las fincas de su empresa, sin las de otra {v}')
+    check(v[0]['Registro'] == 'Última modificación' and v[0]['Usuario'] == 'admin' and v[0]['Observaciones'] == 'ajuste' and v[0]['Kilos totales'] == 9300 and v[0]['kg/ha'] == 4650
+          and isinstance(v[0]['Fecha del pronóstico'], datetime.datetime), f'vigente: tipo, usuario, observaciones, kilos y fecha {v[0]}')
+    check([x['Cuartel'] for x in hh] == ['A1'] * 7 + ['B1'] * 2 and [x['Versión'] for x in hh][:7] == list(range(1, 8)) and hh[0]['Registro'] == 'Original' and hh[6]['Vigente'] == 'SÍ'
+          and hh[2]['Kilos anteriores'] == 10000 and hh[2]['Kilos totales'] == 8500 and hh[2]['Observaciones'] == 'Granizo 15%', f'historial ordenado por finca, cuartel y fecha {hh}')
+    pg.set_input_files('#proFile', str(f)) if pg.locator('#proFile').count() else None
+    pg.wait_for_timeout(500); check('Faltan columnas' in pg.text_content('#proPrev') and pg.is_disabled('#bProCargar'), 'el archivo descargado no se puede volver a cargar por error')
+    if CAP: Path(CAP / 'vigente.xlsx').write_bytes(Path(f).read_bytes())
+    c.set_offline(True); pg.click('#bProXls'); check('señal' in pg.text_content('#toast'), 'sin señal no descarga'); c.set_offline(False)
+    api('pronosticos_guardar', A, filas=[dict(fila('F1', 'A2', 3, '4000'), calidad='007')])
     for u in ['labo', 'vista']:
         pg.evaluate("localStorage.clear()"); entrar(u)
         h = pg.evaluate("proFicha('F1', 'A1', {}) + proFicha('F1', 'A2', {})")
         check(pg.is_hidden('#dPro') and 'uProEdit' not in h and 'uProIni' not in h and 'Reconteo' in h, f'{u}: ve el historial sin poder corregir ni cargar')
+        _, v, hh = revisar(u); check(len(v) == 3 and v[1]['Registro'] == 'Original' and v[1]['Calidad'] == '007' and not v[1]['Observaciones'], f'{u}: descarga toda la empresa; el original figura como tal {v[1]}')
     check(not errores, f'sin errores de JavaScript {errores}')
     b.close()
 print('\nTODAS LAS PRUEBAS PASARON')

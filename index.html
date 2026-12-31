@@ -69,6 +69,7 @@ details>div{padding:0 10px 10px}
 #login{position:fixed;inset:0;top:var(--pb);background:var(--v);z-index:30;display:flex;align-items:center;justify-content:center;padding:20px}
 #login .box{background:#fff;border-radius:14px;padding:18px;width:100%;max-width:360px}
 #proDlg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:25;display:flex;overflow:auto;padding:16px}#proDlg .box{background:#fff;border-radius:14px;padding:18px;width:100%;max-width:400px;margin:auto}#proDlg h3{margin:0;color:var(--v)}#proErr{color:var(--bad);margin:8px 0;font-size:14px}#proDlg .btn{margin-top:8px}#proAct{background:#f6eef1;border-radius:8px;padding:8px 10px;margin:8px 0;font-size:14px;line-height:1.5}#proAct small{color:var(--mut)}
+#xpUni{display:grid;grid-template-columns:1fr 1fr;gap:2px 12px;margin:4px 0}#xpUni label{display:flex;align-items:center;gap:8px;margin:0;padding:7px 0;font-size:15px;color:inherit}#xpUni input{width:20px;height:20px;margin:0;padding:0;flex:none}
 .proH{list-style:none;margin:4px 0;padding:0;font-size:13px}.proH li{border-left:3px solid var(--v);padding:2px 0 2px 8px;margin:0 0 8px}.proH small{color:var(--mut)}.proH i{display:block}.proIni{background:#fff4d6;border-radius:8px;padding:8px 10px;margin:8px 0;font-size:14px;color:#6b4700}
 #login h2{margin:0 0 4px;color:var(--v)}
 #cMapa{position:relative}
@@ -381,6 +382,9 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
   <details id="dProX"><summary>Descargar pronóstico de cosecha (Excel)</summary><div>
     <small>Baja el pronóstico <b>vigente a la fecha de descarga</b> de todas las fincas y cuarteles de la empresa y, en una segunda hoja, el historial de cambios de la cosecha en curso. Hace falta señal.</small>
     <div class="solo-adm hide"><label>Empresa</label><select id="xpEmp"></select></div>
+    <label>¿En qué unidades? (una o más)</label>
+    <div id="xpUni"></div>
+    <small>qq = 100 kg · qq boliviano = 46 kg · kg/planta usa las plantas de inventario o, si faltan, las teóricas.</small>
     <button class="btn" id="bProXls" style="margin-top:8px">Descargar pronóstico vigente</button>
   </div></details>
   <details id="dPro"><summary>Pronóstico de cosecha: carga y corrección</summary><div>
@@ -620,7 +624,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.48';
+const VERSION = '2.49';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -1979,10 +1983,17 @@ $('#bProPlant').onclick = async () => {
 /* Pronóstico vigente + historial en Excel (v2.48): todos los roles, todas las fincas de su empresa (lo que manda `pronosticos`, filtrado por
    ve_ en el servidor); admin elige empresa. Siempre con señal: el archivo dice "vigente a la fecha de descarga". Las columnas no se llaman
    como las de la planilla de carga (Cuartel, no lote) para que nadie lo vuelva a cargar por error. */
+// unidades de la descarga (v2.49): [clave, título de la columna, kilos → valor, decimales]; sup = ha, pl = plantas del cuartel
+const UNI_X = [['kg', 'kg', k => k, 2], ['kgha', 'kg/ha', (k, sup) => sup ? k / sup : '', 0], ['qq', 'qq', k => k / KG_U.qqha, 1], ['qqha', 'qq/ha', (k, sup) => sup ? k / sup / KG_U.qqha : '', 1],
+  ['qqb', 'qq bolivianos', k => k / KG_U.qqbha, 1], ['qqbha', 'qq bolivianos/ha', (k, sup) => sup ? k / sup / KG_U.qqbha : '', 1], ['kgpl', 'kg/planta', (k, sup, pl) => pl ? k / pl : '', 2]];
+$('#xpUni').innerHTML = UNI_X.map(([k, t]) => `<label><input type="checkbox" value="${k}"${LS.get('uniX', []).includes(k) ? ' checked' : ''}>${t}</label>`).join('');
 $('#dProX').addEventListener('toggle', e => { if (e.target.open && esAdmin()) opciones($('#xpEmp'), [...new Set((Array.isArray(vigentes) ? vigentes : []).map(l => l.empresa).filter(Boolean))].sort()); });
 $('#bProXls').onclick = async () => {
   if (!navigator.onLine) return toast('Para descargar el pronóstico vigente hace falta señal', 3500);
   const b = $('#bProXls'), tb = b.textContent, empresa = esAdmin() ? $('#xpEmp').value : ses.perfil.empresa || '';
+  const claves = $$('#xpUni input').filter(x => x.checked).map(x => x.value), us = UNI_X.filter(u => claves.includes(u[0]));
+  if (!us.length) return toast('Elegí al menos una unidad', 3000);
+  LS.set('uniX', claves);
   b.disabled = true; b.textContent = 'Preparando…';
   try {
     const [jp, jl] = await Promise.all([api('pronosticos'), api('lotes_vigentes')]);
@@ -1993,20 +2004,22 @@ $('#bProXls').onclick = async () => {
     ps.sort((a, c) => cmp(a.finca, c.finca) || cmp(a.lote, c.lote));
     const num = v => v === '' || v == null ? '' : numL(v), vig = [], his = [];
     ps.forEach(p => {
-      const l = (jl.lotes || []).find(x => UP(x.finca) === UP(p.finca) && UP(x.lote) === UP(p.lote)) || {}, h = p.historial, sup = numL(l.superficie_ha), kg = num(p.kg_totales);
+      const l = (jl.lotes || []).find(x => UP(x.finca) === UP(p.finca) && UP(x.lote) === UP(p.lote)) || {}, h = p.historial, sup = numL(l.superficie_ha), pl = plantasDe(p, l);
+      const enU = (v, [, , f, dec]) => { const k = num(v), x = k === '' ? '' : f(k, sup, pl); return x === '' ? '' : Math.round(x * 10 ** dec) / 10 ** dec; };
       const base = { Empresa: p.empresa, Finca: p.finca, Cuartel: p.lote, Variedad: l.variedad || '' };
       vig.push({ ...base, 'Selección': l.seleccion || '', 'Estado del cuartel': l.activo === 'NO' ? 'Inactivo' : 'Activo', 'Superficie (ha)': sup || '', 'Plantas de inventario': num(p.plantas_inventario),
-        'Kilos totales': kg, 'kg/ha': sup && kg !== '' ? Math.round(kg / sup) : '', Calidad: p.calidad, 'Fecha del pronóstico': p.fecha_pronostico,
+        ...(claves.includes('kgpl') ? { 'Plantas teóricas': plantasTeo(l) || '' } : {}), ...Object.fromEntries(us.map(u => ['Pronóstico en ' + u[1], enU(p.kg_totales, u)])), Calidad: p.calidad, 'Fecha del pronóstico': p.fecha_pronostico,
         Registro: h.length === 1 ? 'Original' : 'Última modificación', Usuario: h[0].usuario, Observaciones: h[0].observaciones });
       [...h].reverse().forEach((x, i, a) => his.push({ ...base, 'Versión': i + 1, Fecha: x.fecha, Registro: i ? 'Modificación' : 'Original', 'Cargado por medio de': x.correccion ? 'Corrección en la app' : 'Excel',
-        'Kilos anteriores': i ? num(a[i - 1].kg_totales) : '', 'Kilos totales': num(x.kg_totales), 'Calidad anterior': i ? a[i - 1].calidad : '', Calidad: x.calidad, Usuario: x.usuario, Observaciones: x.observaciones,
+        ...Object.fromEntries(us.flatMap(u => [['Anterior en ' + u[1], i ? enU(a[i - 1].kg_totales, u) : ''], ['Pronóstico en ' + u[1], enU(x.kg_totales, u)]])), 'Calidad anterior': i ? a[i - 1].calidad : '', Calidad: x.calidad, Usuario: x.usuario, Observaciones: x.observaciones,
         Vigente: i === a.length - 1 ? 'SÍ' : '' }));
     });
     const d = new Date(), z = n => String(n).padStart(2, '0'), dia = fDMA(hoy()), hora = `${z(d.getHours())}:${z(d.getMinutes())}`;
     const rot = t => [[t, 4], [`ATENCIÓN: datos válidos SOLO para la fecha de descarga (${dia}). El pronóstico puede cambiar después: para usarlo otro día, descargalo de nuevo.`, 5],
-      [`Fecha de descarga: ${dia} ${hora} · Descargado por: ${ses.perfil.nombre} (${ses.perfil.usuario}) · Empresa: ${empresa || 'todas'}`, 4]];
+      [`Fecha de descarga: ${dia} ${hora} · Descargado por: ${ses.perfil.nombre} (${ses.perfil.usuario}) · Empresa: ${empresa || 'todas'}`, 4],
+      [`Unidades: ${us.map(u => u[1]).join(', ')} · qq = 100 kg · qq boliviano = 46 kg · Por ha y por planta: superficie y plantas actuales del cuartel (de inventario o, si faltan, teóricas)`, 0]];
     const texto = ['Empresa', 'Finca', 'Cuartel', 'Variedad', 'Selección', 'Calidad', 'Calidad anterior', 'Usuario', 'Observaciones'];
-    const anchos = { Empresa: 20, Variedad: 18, 'Selección': 18, 'Estado del cuartel': 18, 'Plantas de inventario': 21, 'Fecha del pronóstico': 21, Registro: 20, 'Cargado por medio de': 22, 'Kilos anteriores': 17, Calidad: 18, 'Calidad anterior': 18, Usuario: 16, Observaciones: 50 };
+    const anchos = { Empresa: 20, Variedad: 18, 'Selección': 18, 'Estado del cuartel': 18, 'Plantas de inventario': 21, 'Fecha del pronóstico': 21, Registro: 20, 'Cargado por medio de': 22, 'Plantas teóricas': 16, ...Object.fromEntries(us.flatMap(u => [['Pronóstico en ' + u[1], 16 + u[1].length], ['Anterior en ' + u[1], 14 + u[1].length]])), Calidad: 18, 'Calidad anterior': 18, Usuario: 16, Observaciones: 50 };
     bajarArchivo(`pronostico_vigente_${(empresa || 'todas').replace(/[^\w-]+/g, '_')}_${hoy()}.xlsx`, libroXL([
       { nombre: 'Vigente', cols: Object.keys(vig[0]), filas: vig, rotulos: rot('PRONÓSTICO DE COSECHA VIGENTE'), texto, anchos },
       { nombre: 'Historial', cols: Object.keys(his[0]), filas: his, rotulos: rot('PRONÓSTICO DE COSECHA: HISTORIAL DE CAMBIOS (cosecha en curso)'), texto, anchos }]));

@@ -143,27 +143,38 @@ with sync_playwright() as p:
     tx = ver('F1|A2'); check('carga inicial con el Excel' in tx, 'cuartel sin pronóstico exige el Excel')
     pg.click('#uProIni'); pg.wait_for_timeout(300); check(pg.is_visible('#proFile'), 'y lleva a la carga')
     # Excel del pronóstico vigente (v2.48): todos los roles, toda la empresa
+    uni = ['kg', 'kgha', 'qq', 'qqha', 'qqb', 'qqbha', 'kgpl']
+
     def bajar():
         pg.click('nav button[data-tab=con]'); pg.wait_for_timeout(300)
         if not pg.is_visible('#bProXls'): pg.click('#dProX summary')
+        for x in uni: pg.check(f'#xpUni input[value={x}]')
+        if CAP: pg.locator('#dProX').screenshot(path=str(CAP / 'pro_unidades.png'))
         with pg.expect_download() as dl: pg.click('#bProXls')
         f = dl.value.path(); return dl.value.suggested_filename, f, openpyxl.load_workbook(io.BytesIO(Path(f).read_bytes()))
 
     def revisar(u):
         nom, f, wb = bajar(); v, hh = wb['Vigente'], wb['Historial']
-        check(wb.sheetnames == ['Vigente', 'Historial'] and nom.startswith('pronostico_vigente_') and v.auto_filter.ref.startswith('A4:') and v.freeze_panes == 'A5', f'{u}: baja las dos hojas {nom}')
+        check(wb.sheetnames == ['Vigente', 'Historial'] and nom.startswith('pronostico_vigente_') and v.auto_filter.ref.startswith('A5:') and v.freeze_panes == 'A6', f'{u}: baja las dos hojas {nom}')
         for w in (v, hh):
             check('SOLO para la fecha de descarga' in w['A2'].value and dma(datetime.date.today().isoformat()) in w['A2'].value and f'({u})' in w['A3'].value and 'Fecha de descarga' in w['A3'].value, f"{u}: rótulo, fecha y usuario {w['A3'].value}")
-        t = lambda w: [dict(zip([c.value for c in w[4]], [c.value for c in r])) for r in w.iter_rows(min_row=5)]
+        t = lambda w: [dict(zip([c.value for c in w[5]], [c.value for c in r])) for r in w.iter_rows(min_row=6)]
         return f, t(v), t(hh)
+    pg.click('nav button[data-tab=con]'); pg.click('#dProX summary'); pg.click('#bProXls')
+    check('al menos una unidad' in pg.text_content('#toast'), 'pide elegir la unidad antes de descargar')
     f, v, hh = revisar('ana')
+    u = {k[14:]: x for k, x in v[0].items() if k.startswith('Pronóstico en ')}
+    check(u == {'kg': 9300, 'kg/ha': 4650, 'qq': 93, 'qq/ha': 46.5, 'qq bolivianos': 202.2, 'qq bolivianos/ha': 101.1, 'kg/planta': 1.18}, f'cada unidad en su columna {u}')
     check([(x['Finca'], x['Cuartel']) for x in v] == [('F1', 'A1'), ('F2', 'B1')], f'todas las fincas de su empresa, sin las de otra {v}')
-    check(v[0]['Registro'] == 'Última modificación' and v[0]['Usuario'] == 'admin' and v[0]['Observaciones'] == 'ajuste' and v[0]['Kilos totales'] == 9300 and v[0]['kg/ha'] == 4650
+    check(v[0]['Registro'] == 'Última modificación' and v[0]['Usuario'] == 'admin' and v[0]['Observaciones'] == 'ajuste' and v[0]['Plantas teóricas'] == 8000
           and isinstance(v[0]['Fecha del pronóstico'], datetime.datetime), f'vigente: tipo, usuario, observaciones, kilos y fecha {v[0]}')
     check([x['Cuartel'] for x in hh] == ['A1'] * 7 + ['B1'] * 2 and [x['Versión'] for x in hh][:7] == list(range(1, 8)) and hh[0]['Registro'] == 'Original' and hh[6]['Vigente'] == 'SÍ'
-          and hh[2]['Kilos anteriores'] == 10000 and hh[2]['Kilos totales'] == 8500 and hh[2]['Observaciones'] == 'Granizo 15%', f'historial ordenado por finca, cuartel y fecha {hh}')
+          and hh[2]['Anterior en kg'] == 10000 and hh[2]['Pronóstico en kg'] == 8500 and hh[2]['Anterior en qq/ha'] == 50 and hh[2]['Observaciones'] == 'Granizo 15%', f'historial ordenado por finca, cuartel y fecha {hh}')
     pg.set_input_files('#proFile', str(f)) if pg.locator('#proFile').count() else None
     pg.wait_for_timeout(500); check('Faltan columnas' in pg.text_content('#proPrev') and pg.is_disabled('#bProCargar'), 'el archivo descargado no se puede volver a cargar por error')
+    for x in uni: pg.uncheck(f'#xpUni input[value={x}]')
+    uni = ['qqbha']; _, v1, h1 = revisar('ana')
+    check([k for k in v1[0] if k.startswith('Pronóstico en')] == ['Pronóstico en qq bolivianos/ha'] and 'Anterior en qq bolivianos/ha' in h1[0] and 'Anterior en kg' not in h1[0], 'solo la unidad elegida')
     if CAP: Path(CAP / 'vigente.xlsx').write_bytes(Path(f).read_bytes())
     c.set_offline(True); pg.click('#bProXls'); check('señal' in pg.text_content('#toast'), 'sin señal no descarga'); c.set_offline(False)
     api('pronosticos_guardar', A, filas=[dict(fila('F1', 'A2', 3, '4000'), calidad='007')])

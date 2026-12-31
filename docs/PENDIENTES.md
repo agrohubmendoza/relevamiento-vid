@@ -5,8 +5,7 @@ Al empezar una versión, se toman **varios pendientes del mismo tema juntos** y 
 Cuando algo se publica en la app real, se mueve a "Hecho".
 
 ## Para la próxima versión
-- [ ] Manuales (los cuatro), sección Consulta: agregar Descargar pronóstico de cosecha (Excel), con las unidades y el historial (v2.50).
-- [ ] Manuales operario y administrador, secciones Pronóstico de cosecha y Ubicación: agregar Corregir pronóstico, lista de calidades e historial (v2.45). Laboratorio y consulta, sección Ubicación: el historial en la ficha.
+- [x] Apéndices de los manuales v2.50 (31/12/2026): uno por rol, en Word y PDF, entregados a Pablo; no están en el repo. Cubren corregir pronóstico, calidades, historial y descarga en Excel (v2.44–v2.50). Al rehacer los manuales, integrar estos apéndices.
 - [ ] Manual del administrador, sección Usuarios: agregar el botón Descargar Excel (v2.43).
 - [x] Manuales de uso v2.42 (28/12/2026): uno por rol (operario, laboratorio, consulta, administrador), en Word con la plantilla de Pablo y PDF, entregados a Pablo; no están en el repo. Reemplazan al manual único de Claude Docs. Anotar acá, por rol y sección, lo que cambie desde v2.43.
 - [ ] Confirmar con Pablo (madurez): peso de racimos = total de la muestra en gramos; AT y AM en g/L; sin GPS.

@@ -182,7 +182,12 @@ with sync_playwright() as p:
         pg.evaluate("localStorage.clear()"); entrar(u)
         h = pg.evaluate("proFicha('F1', 'A1', {}) + proFicha('F1', 'A2', {})")
         check(pg.is_hidden('#dPro') and 'uProEdit' not in h and 'uProIni' not in h and 'Reconteo' in h, f'{u}: ve el historial sin poder corregir ni cargar')
-        _, v, hh = revisar(u); check(len(v) == 3 and v[1]['Registro'] == 'Original' and v[1]['Calidad'] == '007' and not v[1]['Observaciones'], f'{u}: descarga toda la empresa; el original figura como tal {v[1]}')
+        _, v, hh = revisar(u); check(len(v) == 3 and v[1]['Registro'] == 'Original' and v[1]['Calidad'] == '007' and not v[1]['Observaciones'] and {x['Cuartel'] for x in hh} == {'A1', 'B1'}, f'{u}: el cuartel sin cambios no va al historial; descarga toda la empresa; el original figura como tal {v[1]}')
+    def soloA2(r):
+        if '"pronosticos"' not in (r.request.post_data or ''): return r.continue_()
+        j = r.fetch().json(); j['pronosticos'] = [x for x in j['pronosticos'] if x['lote'] == 'A2']; r.fulfill(json=j)
+    pg.route('**/exec*', soloA2); _, v, hh = revisar('vista')
+    check(len(v) == 1 and hh == [] and 'ningún cuartel' in openpyxl.load_workbook(bajar()[1].open('rb'))['Historial']['A1'].value, 'sin ningún cambio, el historial sale vacío y lo dice')
     check(not errores, f'sin errores de JavaScript {errores}')
     b.close()
 print('\nTODAS LAS PRUEBAS PASARON')

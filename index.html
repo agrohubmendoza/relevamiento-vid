@@ -380,7 +380,7 @@ small.m-msg{display:block;font-size:12px;margin-top:2px}small.m-msg.falta{color:
     <button class="btn" id="bExcel">Descargar Excel</button>
   </div></details>
   <details id="dProX"><summary>Descargar pronóstico de cosecha (Excel)</summary><div>
-    <small>Baja el pronóstico <b>vigente a la fecha de descarga</b> de todas las fincas y cuarteles de la empresa y, en una segunda hoja, el historial de cambios de la cosecha en curso. Hace falta señal.</small>
+    <small>Baja el pronóstico <b>vigente a la fecha de descarga</b> de todas las fincas y cuarteles de la empresa y, en una segunda hoja, el historial de los cuarteles que tuvieron cambios en la cosecha en curso. Hace falta señal.</small>
     <div class="solo-adm hide"><label>Empresa</label><select id="xpEmp"></select></div>
     <label>¿En qué unidades? (una o más)</label>
     <div id="xpUni"></div>
@@ -624,7 +624,7 @@ const API_URL_PRUEBAS = 'https://script.google.com/macros/s/AKfycbz8H_Qzi7PCAcNx
 const HOSTS_PROD = ['relevamiento-vid.agrohub-mendoza.workers.dev'];   // agregar acá un dominio propio si algún día se conecta
 const MODO_PRUEBA = !HOSTS_PROD.includes(location.hostname);
 const API_URL = MODO_PRUEBA ? API_URL_PRUEBAS : API_URL_PROD;
-const VERSION = '2.49';
+const VERSION = '2.50';
 const WHATSAPP = '5492615632844';
 
 if (MODO_PRUEBA) {
@@ -2010,7 +2010,7 @@ $('#bProXls').onclick = async () => {
       vig.push({ ...base, 'Selección': l.seleccion || '', 'Estado del cuartel': l.activo === 'NO' ? 'Inactivo' : 'Activo', 'Superficie (ha)': sup || '', 'Plantas de inventario': num(p.plantas_inventario),
         ...(claves.includes('kgpl') ? { 'Plantas teóricas': plantasTeo(l) || '' } : {}), ...Object.fromEntries(us.map(u => ['Pronóstico en ' + u[1], enU(p.kg_totales, u)])), Calidad: p.calidad, 'Fecha del pronóstico': p.fecha_pronostico,
         Registro: h.length === 1 ? 'Original' : 'Última modificación', Usuario: h[0].usuario, Observaciones: h[0].observaciones });
-      [...h].reverse().forEach((x, i, a) => his.push({ ...base, 'Versión': i + 1, Fecha: x.fecha, Registro: i ? 'Modificación' : 'Original', 'Cargado por medio de': x.correccion ? 'Corrección en la app' : 'Excel',
+      if (h.length > 1) [...h].reverse().forEach((x, i, a) => his.push({ ...base, 'Versión': i + 1, Fecha: x.fecha, Registro: i ? 'Modificación' : 'Original', 'Cargado por medio de': x.correccion ? 'Corrección en la app' : 'Excel',
         ...Object.fromEntries(us.flatMap(u => [['Anterior en ' + u[1], i ? enU(a[i - 1].kg_totales, u) : ''], ['Pronóstico en ' + u[1], enU(x.kg_totales, u)]])), 'Calidad anterior': i ? a[i - 1].calidad : '', Calidad: x.calidad, Usuario: x.usuario, Observaciones: x.observaciones,
         Vigente: i === a.length - 1 ? 'SÍ' : '' }));
     });
@@ -2022,7 +2022,8 @@ $('#bProXls').onclick = async () => {
     const anchos = { Empresa: 20, Variedad: 18, 'Selección': 18, 'Estado del cuartel': 18, 'Plantas de inventario': 21, 'Fecha del pronóstico': 21, Registro: 20, 'Cargado por medio de': 22, 'Plantas teóricas': 16, ...Object.fromEntries(us.flatMap(u => [['Pronóstico en ' + u[1], 16 + u[1].length], ['Anterior en ' + u[1], 14 + u[1].length]])), Calidad: 18, 'Calidad anterior': 18, Usuario: 16, Observaciones: 50 };
     bajarArchivo(`pronostico_vigente_${(empresa || 'todas').replace(/[^\w-]+/g, '_')}_${hoy()}.xlsx`, libroXL([
       { nombre: 'Vigente', cols: Object.keys(vig[0]), filas: vig, rotulos: rot('PRONÓSTICO DE COSECHA VIGENTE'), texto, anchos },
-      { nombre: 'Historial', cols: Object.keys(his[0]), filas: his, rotulos: rot('PRONÓSTICO DE COSECHA: HISTORIAL DE CAMBIOS (cosecha en curso)'), texto, anchos }]));
+      { nombre: 'Historial', cols: his.length ? Object.keys(his[0]) : ['Finca', 'Cuartel', 'Fecha', 'Registro', 'Usuario', 'Observaciones'], filas: his,
+        rotulos: rot('PRONÓSTICO DE COSECHA: HISTORIAL DE CAMBIOS (cosecha en curso, solo cuarteles con cambios)' + (his.length ? '' : ': ningún cuartel tuvo cambios')), texto, anchos }]));
     toast(`Pronóstico descargado: ${vig.length} cuartel${vig.length === 1 ? '' : 'es'}`);
   } catch (err) { toast(err.message || String(err), 5000); }
   finally { b.disabled = false; b.textContent = tb; }

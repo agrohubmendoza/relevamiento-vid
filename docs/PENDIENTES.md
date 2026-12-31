@@ -5,7 +5,7 @@ Al empezar una versión, se toman **varios pendientes del mismo tema juntos** y 
 Cuando algo se publica en la app real, se mueve a "Hecho".
 
 ## Para la próxima versión
-- [ ] **v2.49 en `pruebas` (31/12/2026), falta que Pablo la pruebe y publicarla**: Consulta › Descargar pronóstico de cosecha (Excel), vigente + historial, en las unidades elegidas, para todos los usuarios de la empresa. Sin cambios de servidor. Manuales: los cuatro, sección Consulta.
+- [ ] **v2.50 en `pruebas` (31/12/2026), falta que Pablo la pruebe y publicarla**: Consulta › Descargar pronóstico de cosecha (Excel), vigente + historial de los cuarteles con cambios, en las unidades elegidas, para todos los usuarios de la empresa. Sin cambios de servidor. Manuales: los cuatro, sección Consulta.
 - [ ] Manuales operario y administrador, secciones Pronóstico de cosecha y Ubicación: agregar Corregir pronóstico, lista de calidades e historial (v2.45). Laboratorio y consulta, sección Ubicación: el historial en la ficha.
 - [ ] Manual del administrador, sección Usuarios: agregar el botón Descargar Excel (v2.43).
 - [x] Manuales de uso v2.42 (28/12/2026): uno por rol (operario, laboratorio, consulta, administrador), en Word con la plantilla de Pablo y PDF, entregados a Pablo; no están en el repo. Reemplazan al manual único de Claude Docs. Anotar acá, por rol y sección, lo que cambie desde v2.43.
